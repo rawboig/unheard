@@ -1539,7 +1539,7 @@
       .eq("status", "approved").not("audio_path", "is", null)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    tracks = await signedTrackRows(data || []);
+    tracks = await signedTrackRows(data || [], { includeAudio: false });
     renderGenreFilters(); renderReleases(); renderRankings(); renderPortfolio();
   }
 
@@ -1589,6 +1589,17 @@ function renderReviews() {
   async function openTrack(id) {
     const track = tracks.find((item) => String(item.id) === String(id));
     if (!track) return;
+    if (!track.audio_signed_url && track.audio_path && unheardSupabase) {
+      $("#track-playback-status").textContent = "Подготавливаем аудио…";
+      try {
+        const { data, error } = await unheardSupabase.storage.from("track-files").createSignedUrl(track.audio_path, 3600);
+        if (error) throw error;
+        track.audio_signed_url = data?.signedUrl || null;
+        track.audio_error = track.audio_signed_url ? null : "Не удалось создать ссылку на аудио.";
+      } catch (error) {
+        track.audio_error = error.message || "Не удалось получить аудио.";
+      }
+    }
     if (currentPage !== "track") returnPage = currentPage;
     currentTrack = track;
     listenedMilliseconds = 0;
@@ -2212,8 +2223,15 @@ function renderReviews() {
     const titles = {upload:"Загрузить трек",submissions:"Мои заявки",moderation:"Модерация"};
     const panel = workspacePanels[name];
     if (!panel || (name === "moderation" && !verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role)))) return;
-    Object.entries(workspacePanels).forEach(([key,node])=>{node.hidden=key!==name;});
-    workspaceModalTitle.textContent=titles[name]; workspaceModal.hidden=false; document.body.style.overflow="hidden";
+    // Public-profile view replaces modal HTML; reattach workspace panels before opening them.
+    workspaceModalContent.replaceChildren();
+    Object.entries(workspacePanels).forEach(([key,node])=>{
+      node.hidden=key!==name;
+      workspaceModalContent.appendChild(node);
+    });
+    workspaceModalTitle.textContent=titles[name];
+    workspaceModal.hidden=false;
+    document.body.style.overflow="hidden";
     if(name==="submissions") loadMySubmissions().catch((error)=>toast("Не удалось загрузить заявки: "+error.message));
     if(name==="moderation") loadModerationQueue().catch((error)=>toast("Не удалось загрузить очередь: "+error.message));
   }
