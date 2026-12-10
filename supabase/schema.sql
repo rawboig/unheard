@@ -111,7 +111,10 @@ returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   insert into public.profiles (id, username)
-  values (new.id, coalesce(nullif(left(split_part(new.email, '@', 1), 24), ''), 'unheard_user'));
+  values (new.id, case
+      when char_length(coalesce(split_part(new.email, '@', 1), '')) < 2 then 'unheard_user'
+      else left(split_part(new.email, '@', 1), 24)
+    end);
   return new;
 end;
 $$;
