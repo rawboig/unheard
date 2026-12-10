@@ -17,7 +17,7 @@ function ext(name,allowed){const e=path.extname(String(name||"")).toLowerCase().
 async function storagePut(objectPath,buffer,type){const r=await fetch(SB+"/storage/v1/object/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":type,"x-upsert":"false","Cache-Control":"3600"},body:buffer});if(!r.ok)throw new Error("Storage: "+(await r.text()).slice(0,400));}
 async function storageRemove(paths){if(paths.length)await fetch(SB+"/storage/v1/object/track-files",{method:"DELETE",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({prefixes:paths})}).catch(()=>{});}
 async function publishAlbumSubmission(s){
- const p=await profile(s.userId),artist=clean(p.username||p.handle||"UNHEARD artist",80);
+  const p=await profile(s.userId),artist=clean(s.artistName||p.username||p.handle||"UNHEARD artist",80);
  const paths=[],trackIds=[];let albumId=null;
  try{
   for(let i=0;i<s.audios.length;i++){
@@ -75,9 +75,24 @@ async function updateBot(u){
  else if(s.step==="cover"){
   if(m.photo?.length){s.coverFileId=m.photo[m.photo.length-1].file_id;s.coverExt="jpg";}
   else if(text!=="/skip"){await say(chat,"Пришли фото обложки или /skip.");return;}
+  s.embeddedArtist=s.audios.find(a=>a.performer)?.performer||"";
+  s.step="artist_choice";
+  await say(chat,"Какое имя исполнителя указать у альбома и треков?\\n1 — из метаданных аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если указано)")+"\\n2 — ник из профиля UNHEARD\\n3 — свой вариант (пришли следующим сообщением).");
+ }
+ else if(s.step==="artist_choice"){
+  if(text==="1"){if(!s.embeddedArtist){await say(chat,"В метаданных файлов не найден исполнитель. Выбери 2 или 3.");return;}s.artistName=s.embeddedArtist;}
+  else if(text==="2"){const p=await profile(s.userId);s.artistName=clean(p.username||p.handle||"UNHEARD artist",80);}
+  else if(text==="3"){s.step="artist_custom";await say(chat,"Напиши ник исполнителя.");return;}
+  else {await say(chat,"Ответь цифрой 1, 2 или 3.");return;}
   s.step="sending";await say(chat,"Загружаю "+s.audios.length+" треков как один альбом и отправляю релиз целиком на модерацию…");
-  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! Альбом «"+clean(s.title,100)+"» ("+result.count+" треков) отправлен одной заявкой на модерацию. После одобрения альбом и все треки появятся вместе.");}
-  catch(e){s.step="cover";await say(chat,"Не удалось загрузить релиз: "+e.message+". Данные сессии сохранены, попробуй снова или /cancel.");}
+  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! Альбом «"+clean(s.title,100)+"» ("+result.count+" треков), исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
+  catch(e){s.step="artist_choice";await say(chat,"Не удалось загрузить релиз: "+e.message+". Выбери исполнителя снова или /cancel.");}
+ }
+ else if(s.step==="artist_custom"){
+  if(!text){await say(chat,"Напиши ник исполнителя.");return;}
+  s.artistName=clean(text,80);s.step="sending";
+  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! Альбом «"+clean(s.title,100)+"» ("+result.count+" треков), исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
+  catch(e){s.step="artist_custom";await say(chat,"Не удалось загрузить релиз: "+e.message+". Попробуй снова или /cancel.");}
  }
 }
 const server=http.createServer(async(req,res)=>{const u=new URL(req.url||"/","http://"+(req.headers.host||"localhost")),p=u.pathname;res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","SAMEORIGIN");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
