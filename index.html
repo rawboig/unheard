@@ -857,18 +857,20 @@
 
   nav {
     position: fixed;
-    right: 0;
+    right: auto;
     bottom: 0;
-    left: 0;
-    z-index: 20;
+    left: 50%;
+    z-index: 100;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    max-width: 620px;
-    margin: auto;
+    width: min(620px, 100%);
+    margin: 0;
     padding: 9px 5px calc(10px + env(safe-area-inset-bottom));
     border-top: 1px solid #303034;
     background: #111114f5;
     backdrop-filter: blur(16px);
+    transform: translateX(-50%);
+    isolation: isolate;
   }
 
   nav button {
@@ -1303,8 +1305,9 @@
       <div id="track-reviews"></div>
     </section>
   </main>
+</div>
 
-  <nav aria-label="Основные разделы">
+<nav aria-label="Основные разделы">
     <button data-page="listen" class="active" aria-current="page">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/></svg>
       Слушать
@@ -1321,8 +1324,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
       Профиль
     </button>
-  </nav>
-</div>
+</nav>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="modal-backdrop" id="workspace-modal" hidden>
   <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="workspace-modal-title">
@@ -2575,10 +2577,21 @@ function renderReviews() {
     try {
       const { data, error } = await unheardSupabase.rpc("create_telegram_link_code");
       if (error) throw error;
-      output.textContent = "Открой Telegram-бота и отправь команду /start " + String(data || "") + ". Код действует 10 минут и никому его не пересылай.";
+      const code = String(data || "").trim();
+      output.textContent = "Код привязки: " + code + " · действует 10 минут. ";
       output.style.fontWeight = "600";
-      output.style.fontSize = "16px";
-      output.style.letterSpacing = "1px";
+      output.style.fontSize = "15px";
+      output.style.letterSpacing = ".4px";
+      const openBot = document.createElement("a");
+      openBot.href = "https://t.me/unheard_upload_bot?start=" + encodeURIComponent(code);
+      openBot.target = "_blank";
+      openBot.rel = "noopener noreferrer";
+      openBot.textContent = "Открыть Telegram и привязать аккаунт →";
+      openBot.style.display = "inline-block";
+      openBot.style.marginTop = "10px";
+      openBot.style.color = "var(--accent)";
+      output.appendChild(document.createElement("br"));
+      output.appendChild(openBot);
     } catch (error) {
       output.textContent = "Не удалось создать код: " + error.message;
     } finally { telegramLinkButton.disabled = false; }
