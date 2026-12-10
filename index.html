@@ -1536,6 +1536,157 @@
   document.getElementById("save-profile").addEventListener("click", () => {
     setTimeout(saveCloudProfile, 0);
   });
+
+  // Облачный аккаунт UNHEARD: Supabase Auth + синхронизация безопасных полей профиля.
+  let unheardSupabase = null;
+  let unheardCurrentUser = null;
+
+  function setAccountMessage(message, status) {
+    const messageNode = $("#account-message");
+    const statusNode = $("#account-status");
+    if (messageNode) messageNode.textContent = message;
+    if (statusNode && status) statusNode.textContent = status;
+  }
+
+  async function loadCloudProfile(user) {
+    const { data, error } = await unheardSupabase
+      .from("profiles")
+      .select("username,bio,avatar_url,banner_url,iq,roles")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) {
+      setAccountMessage("Аккаунт создан. Профиль ещё создаётся — обнови страницу через несколько секунд.", "АККАУНТ СОЗДАН");
+      return;
+    }
+
+    profileData.name = data.username || profileData.name;
+    profileData.bio = data.bio || "";
+    profileData.iq = Number(data.iq || 0);
+    if (data.avatar_url && /^https?:\\/\\//i.test(data.avatar_url)) profileData.avatarImage = data.avatar_url;
+    if (data.banner_url && /^https?:\\/\\//i.test(data.banner_url)) profileData.bannerImage = data.banner_url;
+    persistProfile();
+    renderProfile();
+  }
+
+  async function saveCloudProfile() {
+    if (!unheardSupabase || !unheardCurrentUser) return;
+    const payload = {
+      username: String(profileData.name || "unheard_user").trim().slice(0, 24),
+      bio: String(profileData.bio || "").slice(0, 500),
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await unheardSupabase
+      .from("profiles")
+      .update(payload)
+      .eq("id", unheardCurrentUser.id);
+    if (error) {
+      $("#profile-message").textContent = "Не удалось сохранить профиль в облаке: " + error.message;
+      return;
+    }
+    $("#profile-message").textContent = "Профиль сохранён в общей базе UNHEARD.";
+  }
+
+  async function applyCloudSession(session) {
+    unheardCurrentUser = session && session.user ? session.user : null;
+    const authFields = $("#account-auth-fields");
+    const signout = $("#account-signout");
+    if (!unheardCurrentUser) {
+      if (authFields) authFields.hidden = false;
+      if (signout) signout.hidden = true;
+      setAccountMessage("Создай аккаунт или войди, чтобы сохранять профиль в общей базе.", "НЕ ВОЙДЕН");
+      return;
+    }
+    if (authFields) authFields.hidden = true;
+    if (signout) signout.hidden = false;
+    setAccountMessage("Выполнен вход: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
+    try {
+      await loadCloudProfile(unheardCurrentUser);
+      setAccountMessage("Профиль синхронизирован: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
+    } catch (error) {
+      setAccountMessage("Вход выполнен, но профиль не загрузился: " + error.message, "ОШИБКА ПРОФИЛЯ");
+    }
+  }
+
+  async function startCloudAccount() {
+    const signup = $("#account-signup");
+    const signin = $("#account-signin");
+    const signout = $("#account-signout");
+    try {
+      const configResponse = await fetch("/api/config", { cache: "no-store" });
+      if (!configResponse.ok) throw new Error("Сервер не отдаёт настройки аккаунта (HTTP " + configResponse.status + ").");
+      const config = await configResponse.json();
+      if (!config.supabaseUrl || !config.supabasePublishableKey) {
+        throw new Error("На Render не заданы SUPABASE_URL и SUPABASE_ANON_KEY (или SUPABASE_PUBLISHABLE_KEY).");
+      }
+      if (!window.supabase || !window.supabase.createClient) throw new Error("Не загрузилась библиотека Supabase. Обнови страницу.");
+      unheardSupabase = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey);
+
+      if (signup) signup.addEventListener("click", async () => {
+        const email = $("#account-email").value.trim();
+        const password = $("#account-password").value;
+        if (!email || password.length < 8) {
+          setAccountMessage("Введи почту и пароль длиной не менее 8 символов.", "НУЖНЫ ДАННЫЕ");
+          return;
+        }
+        signup.disabled = true;
+        setAccountMessage("Создаём аккаунт…", "ЗАГРУЗКА");
+        try {
+          const { data, error } = await unheardSupabase.auth.signUp({ email, password });
+          if (error) throw error;
+          if (data.session) {
+            await applyCloudSession(data.session);
+          } else {
+            setAccountMessage("Аккаунт создан. Проверь почту и подтверди адрес, затем вернись сюда и нажми «Войти».", "ПОДТВЕРДИ ПОЧТУ");
+          }
+        } catch (error) {
+          setAccountMessage("Регистрация не удалась: " + error.message, "ОШИБКА");
+        } finally {
+          signup.disabled = false;
+        }
+      });
+
+      if (signin) signin.addEventListener("click", async () => {
+        const email = $("#account-email").value.trim();
+        const password = $("#account-password").value;
+        if (!email || !password) {
+          setAccountMessage("Введи почту и пароль.", "НУЖНЫ ДАННЫЕ");
+          return;
+        }
+        signin.disabled = true;
+        setAccountMessage("Входим в аккаунт…", "ЗАГРУЗКА");
+        try {
+          const { data, error } = await unheardSupabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          await applyCloudSession(data.session);
+        } catch (error) {
+          setAccountMessage("Не удалось войти: " + error.message, "ОШИБКА");
+        } finally {
+          signin.disabled = false;
+        }
+      });
+
+      if (signout) signout.addEventListener("click", async () => {
+        signout.disabled = true;
+        const { error } = await unheardSupabase.auth.signOut();
+        signout.disabled = false;
+        if (error) setAccountMessage("Ошибка выхода: " + error.message, "ОШИБКА");
+        else await applyCloudSession(null);
+      });
+
+      const { data: sessionData, error: sessionError } = await unheardSupabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      await applyCloudSession(sessionData.session);
+      unheardSupabase.auth.onAuthStateChange((_event, session) => {
+        setTimeout(() => { applyCloudSession(session); }, 0);
+      });
+    } catch (error) {
+      setAccountMessage("Аккаунт временно недоступен: " + error.message, "НЕТ ПОДКЛЮЧЕНИЯ");
+      console.error("UNHEARD account initialization:", error);
+    }
+  }
+
   startCloudAccount();
 })();
 </script>
