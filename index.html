@@ -718,6 +718,19 @@
 
   nav button.active { color: var(--accent); }
 
+  .workspace-actions { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:16px 0; }
+  .workspace-action { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-height:82px; padding:14px; border:1px solid var(--border); border-radius:16px; background:linear-gradient(145deg,#1d1d21,#111114); color:var(--text); text-align:left; }
+  .workspace-action strong { font-size:13px; }
+  .workspace-action span { color:var(--muted); font-size:10px; line-height:1.4; }
+  .workspace-action.accent { border-color:#586d2d; background:linear-gradient(145deg,#c8ff3517,#141612); }
+  .workspace-action[hidden] { display:none; }
+  .modal-backdrop { position:fixed; inset:0; z-index:60; display:grid; place-items:end center; padding:12px; background:#000b; backdrop-filter:blur(8px); }
+  .modal-backdrop[hidden] { display:none; }
+  .modal-sheet { width:min(620px,100%); max-height:min(88dvh,900px); overflow:auto; padding:17px; border:1px solid #44444c; border-radius:22px 22px 16px 16px; background:#111114; box-shadow:0 20px 80px #0009; }
+  .modal-head { position:sticky; top:-17px; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-17px -17px 14px; padding:16px 17px; border-bottom:1px solid var(--border); border-radius:22px 22px 0 0; background:#111114ed; backdrop-filter:blur(14px); }
+  .modal-head h2 { font-size:18px; }
+  .modal-close { width:34px; height:34px; border:1px solid var(--border); border-radius:50%; background:#242428; color:white; font-size:20px; }
+  .moderation-latest { margin-top:8px; color:var(--muted); font-size:10px; line-height:1.4; }
   .toast {
     position: fixed;
     right: 20px;
@@ -844,6 +857,11 @@
         </div>
       </div>
 
+      <div class="workspace-actions">
+        <button class="workspace-action accent" id="open-upload" type="button"><strong>＋ Загрузить трек</strong><span>Открыть форму нового релиза</span></button>
+        <button class="workspace-action" id="open-submissions" type="button"><strong>Мои заявки</strong><span>Статусы отправленных треков</span></button>
+        <button class="workspace-action" id="open-moderation" type="button" hidden><strong>Модерация · <span id="moderation-count">0</span></strong><span id="moderation-latest" class="moderation-latest">Очередь проверок</span></button>
+      </div>
       <div class="panel" id="track-upload-panel" hidden>
         <h2>Загрузить трек</h2>
         <p class="small-note" style="margin:6px 0 0">Загрузи аудиофайл до 20 МБ, оформи релиз и отправь его на модерацию. До одобрения он виден только тебе.</p>
@@ -1049,6 +1067,12 @@
   </nav>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<div class="modal-backdrop" id="workspace-modal" hidden>
+  <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="workspace-modal-title">
+    <div class="modal-head"><h2 id="workspace-modal-title">Раздел</h2><button class="modal-close" id="workspace-modal-close" type="button" aria-label="Закрыть">×</button></div>
+    <div id="workspace-modal-content"></div>
+  </section>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -1646,6 +1670,28 @@ function renderReviews() {
   const AUDIO_MIME = {mp3:"audio/mpeg",flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",aac:"audio/aac",ogg:"audio/ogg",opus:"audio/opus"};
   const fileExtension = (file) => String(file?.name || "").split(".").pop().toLowerCase();
 
+  const workspaceModal = $("#workspace-modal");
+  const workspaceModalContent = $("#workspace-modal-content");
+  const workspaceModalTitle = $("#workspace-modal-title");
+  const workspacePanels = {upload:$("#track-upload-panel"),submissions:$("#my-submissions-panel"),moderation:$("#moderation-panel")};
+  Object.values(workspacePanels).forEach((panel)=>workspaceModalContent.appendChild(panel));
+  function openWorkspacePanel(name) {
+    const titles = {upload:"Загрузить трек",submissions:"Мои заявки",moderation:"Модерация"};
+    const panel = workspacePanels[name];
+    if (!panel || (name === "moderation" && !verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role)))) return;
+    Object.entries(workspacePanels).forEach(([key,node])=>{node.hidden=key!==name;});
+    workspaceModalTitle.textContent=titles[name]; workspaceModal.hidden=false; document.body.style.overflow="hidden";
+    if(name==="submissions") loadMySubmissions().catch((error)=>toast("Не удалось загрузить заявки: "+error.message));
+    if(name==="moderation") loadModerationQueue().catch((error)=>toast("Не удалось загрузить очередь: "+error.message));
+  }
+  function closeWorkspacePanel(){workspaceModal.hidden=true;document.body.style.overflow="";}
+  $("#open-upload").addEventListener("click",()=>openWorkspacePanel("upload"));
+  $("#open-submissions").addEventListener("click",()=>openWorkspacePanel("submissions"));
+  $("#open-moderation").addEventListener("click",()=>openWorkspacePanel("moderation"));
+  $("#workspace-modal-close").addEventListener("click",closeWorkspacePanel);
+  workspaceModal.addEventListener("click",(event)=>{if(event.target===workspaceModal)closeWorkspacePanel();});
+  document.addEventListener("keydown",(event)=>{if(event.key==="Escape"&&!workspaceModal.hidden)closeWorkspacePanel();});
+
   function renderMySubmissions(rows) {
     $("#my-submissions-panel").hidden = false;
     $("#my-submissions").innerHTML = rows.length ? rows.map((track) => `<article class="submission-item">
@@ -1666,7 +1712,11 @@ function renderReviews() {
   }
 
   function renderModerationQueue(rows) {
-    $("#moderation-panel").hidden = !verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role));
+    const canModerate=verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role));
+    $("#moderation-panel").hidden=!canModerate;
+    $("#open-moderation").hidden=!canModerate;
+    $("#moderation-count").textContent=String(rows.length);
+    $("#moderation-latest").textContent=rows.length?"Последняя заявка: "+(rows[rows.length-1].title||"Без названия"):"Новых заявок нет";
     $("#moderation-queue").innerHTML = rows.length ? rows.map((track)=>`<article class="moderation-item">
       <strong>${escapeHtml(track.title)}</strong>
       <div class="submission-meta">${escapeHtml(track.artist_name||"")} · ${escapeHtml(track.genre||"Без жанра")} · ${(Number(track.file_size||0)/1048576).toFixed(1)} МБ</div>
