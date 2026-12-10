@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNHEARD</title>
+<style>
+  * { box-sizing: border-box; }
+
+  :root {
+    color-scheme: dark;
+    --bg: #09090b;
+    --card: #18181b;
+    --inner: #0d0d10;
+    --border: #303034;
+    --text: #f5f5f0;
+    --muted: #9b9ba3;
+    --accent: #c8ff35;
+    --card-radius: 19px;
+    --button-radius: 24px;
+    --control-gap: 10px;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, Helvetica, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, textarea, select { font: inherit; }
+  button { cursor: pointer; }
+  button, a { -webkit-tap-highlight-color: transparent; }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  button:disabled { opacity: .4; cursor: default; }
+
+  .app {
+    max-width: 620px;
+    min-height: 100dvh;
+    margin: auto;
+  }
+
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 10px 10px 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: #101012f5;
+    backdrop-filter: blur(16px);
+  }
+
+  .brand {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: white;
+    font-size: 23px;
+    font-weight: 900;
+    letter-spacing: -1.3px;
+  }
+
+  .brand span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+
+  .demo-badge {
+    padding: 6px 9px;
+    border: 1px solid #424249;
+    border-radius: 20px;
+    color: #c1c1c8;
+    font-size: 10px;
+  }
+
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+  }
+
+  svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  main { padding: 20px 10px calc(100px + env(safe-area-inset-bottom)); }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 7px 0 18px;
+  }
+
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: 25px; letter-spacing: -.7px; }
+  h2 { font-size: 19px; letter-spacing: -.4px; }
+  h3 { font-size: 17px; line-height: 1.4; }
+  .muted { color: var(--muted); }
+
+  .small-note {
+    margin: 12px 2px 20px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .pill, select {
+    min-height: 36px;
+    padding: 8px 13px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    color: var(--text);
+    background: #252528;
+    font-size: 12px;
+  }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+
+  .filter {
+    padding: 8px 13px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: #17171a;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .filter.active { border-color: #f5f5f0; background: #f5f5f0; color: #111; }
+
+  .release-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .release {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 17px;
+    background: linear-gradient(145deg, #1b1b1e, #111113);
+  }
+
+  .cover {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border: 0;
+    border-radius: 12px;
+    color: white;
+    isolation: isolate;
+  }
+
+  .cover::before, .cover::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .cover-a {
+    background: #050505;
+    color: #d9d9d9;
+    font-family: Georgia, serif;
+    font-size: 15px;
+    letter-spacing: 2px;
+  }
+
+  .cover-a::before {
+    width: 55%;
+    height: 180%;
+    background: linear-gradient(90deg, transparent, #a9a9a925, transparent);
+    transform: rotate(32deg);
+    filter: blur(14px);
+  }
+
+  .cover-b {
+    background: #d0cdbf;
+    color: #282c25;
+    font-family: Georgia, serif;
+    font-size: clamp(23px, 7vw, 40px);
+    font-style: italic;
+  }
+
+  .cover-b::before {
+    inset: -50%;
+    background: repeating-radial-gradient(ellipse at 60% 40%, transparent 0 4px, #303a3150 5px, transparent 6px 9px);
+    transform: rotate(-25deg);
+  }
+
+  .cover-c { background: #292526; font-size: 14px; font-weight: 700; letter-spacing: 4px; }
+
+  .cover-c::before {
+    inset: 15% -20%;
+    background: repeating-linear-gradient(90deg, #882f24 0 12px, #c6643d 13px 15px, #1a191a 16px 26px);
+    transform: rotate(-35deg);
+    opacity: .85;
+  }
+
+  .cover-d {
+    background: #111b24;
+    font-family: Georgia, serif;
+    font-size: 26px;
+    letter-spacing: -1px;
+  }
+
+  .cover-d::before {
+    width: 80%;
+    height: 80%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #c6d7dc, #57717d 30%, #14212c 65%);
+    box-shadow: 0 0 40px #52687955;
+  }
+
+  .cover-d span { mix-blend-mode: screen; }
+
+  .cover-meta {
+    position: absolute;
+    bottom: 8px;
+    left: 7px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 7px;
+    border-radius: 20px;
+    color: white;
+    background: #101012dd;
+    font: 11px Arial, sans-serif;
+    letter-spacing: normal;
+  }
+
+  .cover-meta svg { width: 13px; height: 13px; }
+
+  .release-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 5px 2px;
+  }
+
+  .release-title {
+    max-width: 100%;
+    overflow: hidden;
+    color: white;
+    font-size: 16px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .artist { margin-top: 5px; color: #aaaab1; font-size: 13px; }
+  .genre { margin: 12px 0 18px; color: #7e7e87; font-size: 10px; }
+  .scores { display: flex; align-items: center; gap: 6px; }
+
+  .score {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .score.filled { background: var(--accent); color: #111; }
+  .score-caption { margin-left: 3px; color: var(--muted); font-size: 10px; }
+
+  .open-track {
+    width: 100%;
+    margin-top: 14px;
+    padding: 8px 4px;
+    border: 1px solid #434348;
+    border-radius: 10px;
+    background: #232326;
+    color: white;
+    font-size: 12px;
+  }
+
+  .panel {
+    margin-bottom: 16px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--card-radius);
+    background: var(--card);
+  }
+
+  .release { border-radius: var(--card-radius); }
+  .open-track, .reaction, .field, .ranking { border-radius: calc(var(--card-radius) * .62); }
+  .primary { border-radius: var(--button-radius); }
+  .filters { gap: var(--control-gap); }
+  .release-grid { gap: var(--control-gap); }
+
+  .header-studio {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 7px 10px;
+    border: 1px solid #596d2d;
+    border-radius: 20px;
+    background: #c8ff3512;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .header-studio svg { width: 15px; height: 15px; }
+
+  .profile-cover {
+    padding: 22px 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--card-radius);
+    background: radial-gradient(circle at 50% 0%, #c8ff3518, transparent 55%), var(--card);
+    text-align: center;
+  }
+  .profile-avatar-large {
+    display: grid; place-items: center;
+    width: 76px; height: 76px; margin: 0 auto 12px;
+    border: 2px solid var(--accent); border-radius: 50%;
+    background: #242428; color: var(--accent);
+    font-size: 25px; font-weight: 800;
+  }
+  .profile-bio { max-width: 420px; margin: 9px auto 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .profile-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+  .profile-stat { padding: 12px 6px; border: 1px solid var(--border); border-radius: 13px; background: var(--inner); }
+  .profile-stat strong { display: block; color: var(--accent); font-size: 20px; }
+  .profile-stat span { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+  .studio-group { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--border); }
+  .studio-group:first-of-type { border-top: 0; padding-top: 0; }
+  .studio-control { margin-top: 14px; }
+  .studio-control label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; color: #e6e6e9; font-size: 13px; }
+  .studio-control output { color: var(--accent); font-weight: 700; }
+  .studio-control input[type="range"] { margin-top: 8px; }
+  .studio-control input[type="color"] { width: 100%; height: 42px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--inner); }
+  .studio-control select { width: 100%; }
+  .studio-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 17px; }
+  .studio-secondary { padding: 12px; border: 1px solid var(--border); border-radius: 22px; background: #242427; color: white; font-size: 12px; }
+  .studio-preview { margin-top: 15px; padding: 14px; border: 1px dashed #62626a; border-radius: var(--card-radius); background: var(--inner); }
+  .studio-preview-card { margin-top: 10px; padding: 13px; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card); }
+  .studio-preview-button { margin-top: 10px; padding: 10px 14px; border: 0; border-radius: var(--button-radius); background: var(--accent); color: #111; font-weight: 700; }
+  .edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .edit-grid .field { min-width: 0; }
+  .profile-edit-actions { display: flex; gap: 9px; margin-top: 12px; }
+  .profile-edit-actions button { flex: 1; }
+  @media (max-width: 390px) {
+    .header-studio { padding: 7px 8px; font-size: 10px; }
+    .demo-badge { display: none; }
+  }
+
+  .review { padding: 6px; }
+
+  .review-top {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px;
+    border-radius: 13px;
+    background: var(--inner);
+  }
+
+  .avatar {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 37px;
+    height: 37px;
+    border: 1px solid #45454a;
+    border-radius: 50%;
+    background: linear-gradient(140deg, #34343b, #151519);
+    color: #e1e1e5;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .review-name { min-width: 0; flex: 1; font-size: 13px; font-weight: 600; }
+
+  .review-name small {
+    display: block;
+    margin-top: 4px;
+    color: #85858f;
+    font-size: 9px;
+    font-weight: 400;
+  }
+
+  .review-rating { text-align: right; }
+  .review-total { display: block; font-size: 25px; font-weight: 700; line-height: 1; }
+
+  .review-values {
+    display: block;
+    margin-top: 4px;
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    word-spacing: 3px;
+  }
+
+  .mini-cover { width: 38px; flex-shrink: 0; border-radius: 8px; font-size: 8px; }
+  .review-content { padding: 15px 7px 8px; }
+
+  .review-text {
+    margin-top: 12px;
+    color: #dddde1;
+    font-size: 15px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .review-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 17px;
+  }
+
+  .reaction {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border: 1px solid #3c3c42;
+    border-radius: 22px;
+    background: #242427;
+    color: #a6a6ae;
+    font-size: 11px;
+  }
+
+  .reaction.active { color: var(--accent); border-color: #7b9835; }
+  .reaction svg { width: 15px; height: 15px; }
+  .track-label { color: #85858e; font-size: 10px; }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 15px;
+    padding: 0;
+    border: 0;
+    color: #b0b0b8;
+    background: none;
+    font-size: 13px;
+  }
+
+  .track-intro { display: flex; align-items: center; gap: 15px; }
+  .track-cover { flex: 0 0 110px; width: 110px; font-size: 18px; }
+  .track-info { min-width: 0; }
+  .track-info h1 { font-size: 24px; overflow-wrap: anywhere; }
+  .track-type { margin-bottom: 7px; color: #91919b; font-size: 10px; }
+  .track-summary { display: flex; align-items: center; gap: 12px; margin-top: 15px; }
+  .track-summary strong { color: var(--accent); font-size: 23px; }
+  .track-summary span { color: #92929c; font-size: 10px; line-height: 1.5; }
+
+  .notice {
+    margin-top: 15px;
+    padding: 11px 12px;
+    border: 1px solid #36363c;
+    border-radius: 11px;
+    color: #aaaab3;
+    background: #222225;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .criteria {
+    margin-top: 15px;
+    padding: 17px 15px 3px;
+    border: 1px solid #778c43;
+    border-radius: 15px;
+    background: #c8ff3506;
+  }
+
+  .criterion { margin-bottom: 19px; }
+
+  .criterion-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 14px;
+  }
+
+  .criterion-head output { font-weight: 700; }
+
+  input[type="range"] {
+    display: block;
+    width: 100%;
+    height: 9px;
+    margin: 0;
+    border-radius: 10px;
+    appearance: none;
+    -webkit-appearance: none;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--fill, 50%), #3a3a41 var(--fill, 50%), #3a3a41 100%);
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #e3ff9e;
+    border-radius: 50%;
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--accent);
+    box-shadow: 0 1px 4px #0008;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border: 3px solid #e3ff9e;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .total-row { display: flex; justify-content: space-between; align-items: center; margin: 18px 0; }
+  .total-number { font-size: 29px; font-weight: 700; }
+  .total-number small { color: #8b8b94; font-size: 14px; font-weight: 400; }
+  .ten-score { margin-top: 3px; color: var(--muted); font-size: 11px; }
+
+  .field {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #424248;
+    border-radius: 12px;
+    background: #222225;
+    color: white;
+    font-size: 14px;
+  }
+
+  .field::placeholder { color: #93939e; }
+  textarea.field { min-height: 170px; margin-top: 10px; resize: vertical; line-height: 1.6; }
+  .counter { margin: 7px 0 14px; color: #8c8c96; font-size: 10px; text-align: right; }
+
+  .primary {
+    width: 100%;
+    padding: 13px;
+    border: 0;
+    border-radius: 24px;
+    background: #e9e9ed;
+    color: #131315;
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .message { min-height: 18px; margin-top: 10px; color: var(--accent); font-size: 12px; line-height: 1.5; }
+
+  .ranking {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    background: var(--card);
+    color: white;
+    text-align: left;
+  }
+
+  .rank-number { width: 18px; color: var(--muted); font-size: 14px; }
+  .rank-cover { flex: 0 0 50px; width: 50px; font-size: 9px; border-radius: 9px; }
+  .rank-text { flex: 1; min-width: 0; }
+  .rank-text strong { display: block; font-size: 14px; }
+  .rank-text small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+  .rank-score { color: var(--accent); font-size: 21px; font-weight: 700; }
+
+  .profile-head { padding: 12px 0; text-align: center; }
+  .profile-avatar { width: 65px; height: 65px; margin: 0 auto 14px; font-size: 22px; }
+  .profile-head p { margin-top: 8px; color: var(--muted); font-size: 12px; }
+  .profile-list { margin-top: 12px; }
+
+  .profile-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 16px 0;
+    border-bottom: 1px solid #303034;
+    font-size: 13px;
+  }
+
+  .profile-row:last-child { border-bottom: 0; }
+  .profile-row span:last-child { color: var(--muted); font-size: 11px; }
+
+  nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    max-width: 620px;
+    margin: auto;
+    padding: 9px 5px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid #303034;
+    background: #111114f5;
+    backdrop-filter: blur(16px);
+  }
+
+  nav button {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 0;
+    border: 0;
+    background: transparent;
+    color: #8b8b96;
+    font-size: 10px;
+  }
+
+  nav button.active { color: var(--accent); }
+
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    left: 20px;
+    z-index: 30;
+    max-width: 440px;
+    margin: auto;
+    padding: 13px 17px;
+    border: 1px solid #48484f;
+    border-radius: 12px;
+    background: #29292f;
+    color: white;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .toast[hidden] { display: none; }
+
+  @media (max-width: 350px) {
+    .track-cover { flex-basis: 85px; width: 85px; }
+    .review-top { gap: 6px; padding: 7px; }
+    .mini-cover { display: none; }
+    .criterion-head { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="brand" id="home-button" aria-label="UNHEARD — главная">UNHEARD<span>®</span></button>
+    <div class="header-right">
+      <button class="header-studio" id="studio-button" aria-label="Открыть UNHEARD Studio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
+        Studio
+      </button>
+      <span class="demo-badge">ДЕМО</span>
+      <button class="icon-button" id="profile-button" aria-label="Профиль">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section id="listen" class="page active">
+      <div class="section-head"><h1>Добавленные релизы</h1></div>
+      <div class="filters" id="genre-filters">
+        <button class="filter active" data-genre="Все">Все</button>
+        <button class="filter" data-genre="Хип-хоп">Хип-хоп</button>
+        <button class="filter" data-genre="Инди">Инди</button>
+        <button class="filter" data-genre="Электроника">Электроника</button>
+      </div>
+      <div class="release-grid" id="releases"></div>
+      <p class="small-note">Демонстрационный каталог. Названия, обложки, оценки и авторы придуманы для макета. Нажми «Открыть», чтобы посмотреть страницу трека и форму оценки.</p>
+    </section>
+
+    <section id="wave" class="page">
+      <div class="section-head">
+        <h1>Рецензии</h1>
+        <select id="review-filter" aria-label="Фильтр рецензий">
+          <option value="all">Все рецензии</option>
+          <option value="mine">Мои тестовые</option>
+        </select>
+      </div>
+      <p class="small-note">Демо-лента. Реакции и новые рецензии хранятся только до обновления страницы и не дают IQ.</p>
+      <div id="reviews"></div>
+    </section>
+
+    <section id="top" class="page">
+      <div class="section-head"><h1>Топ треков</h1><span class="demo-badge">Пример</span></div>
+      <p class="small-note">Пример отображения чарта на демонстрационных оценках, а не настоящий рейтинг платформы.</p>
+      <div id="rankings"></div>
+    </section>
+
+    <section id="profile" class="page">
+      <div class="section-head">
+        <h1>Мой профиль</h1>
+        <span class="demo-badge">ТЕСТОВЫЙ</span>
+      </div>
+
+      <div class="profile-cover">
+        <div class="profile-avatar-large" id="profile-avatar-view">U</div>
+        <h2 id="profile-name-view">unheard_user</h2>
+        <p class="profile-bio" id="profile-bio-view">Пока здесь ничего не написано.</p>
+        <div class="profile-stats">
+          <div class="profile-stat"><strong id="profile-review-count">0</strong><span>Рецензии</span></div>
+          <div class="profile-stat"><strong id="profile-favorite-count">0</strong><span>Избранное</span></div>
+          <div class="profile-stat"><strong id="profile-rating">—</strong><span>Средняя оценка</span></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <div class="section-head"><h2>Редактировать профиль</h2></div>
+        <div class="studio-control">
+          <label for="profile-name-input">Никнейм</label>
+          <input class="field" id="profile-name-input" maxlength="24" placeholder="Например, unheard_user">
+        </div>
+        <div class="studio-control">
+          <label for="profile-bio-input">О себе</label>
+          <textarea class="field" id="profile-bio-input" maxlength="180" rows="3" placeholder="Расскажи немного о себе..."></textarea>
+        </div>
+        <div class="studio-control">
+          <label for="profile-avatar-input">Буква / символ аватара</label>
+          <input class="field" id="profile-avatar-input" maxlength="2" placeholder="U">
+        </div>
+        <div class="profile-edit-actions">
+          <button class="primary" id="save-profile">Сохранить</button>
+          <button class="studio-secondary" id="reset-profile">Сбросить</button>
+        </div>
+        <p class="message" id="profile-message" aria-live="polite"></p>
+      </div>
+
+      <div class="panel">
+        <h2>Мои рецензии</h2>
+        <div id="profile-reviews" class="profile-list"></div>
+      </div>
+
+      <p class="small-note">
+        Это локальный тестовый профиль. Данные сохраняются только в этом браузере
+        и пока не синхронизируются с другими устройствами.
+      </p>
+    </section>
+
+    <section id="studio" class="page">
+      <button class="back" id="studio-back">← Назад</button>
+      <div class="section-head">
+        <h1>UNHEARD Studio</h1>
+        <span class="demo-badge">OWNER MODE</span>
+      </div>
+      <p class="small-note">Визуальная настройка интерфейса. Меняй параметры и сразу смотри результат. Настройки сохраняются в этом браузере.</p>
+
+      <div class="panel">
+        <h2>Цветовая система</h2>
+        <div class="studio-control">
+          <label for="studio-accent">Акцентный цвет</label>
+          <input type="color" id="studio-accent" value="#c8ff35">
+        </div>
+        <div class="studio-control">
+          <label for="studio-bg">Фон сайта</label>
+          <input type="color" id="studio-bg" value="#09090b">
+        </div>
+        <div class="studio-control">
+          <label for="studio-card">Цвет карточек</label>
+          <input type="color" id="studio-card" value="#18181b">
+        </div>
+
+        <div class="studio-group">
+          <h2>Форма и геометрия</h2>
+          <div class="studio-control">
+            <label for="studio-card-radius">Округление карточек <output id="card-radius-value">19 px</output></label>
+            <input type="range" id="studio-card-radius" min="0" max="36" value="19">
+          </div>
+          <div class="studio-control">
+            <label for="studio-button-radius">Округление кнопок <output id="button-radius-value">24 px</output></label>
+            <input type="range" id="studio-button-radius" min="0" max="40" value="24">
+          </div>
+          <div class="studio-control">
+            <label for="studio-gap">Расстояние между элементами <output id="gap-value">10 px</output></label>
+            <input type="range" id="studio-gap" min="4" max="24" value="10">
+          </div>
+        </div>
+
+        <div class="studio-group">
+          <h2>Типографика и расположение</h2>
+          <div class="studio-control">
+            <label for="studio-font">Шрифт интерфейса</label>
+            <select id="studio-font">
+              <option value="Arial, Helvetica, sans-serif">Arial</option>
+              <option value="system-ui, sans-serif">System UI</option>
+              <option value="Georgia, serif">Georgia</option>
+              <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+            </select>
+          </div>
+          <div class="studio-control">
+            <label for="studio-columns">Колонки каталога</label>
+            <select id="studio-columns">
+              <option value="2">2 колонки</option>
+              <option value="1">1 колонка</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="studio-preview">
+          <strong>Живой предпросмотр</strong>
+          <div class="studio-preview-card">
+            <strong>Пример карточки</strong>
+            <p class="small-note" style="margin:7px 0 0">Так будут выглядеть элементы после настройки.</p>
+            <button class="studio-preview-button">Пример кнопки</button>
+          </div>
+        </div>
+
+        <div class="studio-actions">
+          <button class="primary" id="studio-save">Сохранить дизайн</button>
+          <button class="studio-secondary" id="studio-reset">Сбросить дизайн</button>
+        </div>
+        <p class="message" id="studio-message" aria-live="polite"></p>
+      </div>
+      <div class="notice">
+        Важно: Studio сейчас работает как локальный редактор демоверсии.
+        Кнопка не защищена серверной авторизацией — перед публичным запуском
+        мы добавим настоящие права владельца.
+      </div>
+    </section>
+
+    <section id="track" class="page">
+      <button class="back" id="back-button"><span aria-hidden="true">←</span> Назад</button>
+      <div class="panel">
+        <div class="track-intro">
+          <div id="track-cover"></div>
+          <div class="track-info">
+            <div class="track-type">ДЕМО-ТРЕК</div>
+            <h1 id="track-title"></h1>
+            <p class="artist" id="track-artist"></p>
+            <div class="track-summary"><strong id="track-score"></strong><span>из 100<br>пример оценки</span></div>
+          </div>
+        </div>
+        <div class="notice">Аудио не подключено. В рабочем приложении оценка станет доступна после достаточного прослушивания. Здесь слайдеры открыты только для проверки интерфейса.</div>
+      </div>
+
+      <form id="review-form" class="panel">
+        <h2>Оценить трек</h2>
+        <div id="criteria" class="criteria"></div>
+        <div class="total-row">
+          <span class="muted">Твоя оценка</span>
+          <div>
+            <div class="total-number"><output id="total-score">50</output><small> / 100</small></div>
+            <div class="ten-score"><output id="ten-score">5,0</output> / 10</div>
+          </div>
+        </div>
+        <input id="review-title" class="field" placeholder="Заголовок рецензии" aria-label="Заголовок рецензии" maxlength="120" required>
+        <textarea id="review-text" class="field" placeholder="Что понравилось? Что можно улучшить?" aria-label="Текст рецензии" maxlength="8500" required></textarea>
+        <div class="counter"><span id="text-count">0</span> / 8500</div>
+        <button class="primary" type="submit">Добавить тестовую рецензию</button>
+        <p class="message" id="form-message" aria-live="polite"></p>
+      </form>
+      <div class="section-head"><h2>Рецензии на трек</h2></div>
+      <div id="track-reviews"></div>
+    </section>
+  </main>
+
+  <nav aria-label="Основные разделы">
+    <button data-page="listen" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/></svg>
+      Слушать
+    </button>
+    <button data-page="wave">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8c4-6 6 6 10 0s6 6 10 0M2 16c4-6 6 6 10 0s6 6 10 0"/></svg>
+      Волна
+    </button>
+    <button data-page="top">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-6M12 20V9M20 20V4"/></svg>
+      Топ
+    </button>
+    <button data-page="profile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+      Профиль
+    </button>
+  </nav>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  const $ = (selector) => document.querySelector(selector);
+
+  const commentIcon = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 4h16v12H9l-5 4z"/>
+      <path d="M8 8h8M8 12h5"/>
+    </svg>`;
+
+  const heartIcon = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>
+    </svg>`;
+
+  const tracks = [
+    { id: 1, title: "между строк", artist: "тихий район", genre: "Хип-хоп", cover: "a", artwork: "между строк", score: 78 },
+    { id: 2, title: "другой берег", artist: "поля", genre: "Инди", cover: "b", artwork: "берег", score: 84 },
+    { id: 3, title: "без сигнала", artist: "контур", genre: "Хип-хоп", cover: "c", artwork: "NO SIGNAL", score: 72 },
+    { id: 4, title: "после полуночи", artist: "северный свет", genre: "Электроника", cover: "d", artwork: "00:01", score: 89 }
+  ];
+
+  const criteria = ["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"];
+
+  let reviews = [
+    {
+      id: 1, trackId: 1, author: "lowfreq", title: "Сдержанно, но убедительно",
+      text: "Больше всего зацепила подача: голос не спорит с инструменталом, а остаётся его частью. В середине хотелось бы чуть больше развития, зато финал хорошо собирает трек.",
+      values: [15, 16, 17, 15, 18], mine: false
+    },
+    {
+      id: 2, trackId: 2, author: "neva", title: "Атмосфера держит до конца",
+      text: "У трека есть свой характер. Неровная гитара и близкий вокал здесь работают вместе. Припев не пытается стать громче любой ценой — и именно поэтому запоминается.",
+      values: [16, 17, 18, 16, 19], mine: false
+    },
+    {
+      id: 3, trackId: 4, author: "mono", title: "Ночное звучание без лишних деталей",
+      text: "Хорошая работа с пространством. Каждый новый звук появляется на своём месте. Переход во второй половине особенно удачный: настроение меняется, но трек не теряет цельности.",
+      values: [14, 19, 18, 17, 20], mine: false
+    }
+  ];
+
+  const reactions = new Set();
+  const drafts = new Map();
+  let currentTrack = tracks[0];
+  let currentPage = "listen";
+  let returnPage = "listen";
+  let toastTimer;
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[char]));
+  }
+
+  function cover(track, extraClass = "", withMeta = false) {
+    const reviewCount = reviews.filter((review) => review.trackId === track.id).length;
+    return `
+      <div class="cover cover-${track.cover} ${extraClass}">
+        <span>${escapeHtml(track.artwork)}</span>
+        ${withMeta ? `<div class="cover-meta">${commentIcon} ${reviewCount}</div>` : ""}
+      </div>`;
+  }
+
+  function showPage(id) {
+    if (currentPage === "track") saveDraft();
+    currentPage = id;
+    document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === id));
+    document.querySelectorAll("nav button").forEach((button) => {
+      const active = button.dataset.page === id || (id === "track" && button.dataset.page === returnPage);
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function toast(message) {
+    clearTimeout(toastTimer);
+    $("#toast").textContent = message;
+    $("#toast").hidden = false;
+    toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 2800);
+  }
+
+  function renderReleases(genre = "Все") {
+    const filtered = tracks.filter((track) => genre === "Все" || track.genre === genre);
+    $("#releases").innerHTML = filtered.map((track) => `
+      <article class="release">
+        ${cover(track, "", true)}
+        <div class="release-body">
+          <div class="release-title">${escapeHtml(track.title)}</div>
+          <p class="artist">${escapeHtml(track.artist)}</p>
+          <p class="genre">${escapeHtml(track.genre)}</p>
+          <div class="scores"><span class="score filled">${track.score}</span><span class="score-caption">демо / 100</span></div>
+          <button class="open-track" data-track="${track.id}">Открыть →</button>
+        </div>
+      </article>`).join("");
+  }
+
+  function reviewCard(review) {
+    const track = tracks.find((item) => item.id === review.trackId);
+    const total = review.values.reduce((sum, value) => sum + value, 0);
+    const reacted = reactions.has(review.id);
+    return `
+      <article class="panel review">
+        <div class="review-top">
+          <div class="avatar">${escapeHtml(Array.from(review.author)[0].toUpperCase())}</div>
+          <div class="review-name">${escapeHtml(review.author)}<small>${review.mine ? "Тестовая рецензия" : "Демо-рецензия"}</small></div>
+          <div class="review-rating">
+            <strong class="review-total">${total}</strong>
+            <span class="review-values" aria-label="Оценки по пяти критериям из двадцати">${review.values.join(" ")}</span>
+          </div>
+          ${cover(track, "mini-cover")}
+        </div>
+        <div class="review-content">
+          <h3>${escapeHtml(review.title)}</h3>
+          <p class="review-text">${escapeHtml(review.text)}</p>
+          <div class="review-footer">
+            <button class="reaction ${reacted ? "active" : ""}" data-reaction="${review.id}" aria-pressed="${reacted}">${heartIcon}${reacted ? "Отмечено" : "Полезно"}</button>
+            <span class="track-label">${escapeHtml(track.title)}</span>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  function renderReviews() {
+    const onlyMine = $("#review-filter").value === "mine";
+    const filtered = reviews.filter((review) => !onlyMine || review.mine);
+    $("#reviews").innerHTML = filtered.length ? filtered.map(reviewCard).join("") : `
+      <div class="panel"><h2>Пока нет тестовых рецензий</h2><p class="small-note">Открой релиз и заполни форму. Рецензия появится здесь.</p></div>`;
+    const trackReviews = reviews.filter((review) => review.trackId === currentTrack.id);
+    $("#track-reviews").innerHTML = trackReviews.length ? trackReviews.map(reviewCard).join("") : `<p class="small-note">На этот демо-трек пока нет рецензий.</p>`;
+  }
+
+  function renderRankings() {
+    $("#rankings").innerHTML = [...tracks].sort((a, b) => b.score - a.score).map((track, index) => `
+      <button class="ranking" data-track="${track.id}">
+        <span class="rank-number">${index + 1}</span>
+        ${cover(track, "rank-cover")}
+        <span class="rank-text"><strong>${escapeHtml(track.title)}</strong><small>${escapeHtml(track.artist)}</small></span>
+        <span class="rank-score">${track.score}</span>
+      </button>`).join("");
+  }
+
+  function renderCriteria(values) {
+    $("#criteria").innerHTML = criteria.map((name, index) => `
+      <div class="criterion">
+        <div class="criterion-head"><label for="criterion-${index}">${name}</label><output id="value-${index}" for="criterion-${index}">${values[index]}</output></div>
+        <input id="criterion-${index}" data-criterion="${index}" type="range" min="0" max="20" step="1" value="${values[index]}">
+      </div>`).join("");
+    updateTotal();
+  }
+
+  function getValues() {
+    return [...document.querySelectorAll("[data-criterion]")].map((input) => Number(input.value));
+  }
+
+  function updateTotal() {
+    let total = 0;
+    document.querySelectorAll("[data-criterion]").forEach((input) => {
+      const value = Number(input.value);
+      total += value;
+      input.style.setProperty("--fill", `${value / 20 * 100}%`);
+      $(`#value-${input.dataset.criterion}`).textContent = value;
+    });
+    $("#total-score").textContent = total;
+    $("#ten-score").textContent = (total / 10).toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
+
+  function saveDraft() {
+    if (!document.querySelector("[data-criterion]")) return;
+    drafts.set(currentTrack.id, { values: getValues(), title: $("#review-title").value, text: $("#review-text").value });
+  }
+
+  function openTrack(id) {
+    const track = tracks.find((item) => item.id === Number(id));
+    if (!track) return;
+    if (currentPage === "track") saveDraft();
+    else returnPage = currentPage;
+    currentTrack = track;
+    $("#track-cover").innerHTML = cover(track, "track-cover");
+    $("#track-title").textContent = track.title;
+    $("#track-artist").textContent = track.artist;
+    $("#track-score").textContent = track.score;
+    const ownReview = reviews.find((review) => review.trackId === track.id && review.mine);
+    const draft = drafts.get(track.id) || {
+      values: ownReview?.values || [10, 10, 10, 10, 10],
+      title: ownReview?.title || "",
+      text: ownReview?.text || ""
+    };
+    renderCriteria(draft.values);
+    $("#review-title").value = draft.title;
+    $("#review-text").value = draft.text;
+    $("#text-count").textContent = draft.text.length;
+    $("#form-message").textContent = "";
+    currentPage = returnPage;
+    showPage("track");
+    renderReviews();
+  }
+
+  document.querySelectorAll("nav button").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
+  $("#home-button").addEventListener("click", () => showPage("listen"));
+  $("#profile-button").addEventListener("click", () => showPage("profile"));
+  $("#back-button").addEventListener("click", () => showPage(returnPage));
+
+  $("#genre-filters").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-genre]");
+    if (!button) return;
+    document.querySelectorAll("[data-genre]").forEach((item) => item.classList.toggle("active", item === button));
+    renderReleases(button.dataset.genre);
+  });
+
+  document.addEventListener("click", (event) => {
+    const trackButton = event.target.closest("[data-track]");
+    if (trackButton) { openTrack(trackButton.dataset.track); return; }
+    const reactionButton = event.target.closest("[data-reaction]");
+    if (reactionButton) {
+      const id = Number(reactionButton.dataset.reaction);
+      if (reactions.has(id)) reactions.delete(id);
+      else reactions.add(id);
+      renderReviews();
+    }
+  });
+
+  $("#review-filter").addEventListener("change", renderReviews);
+  $("#criteria").addEventListener("input", () => { updateTotal(); saveDraft(); });
+  $("#review-title").addEventListener("input", saveDraft);
+  $("#review-text").addEventListener("input", () => {
+    $("#text-count").textContent = $("#review-text").value.length;
+    saveDraft();
+  });
+
+  $("#review-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const title = $("#review-title").value.trim();
+    const text = $("#review-text").value.trim();
+    if (!title || !text) {
+      $("#form-message").textContent = "Добавь заголовок и текст рецензии.";
+      return;
+    }
+    const existing = reviews.find((review) => review.trackId === currentTrack.id && review.mine);
+    if (existing) {
+      existing.title = title;
+      existing.text = text;
+      existing.values = getValues();
+    } else {
+      reviews.unshift({ id: Date.now(), trackId: currentTrack.id, author: "Ты", title, text, values: getValues(), mine: true });
+    }
+    saveDraft();
+    renderReviews();
+    renderProfile();
+    const genre = document.querySelector("[data-genre].active").dataset.genre;
+    renderReleases(genre);
+    $("#form-message").textContent = "Готово. Тестовая рецензия добавлена ниже и в «Волну». Повторная отправка обновит её, а не создаст копию.";
+    toast("Сохранено в памяти страницы. После обновления исчезнет.");
+  });
+
+
+  // Локальный тестовый профиль
+  const defaultProfile = { name: "unheard_user", bio: "Пока здесь ничего не написано.", avatar: "U" };
+  let profileData = { ...defaultProfile };
+  try {
+    profileData = { ...defaultProfile, ...JSON.parse(localStorage.getItem("unheard_profile") || "{}") };
+  } catch (_) {}
+
+  function renderProfile() {
+    $("#profile-name-view").textContent = profileData.name;
+    $("#profile-bio-view").textContent = profileData.bio || "Пока здесь ничего не написано.";
+    $("#profile-avatar-view").textContent = profileData.avatar || "U";
+    $("#profile-name-input").value = profileData.name;
+    $("#profile-bio-input").value = profileData.bio;
+    $("#profile-avatar-input").value = profileData.avatar;
+    const mine = reviews.filter((r) => r.mine);
+    $("#profile-review-count").textContent = mine.length;
+    $("#profile-favorite-count").textContent = "0";
+    const avg = mine.length ? mine.reduce((sum, r) => sum + r.values.reduce((a,b) => a+b, 0), 0) / mine.length : null;
+    $("#profile-rating").textContent = avg === null ? "—" : Math.round(avg);
+    $("#profile-reviews").innerHTML = mine.length
+      ? mine.map((r) => {
+          const t = tracks.find((x) => x.id === r.trackId);
+          return `<div class="profile-row"><span>${escapeHtml(r.title)}</span><span>${escapeHtml(t ? t.title : "Трек")}</span></div>`;
+        }).join("")
+      : `<p class="small-note">Ты пока не написал ни одной рецензии.</p>`;
+  }
+
+  $("#save-profile").addEventListener("click", () => {
+    profileData = {
+      name: $("#profile-name-input").value.trim() || "unheard_user",
+      bio: $("#profile-bio-input").value.trim(),
+      avatar: $("#profile-avatar-input").value.trim().slice(0, 2) || "U"
+    };
+    localStorage.setItem("unheard_profile", JSON.stringify(profileData));
+    $("#profile-message").textContent = "Профиль сохранён на этом устройстве.";
+    renderProfile();
+  });
+
+  $("#reset-profile").addEventListener("click", () => {
+    profileData = { ...defaultProfile };
+    localStorage.removeItem("unheard_profile");
+    $("#profile-message").textContent = "Профиль сброшен.";
+    renderProfile();
+  });
+
+  // UNHEARD Studio: применяем настройки к CSS-переменным
+  const defaultDesign = {
+    accent: "#c8ff35", bg: "#09090b", card: "#18181b",
+    cardRadius: 19, buttonRadius: 24, gap: 10,
+    font: "Arial, Helvetica, sans-serif", columns: "2"
+  };
+  let design = { ...defaultDesign };
+  try {
+    design = { ...defaultDesign, ...JSON.parse(localStorage.getItem("unheard_design") || "{}") };
+  } catch (_) {}
+
+  function applyDesign() {
+    const root = document.documentElement;
+    root.style.setProperty("--accent", design.accent);
+    root.style.setProperty("--bg", design.bg);
+    root.style.setProperty("--card", design.card);
+    root.style.setProperty("--card-radius", `${design.cardRadius}px`);
+    root.style.setProperty("--button-radius", `${design.buttonRadius}px`);
+    root.style.setProperty("--control-gap", `${design.gap}px`);
+    document.body.style.fontFamily = design.font;
+    $("#releases").style.gridTemplateColumns = `repeat(${design.columns}, minmax(0, 1fr))`;
+
+    $("#studio-accent").value = design.accent;
+    $("#studio-bg").value = design.bg;
+    $("#studio-card").value = design.card;
+    $("#studio-card-radius").value = design.cardRadius;
+    $("#studio-button-radius").value = design.buttonRadius;
+    $("#studio-gap").value = design.gap;
+    $("#studio-font").value = design.font;
+    $("#studio-columns").value = design.columns;
+    $("#card-radius-value").textContent = `${design.cardRadius} px`;
+    $("#button-radius-value").textContent = `${design.buttonRadius} px`;
+    $("#gap-value").textContent = `${design.gap} px`;
+  }
+
+  function readStudioControls() {
+    design = {
+      accent: $("#studio-accent").value,
+      bg: $("#studio-bg").value,
+      card: $("#studio-card").value,
+      cardRadius: Number($("#studio-card-radius").value),
+      buttonRadius: Number($("#studio-button-radius").value),
+      gap: Number($("#studio-gap").value),
+      font: $("#studio-font").value,
+      columns: $("#studio-columns").value
+    };
+    applyDesign();
+  }
+
+  ["studio-accent", "studio-bg", "studio-card", "studio-card-radius",
+   "studio-button-radius", "studio-gap", "studio-font", "studio-columns"]
+    .forEach((id) => $("#" + id).addEventListener("input", readStudioControls));
+
+  $("#studio-save").addEventListener("click", () => {
+    localStorage.setItem("unheard_design", JSON.stringify(design));
+    $("#studio-message").textContent = "Дизайн сохранён на этом устройстве.";
+  });
+
+  $("#studio-reset").addEventListener("click", () => {
+    design = { ...defaultDesign };
+    localStorage.removeItem("unheard_design");
+    applyDesign();
+    $("#studio-message").textContent = "Стандартный дизайн восстановлен.";
+  });
+
+  $("#studio-button").addEventListener("click", () => showPage("studio"));
+  $("#studio-back").addEventListener("click", () => showPage("listen"));
+
+  const originalShowPage = showPage;
+  // Профиль обновляется при каждом открытии раздела
+  document.querySelectorAll('nav button[data-page="profile"]').forEach((button) => {
+    button.addEventListener("click", renderProfile);
+  });
+
+  renderProfile();
+  applyDesign();
+
+  renderReleases();
+  renderReviews();
+  renderRankings();
+})();
+</script>
+</body>
+</html>
