@@ -3,6 +3,7 @@
 
 alter table public.tracks
   add column if not exists artist_name text not null default '',
+  add column if not exists feat text,
   add column if not exists description text,
   add column if not exists file_name text,
   add column if not exists file_size bigint,
@@ -185,9 +186,9 @@ for each row execute function public.guard_track_moderation_fields();
 -- Remove broad table grants and grant only fields needed by the client.
 revoke insert, update, delete on public.tracks from anon, authenticated;
 grant select on public.tracks to anon, authenticated;
-grant insert (artist_id,title,artist_name,genre,description,file_name,file_size,mime_type,status)
+grant insert (artist_id,title,artist_name,feat,genre,description,file_name,file_size,mime_type,status)
   on public.tracks to authenticated;
-grant update (title,artist_name,genre,description,file_name,file_size,mime_type,audio_path,cover_path,status,moderation_note,reviewed_at,reviewed_by,updated_at)
+grant update (title,artist_name,feat,genre,description,file_name,file_size,mime_type,audio_path,cover_path,status,moderation_note,reviewed_at,reviewed_by,updated_at)
   on public.tracks to authenticated;
 grant delete on public.tracks to authenticated;
 
