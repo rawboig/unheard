@@ -1373,7 +1373,7 @@
 
   function cover(track, extraClass = "", withMeta = false) {
     const art = track.cover_url
-      ? `<img src="${escapeHtml(track.cover_url)}" alt="" loading="lazy">`
+      ? `<img src="${escapeHtml(track.cover_url)}" alt="" loading="lazy" decoding="async">`
       : `<span>${escapeHtml((track.title || "U").slice(0, 2).toUpperCase())}</span>`;
     return `<div class="cover ${extraClass}">${art}</div>`;
   }
@@ -1451,12 +1451,14 @@
 
   async function signedTrackRows(rows) {
     return Promise.all((rows || []).map(async (row) => {
-      const audioResult = row.audio_path
-        ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.audio_path, 3600)
-        : { data: null, error: new Error("У записи отсутствует audio_path.") };
-      const coverResult = row.cover_path
-        ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.cover_path, 3600)
-        : { data: null, error: null };
+      const [audioResult, coverResult] = await Promise.all([
+        row.audio_path
+          ? unheardSupabase.storage.from("track-files").createSignedUrl(row.audio_path, 3600)
+          : Promise.resolve({ data: null, error: new Error("У записи отсутствует audio_path.") }),
+        row.cover_path
+          ? unheardSupabase.storage.from("track-files").createSignedUrl(row.cover_path, 3600)
+          : Promise.resolve({ data: null, error: null })
+      ]);
       const audioError = audioResult.error?.message || null;
       const coverError = coverResult.error?.message || null;
       if (coverError || (row.cover_path && !coverResult.data?.signedUrl)) console.error("UNHEARD cover signed URL failed:", {
