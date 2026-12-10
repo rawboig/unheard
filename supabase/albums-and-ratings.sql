@@ -69,7 +69,7 @@ begin
   if p_track_ids is null or cardinality(p_track_ids) not between 2 and 30 then
     raise exception 'В альбоме должно быть от 2 до 30 треков.';
   end if;
-  select count(distinct x) into track_total from unnest(p_track_ids) x;
+  select count(distinct track_id) into track_total from unnest(p_track_ids) as u(track_id);
   if track_total <> cardinality(p_track_ids) then raise exception 'В списке есть повторяющиеся треки.'; end if;
   if exists (
     select 1 from unnest(p_track_ids) requested(id)
@@ -78,8 +78,7 @@ begin
   ) then
     raise exception 'Добавлять можно только свои опубликованные треки с загруженным аудио.';
   end if;
-  select coalesce(nullif(trim(p.artist_name),''),p.username)
-    into artist_display from public.profiles p where p.id=owner_id;
+  select p.username into artist_display from public.profiles p where p.id=owner_id;
   if artist_display is null then raise exception 'Профиль исполнителя не найден.'; end if;
 
   insert into public.albums(artist_id,title,artist_name,description)
