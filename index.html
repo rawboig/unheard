@@ -1305,6 +1305,29 @@
     return true;
   }
 
+  const iqRewards = {
+    profile_created: 10,
+    first_collection: 10,
+    helpful_comment: 1,
+    approved_expert_review: 15,
+    community_useful_review: 5,
+    quality_collection: 10,
+    moderation_help: 5
+  };
+
+  // Начисление только за конкретное подтверждённое действие; повторный event key не оплатится дважды.
+  function awardIqAction(action, reference = "") {
+    const points = iqRewards[action];
+    if (!points) return false;
+    const onceKey = action === "profile_created" || action === "first_collection"
+      ? action
+      : action + ":" + String(reference || "");
+    if (onceKey.endsWith(":")) return false;
+    const awarded = awardIqOnce(onceKey, points);
+    if (awarded) persistProfile();
+    return awarded;
+  }
+
   // Списывать IQ разрешено только после подтверждения нарушения модерацией.
   function applyConfirmedViolationPenalty(points) {
     const penalty = Math.max(0, Math.floor(Number(points) || 0));
@@ -1409,7 +1432,7 @@
     profileData.bio = $("#profile-bio-input").value.trim();
     profileData.avatar = $("#profile-avatar-input").value.trim().slice(0, 2) || "U";
     profileData.followers = Math.max(0, Math.min(999999, Number($("#profile-followers-input").value) || 0));
-    awardIqOnce("profile_created", 10);
+    awardIqAction("profile_created");
     if (persistProfile()) {
       $("#profile-message").textContent = "Профиль сохранён. Начислено +10 IQ за создание профиля (один раз).";
       renderProfile();
