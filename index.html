@@ -814,6 +814,7 @@
             <div class="profile-iq-track"><div class="profile-iq-fill" id="profile-iq-fill"></div></div>
             <div class="profile-iq-foot"><span id="profile-iq-next">До следующего уровня: 100 IQ</span><span id="profile-iq-progress">0%</span></div>
           </div>
+          <p class="small-note" style="margin:10px 0 0;font-size:10px">IQ — это репутация за полезный вклад, а не показатель интеллекта. Прослушивания и обычные оценки не дают IQ; снижение возможно только за подтверждённые нарушения.</p>
         </div>
       </div>
 
@@ -1301,6 +1302,17 @@
     if (profileData.iqAwards.includes(key)) return false;
     profileData.iqAwards.push(key);
     profileData.iq = Math.max(0, Number(profileData.iq || 0) + points);
+    return true;
+  }
+
+  // Списывать IQ разрешено только после подтверждения нарушения модерацией.
+  function applyConfirmedViolationPenalty(points) {
+    const penalty = Math.max(0, Math.floor(Number(points) || 0));
+    if (!penalty) return false;
+    profileData.violations = Number(profileData.violations || 0) + 1;
+    profileData.iq = Math.max(0, Number(profileData.iq || 0) - penalty);
+    persistProfile();
+    renderProfile();
     return true;
   }
 
