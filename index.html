@@ -1554,7 +1554,7 @@
     const signed=await signedTrackRows(raw.flatMap(album=>album.tracks),{includeAudio:false});
     const byId=new Map(signed.map(track=>[String(track.id),track]));
     albums=raw.map(album=>({...album,tracks:album.tracks.map(track=>byId.get(String(track.id))||track),cover_url:byId.get(String(album.tracks[0]?.id))?.cover_url||null}));
-    renderReleases();renderRankings();
+    renderReleases();renderRankings();renderPortfolio();
   }
 
 
@@ -1806,6 +1806,12 @@ function renderReviews() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
+    const albumCard = event.target.closest('[data-album][role="button"]');
+    if (albumCard && event.target === albumCard) {
+      event.preventDefault();
+      openAlbum(albumCard.dataset.album);
+      return;
+    }
     const card = event.target.closest('[data-track][role="button"]');
     if (!card || event.target !== card) return;
     event.preventDefault();
