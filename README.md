@@ -38,7 +38,8 @@ Run the SQL files in Supabase SQL Editor in this order:
 1. `supabase/schema.sql` — core profiles, tracks, follows, reviews, and IQ ledger tables.
 2. `supabase/profile-media-and-handles.sql` — unique profile handles and the public `profile-media` bucket.
 3. `supabase/track-upload-moderation.sql` — private track storage, upload fields, moderation statuses and policies, ratings/favorites tables, realtime publication, and safe cleanup for failed uploads.
-4. `supabase/ceo-track-deletion.sql` — CEO-only deletion policy for tracks and their stored files.
+4. `supabase/track-feat.sql` — adds the optional `feat` credit field. This is safe to run on an existing database; the main track-upload migration also adds the column for fresh installs.
+5. `supabase/ceo-track-deletion.sql` — CEO-only deletion policy for tracks and their stored files.
 
 `supabase/track-ratings.sql` is a standalone ratings/favorites migration for installations that need it separately; the track-upload migration already includes these tables and policies. Rating policies support the current `approved` status and the legacy `published` status.
 
