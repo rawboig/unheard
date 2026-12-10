@@ -26,7 +26,11 @@ alter table public.track_ratings enable row level security;
 
 drop policy if exists "Track ratings are public" on public.track_ratings;
 create policy "Track ratings are public"
-  on public.track_ratings for select using (true);
+  on public.track_ratings for select
+  using (exists (
+    select 1 from public.tracks t
+    where t.id = track_id and t.status in ('approved','published')
+  ));
 
 drop policy if exists "Users add own track rating" on public.track_ratings;
 create policy "Users add own track rating"
@@ -142,7 +146,7 @@ create policy "Users add own track rating"
     auth.uid() = user_id
     and exists (
       select 1 from public.tracks t
-      where t.id = track_id and t.status = 'published'
+      where t.id = track_id and t.status in ('approved','published')
     )
   );
 
@@ -154,6 +158,6 @@ create policy "Users update own track rating"
     auth.uid() = user_id
     and exists (
       select 1 from public.tracks t
-      where t.id = track_id and t.status = 'published'
+      where t.id = track_id and t.status in ('approved','published')
     )
   );
