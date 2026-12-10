@@ -309,3 +309,19 @@ update public.tracks
 set status = 'rejected',
     moderation_note = 'Повторно загрузите аудиофайл в UNHEARD для публикации.'
 where status = 'approved' and audio_path is null;
+
+
+-- Realtime: publish track submissions and moderation status changes to connected clients.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'tracks'
+     ) then
+    alter publication supabase_realtime add table public.tracks;
+  end if;
+end
+$$;
