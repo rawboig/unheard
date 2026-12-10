@@ -94,7 +94,13 @@ create policy "Moderators review pending tracks"
 on public.tracks for update to authenticated
 using (
   status = 'pending'
-  and artist_id <> auth.uid()
+  and (
+    artist_id <> auth.uid()
+    or exists (
+      select 1 from public.profiles p
+      where p.id = auth.uid() and p.roles @> array['ceo']::text[]
+    )
+  )
   and exists (
     select 1 from public.profiles p
     where p.id = auth.uid() and p.roles && array['moderator','ceo']::text[]
@@ -103,7 +109,13 @@ using (
 with check (
   status in ('approved','rejected')
   and reviewed_by = auth.uid()
-  and artist_id <> auth.uid()
+  and (
+    artist_id <> auth.uid()
+    or exists (
+      select 1 from public.profiles p
+      where p.id = auth.uid() and p.roles @> array['ceo']::text[]
+    )
+  )
   and exists (
     select 1 from public.profiles p
     where p.id = auth.uid() and p.roles && array['moderator','ceo']::text[]
