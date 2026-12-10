@@ -1857,6 +1857,10 @@ function renderReviews() {
     const accountPanel = $("#account-panel");
     const profileContent = $("#profile-content");
     if (!unheardCurrentUser) {
+      closeWorkspacePanel();
+      $("#open-upload").hidden = true;
+      $("#open-submissions").hidden = true;
+      $("#open-moderation").hidden = true;
       favoriteTrackIds.clear();
       $("#my-submissions-panel").hidden=true;
       $("#moderation-panel").hidden=true;
@@ -1872,6 +1876,8 @@ function renderReviews() {
       return;
     }
     if (accountPanel) accountPanel.hidden = true;
+    $("#open-upload").hidden = false;
+    $("#open-submissions").hidden = false;
     if (profileContent) profileContent.hidden = false;
     if (authFields) authFields.hidden = true;
     if (signout) signout.hidden = false;
