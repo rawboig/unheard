@@ -2316,6 +2316,26 @@ function renderReviews() {
     toast(decision==="approve"?"Трек опубликован.":"Трек отклонён.");
   }
 
+  async function optimizeCoverImage(file) {
+    if (!file || !("createImageBitmap" in window)) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d", { alpha: false });
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.8));
+      if (!blob || blob.size >= file.size) return file;
+      return new File([blob], "cover.webp", { type: "image/webp", lastModified: Date.now() });
+    } catch (error) {
+      console.warn("UNHEARD cover optimization skipped:", error);
+      return file;
+    }
+  }
+
   async function uploadTrack(event) {
     event.preventDefault();
     const status=$("#track-upload-status"), button=$("#track-upload-submit");
@@ -2344,16 +2364,21 @@ function renderReviews() {
       if(createError) throw new Error(createError.message+" (проверенный user.id: "+unheardCurrentUser.id+"; artist_id отправлен тот же; status: pending)");
       trackId=created.id;
       const audioPath=trackId+"/audio."+ext;
+      status.textContent="Загружаем аудио…";
       const {error:audioError}=await unheardSupabase.storage.from("track-files").upload(audioPath,audioFile,{cacheControl:"3600",upsert:false,contentType:AUDIO_MIME[ext]});
       if(audioError) throw audioError;
       uploaded.push(audioPath);
       let coverPath=null;
       if(coverFile){
-        const coverExt=fileExtension(coverFile); coverPath=trackId+"/cover."+coverExt;
-        const {error:coverError}=await unheardSupabase.storage.from("track-files").upload(coverPath,coverFile,{cacheControl:"3600",upsert:false,contentType:coverFile.type});
+        status.textContent="Оптимизируем обложку…";
+        const optimizedCover=await optimizeCoverImage(coverFile);
+        const coverExt=fileExtension(optimizedCover); coverPath=trackId+"/cover."+coverExt;
+        status.textContent="Загружаем обложку…";
+        const {error:coverError}=await unheardSupabase.storage.from("track-files").upload(coverPath,optimizedCover,{cacheControl:"31536000",upsert:false,contentType:optimizedCover.type||coverFile.type});
         if(coverError) throw coverError;
         uploaded.push(coverPath);
       }
+      status.textContent="Завершаем публикацию заявки…";
       const {data:linkedTrack,error:updateError}=await unheardSupabase.from("tracks")
         .update({audio_path:audioPath,cover_path:coverPath})
         .eq("id",trackId).eq("artist_id",unheardCurrentUser.id)
