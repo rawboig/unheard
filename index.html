@@ -194,9 +194,25 @@
   .track-player { width:100%; margin-top:14px; }
   .track-player audio { display:block; width:100%; margin-top:14px; }
   .upload-form { display:grid; gap:11px; margin-top:14px; }
-  .upload-file { display:block; padding:13px; border:1px dashed #55555d; border-radius:12px; background:var(--inner); color:var(--muted); font-size:12px; }
-  .upload-file input { display:block; width:100%; margin-top:9px; color:var(--text); font-size:11px; }
+  .upload-file { display:block; padding:14px; border:1px dashed #55555d; border-radius:14px; background:linear-gradient(145deg,#202025,#141417); color:#e7e7eb; font-size:12px; }
+  .upload-file input { display:block; width:100%; margin-top:10px; color:var(--muted); font-size:11px; }
   .upload-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .upload-preview { margin:16px 0; overflow:hidden; border:1px solid #37373e; border-radius:18px; background:linear-gradient(145deg,#202026,#101013 70%); }
+  .upload-preview-top { display:flex; align-items:center; gap:13px; padding:14px; }
+  .upload-preview-art { position:relative; flex:0 0 94px; width:94px; height:94px; overflow:hidden; display:grid; place-items:center; border-radius:13px; background:radial-gradient(circle at 70% 25%,#d6ff7655,transparent 30%),linear-gradient(145deg,#3b4527,#15171a 70%); color:#d5ff78; font-size:25px; font-weight:800; letter-spacing:-2px; }
+  .upload-preview-art img { width:100%; height:100%; object-fit:cover; }
+  .upload-preview-copy { min-width:0; flex:1; }
+  .upload-preview-kicker { color:var(--accent); font-size:9px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+  .upload-preview-title { overflow:hidden; margin-top:7px; color:#fff; font-size:17px; font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
+  .upload-preview-artist { overflow:hidden; margin-top:4px; color:#aaaab4; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+  .upload-preview-genre { display:inline-flex; margin-top:9px; padding:5px 8px; border:1px solid #ffffff1a; border-radius:20px; color:#c8c8d0; font-size:9px; }
+  .upload-preview-player { padding:0 14px 14px; }
+  .upload-preview-player audio { display:block; width:100%; height:38px; }
+  .upload-preview-placeholder { padding:12px 14px; border-top:1px solid #ffffff10; color:#92929d; font-size:10px; line-height:1.5; }
+  .upload-file-name { margin-top:7px; color:var(--accent); font-size:10px; overflow-wrap:anywhere; }
+  .upload-progress { height:4px; overflow:hidden; margin-top:9px; border-radius:10px; background:#33333a; }
+  .upload-progress > span { display:block; width:0; height:100%; border-radius:10px; background:var(--accent); transition:width .2s ease; }
+  .upload-status { min-height:20px; margin-top:10px; color:var(--accent); font-size:12px; line-height:1.5; }
   .upload-status { min-height:18px; margin-top:10px; color:var(--muted); font-size:11px; line-height:1.5; }
   .submission-list,.moderation-list { display:grid; gap:9px; margin-top:12px; }
   .submission-item,.moderation-item { padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--inner); }
@@ -868,6 +884,7 @@
         <form id="track-upload-form" class="upload-form">
           <label class="upload-file">Аудиофайл · до 20 МБ
             <input id="track-audio-file" type="file" accept=".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,audio/mpeg,audio/flac,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/opus" required>
+            <div class="upload-file-name" id="upload-audio-name">Файл ещё не выбран</div>
           </label>
           <div class="upload-grid">
             <input class="field" id="track-upload-title" maxlength="100" placeholder="Название трека" required>
@@ -877,7 +894,22 @@
           <textarea class="field" id="track-upload-description" maxlength="1000" rows="3" placeholder="Описание релиза (необязательно)"></textarea>
           <label class="upload-file">Обложка · JPG, PNG или WebP · до 5 МБ
             <input id="track-cover-file" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif">
+            <div class="upload-file-name" id="upload-cover-name">Можно оставить без обложки</div>
           </label>
+          <div class="upload-preview" id="upload-preview">
+            <div class="upload-preview-top">
+              <div class="upload-preview-art" id="upload-preview-art">UH</div>
+              <div class="upload-preview-copy">
+                <div class="upload-preview-kicker">UNHEARD · NEW RELEASE</div>
+                <div class="upload-preview-title" id="upload-preview-title">Название трека</div>
+                <div class="upload-preview-artist" id="upload-preview-artist">Имя исполнителя</div>
+                <span class="upload-preview-genre" id="upload-preview-genre">Жанр</span>
+              </div>
+            </div>
+            <div class="upload-preview-player" id="upload-preview-player">
+              <div class="upload-preview-placeholder" id="upload-preview-placeholder">Выбери аудиофайл — здесь появится плеер, чтобы проверить звук до отправки.</div>
+            </div>
+          </div>
           <button class="primary" id="track-upload-submit" type="submit">Отправить на модерацию</button>
         </form>
         <p class="upload-status" id="track-upload-status" aria-live="polite"></p>
@@ -1664,6 +1696,10 @@ function renderReviews() {
   // Облачный аккаунт UNHEARD: Supabase Auth + синхронизация безопасных полей профиля.
   let unheardSupabase = null;
   let unheardCurrentUser = null;
+  let moderationPollTimer = null;
+  let moderationLatestSeen = null;
+  let uploadAudioPreviewUrl = null;
+  let uploadCoverPreviewUrl = null;
   const AUDIO_MAX_BYTES = 20 * 1024 * 1024;
   const COVER_MAX_BYTES = 5 * 1024 * 1024;
   const AUDIO_EXTENSIONS = new Set(["mp3","flac","wav","m4a","aac","ogg","opus"]);
@@ -1728,13 +1764,29 @@ function renderReviews() {
   }
 
   async function loadModerationQueue() {
-    if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) {
-      $("#moderation-panel").hidden=true; return;
-    }
+    if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
     const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,file_name,file_size,audio_path,created_at")
       .eq("status","pending").order("created_at",{ascending:true});
     if(error) throw error;
+    moderationLatestSeen=data?.length?data[data.length-1].id:null;
     renderModerationQueue(await signedTrackRows(data||[]));
+  }
+
+  function startModerationFallback() {
+    if(moderationPollTimer) clearInterval(moderationPollTimer);
+    moderationPollTimer=setInterval(async()=>{
+      if(document.hidden||!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
+      try {
+        const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,created_at")
+          .eq("status","pending").order("created_at",{ascending:false}).limit(1).maybeSingle();
+        if(error) throw error;
+        if(data?.id && data.id!==moderationLatestSeen) {
+          const previous=moderationLatestSeen;
+          await loadModerationQueue();
+          if(previous) toast("Новая заявка на модерацию: "+(data.title||"Без названия"));
+        }
+      } catch(error) { console.warn("UNHEARD moderation fallback:",error); }
+    },2500);
   }
 
   async function moderateTrack(id,decision) {
@@ -1898,6 +1950,46 @@ function renderReviews() {
     }
   }
 
+  function formatUploadBytes(bytes) {
+    if(bytes<1024*1024) return (bytes/1024).toFixed(0)+" КБ";
+    return (bytes/1024/1024).toFixed(1)+" МБ";
+  }
+  function updateUploadPreview() {
+    const audio=$("#track-audio-file").files[0]||null;
+    const cover=$("#track-cover-file").files[0]||null;
+    const title=$("#track-upload-title").value.trim()||"Название трека";
+    const artist=$("#track-upload-artist").value.trim()||"Имя исполнителя";
+    const genre=$("#track-upload-genre").value.trim()||"Жанр";
+    $("#upload-preview-title").textContent=title;
+    $("#upload-preview-artist").textContent=artist;
+    $("#upload-preview-genre").textContent=genre;
+    $("#upload-audio-name").textContent=audio?audio.name+" · "+formatUploadBytes(audio.size):"Файл ещё не выбран";
+    $("#upload-cover-name").textContent=cover?cover.name+" · "+formatUploadBytes(cover.size):"Можно оставить без обложки";
+    const art=$("#upload-preview-art");
+    if(uploadCoverPreviewUrl){URL.revokeObjectURL(uploadCoverPreviewUrl);uploadCoverPreviewUrl=null;}
+    if(cover && cover.type.startsWith("image/")) {
+      uploadCoverPreviewUrl=URL.createObjectURL(cover);
+      art.innerHTML="";
+      const image=document.createElement("img"); image.alt="Предпросмотр обложки"; image.src=uploadCoverPreviewUrl; art.appendChild(image);
+    } else {art.textContent="UH";}
+    if(uploadAudioPreviewUrl){URL.revokeObjectURL(uploadAudioPreviewUrl);uploadAudioPreviewUrl=null;}
+    const player=$("#upload-preview-player");
+    player.innerHTML="";
+    if(audio) {
+      uploadAudioPreviewUrl=URL.createObjectURL(audio);
+      const audioElement=document.createElement("audio");
+      audioElement.controls=true; audioElement.preload="metadata"; audioElement.src=uploadAudioPreviewUrl;
+      player.appendChild(audioElement);
+    } else {
+      const note=document.createElement("div"); note.className="upload-preview-placeholder";
+      note.textContent="Выбери аудиофайл — здесь появится плеер, чтобы проверить звук до отправки.";
+      player.appendChild(note);
+    }
+  }
+  ["track-audio-file","track-cover-file"].forEach((id)=>$("#"+id).addEventListener("change",updateUploadPreview));
+  ["track-upload-title","track-upload-artist","track-upload-genre"].forEach((id)=>$("#"+id).addEventListener("input",updateUploadPreview));
+  updateUploadPreview();
+
   $("#track-upload-form").addEventListener("submit", uploadTrack);
   $("#moderation-queue").addEventListener("click",(event)=>{
     const button=event.target.closest("[data-moderate]");
@@ -1932,7 +2024,11 @@ function renderReviews() {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.warn("UNHEARD realtime connection:", status);
         }
+        if(status==="SUBSCRIBED" && verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) {
+          loadModerationQueue().catch((error)=>console.warn("Initial moderation sync:",error));
+        }
       });
+    startModerationFallback();
   }
 
   async function startCloudAccount() {
