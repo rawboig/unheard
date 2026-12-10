@@ -194,8 +194,9 @@
   .track-player { width:100%; margin-top:14px; }
   .track-player audio { display:block; width:100%; margin-top:14px; }
   .upload-form { display:grid; gap:11px; margin-top:14px; }
-  .upload-file { display:block; padding:14px; border:1px dashed #55555d; border-radius:14px; background:linear-gradient(145deg,#202025,#141417); color:#e7e7eb; font-size:12px; }
-  .upload-file input { display:block; width:100%; margin-top:10px; color:var(--muted); font-size:11px; }
+  .upload-file { position:relative; display:block; padding:14px; border:1px dashed #55555d; border-radius:14px; background:linear-gradient(145deg,#202025,#141417); color:#e7e7eb; font-size:12px; cursor:pointer; }
+  .upload-file input { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
+  .upload-file::after { content:"Выбрать файл"; display:inline-flex; margin-top:11px; padding:8px 12px; border:1px solid #44444c; border-radius:9px; background:#29292f; color:#f1f1f4; font-size:10px; font-weight:700; }
   .upload-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .upload-preview { margin:16px 0; overflow:hidden; border:1px solid #37373e; border-radius:18px; background:linear-gradient(145deg,#202026,#101013 70%); }
   .upload-preview-top { display:flex; align-items:center; gap:13px; padding:14px; }
@@ -1954,15 +1955,14 @@ function renderReviews() {
     if(bytes<1024*1024) return (bytes/1024).toFixed(0)+" КБ";
     return (bytes/1024/1024).toFixed(1)+" МБ";
   }
-  function updateUploadPreview() {
+  function updateUploadPreviewText() {
+    $("#upload-preview-title").textContent=$("#track-upload-title").value.trim()||"Название трека";
+    $("#upload-preview-artist").textContent=$("#track-upload-artist").value.trim()||"Имя исполнителя";
+    $("#upload-preview-genre").textContent=$("#track-upload-genre").value.trim()||"Жанр";
+  }
+  function updateUploadPreviewFiles() {
     const audio=$("#track-audio-file").files[0]||null;
     const cover=$("#track-cover-file").files[0]||null;
-    const title=$("#track-upload-title").value.trim()||"Название трека";
-    const artist=$("#track-upload-artist").value.trim()||"Имя исполнителя";
-    const genre=$("#track-upload-genre").value.trim()||"Жанр";
-    $("#upload-preview-title").textContent=title;
-    $("#upload-preview-artist").textContent=artist;
-    $("#upload-preview-genre").textContent=genre;
     $("#upload-audio-name").textContent=audio?audio.name+" · "+formatUploadBytes(audio.size):"Файл ещё не выбран";
     $("#upload-cover-name").textContent=cover?cover.name+" · "+formatUploadBytes(cover.size):"Можно оставить без обложки";
     const art=$("#upload-preview-art");
@@ -1986,9 +1986,10 @@ function renderReviews() {
       player.appendChild(note);
     }
   }
-  ["track-audio-file","track-cover-file"].forEach((id)=>$("#"+id).addEventListener("change",updateUploadPreview));
-  ["track-upload-title","track-upload-artist","track-upload-genre"].forEach((id)=>$("#"+id).addEventListener("input",updateUploadPreview));
-  updateUploadPreview();
+  ["track-audio-file","track-cover-file"].forEach((id)=>$("#"+id).addEventListener("change",updateUploadPreviewFiles));
+  ["track-upload-title","track-upload-artist","track-upload-genre"].forEach((id)=>$("#"+id).addEventListener("input",updateUploadPreviewText));
+  updateUploadPreviewText();
+  updateUploadPreviewFiles();
 
   $("#track-upload-form").addEventListener("submit", uploadTrack);
   $("#moderation-queue").addEventListener("click",(event)=>{
