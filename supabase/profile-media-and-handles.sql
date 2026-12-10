@@ -32,7 +32,10 @@ begin
   insert into public.profiles (id, username, handle)
   values (
     new.id,
-    coalesce(nullif(left(split_part(coalesce(new.email, ''), '@', 1), 24), ''), 'unheard_user'),
+    case
+      when char_length(split_part(coalesce(new.email, ''), '@', 1)) < 2 then 'unheard_user'
+      else left(split_part(coalesce(new.email, ''), '@', 1), 24)
+    end,
     left(base_handle, 13) || '_' || substr(replace(new.id::text, '-', ''), 1, 6)
   )
   on conflict (id) do nothing;
