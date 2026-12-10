@@ -448,19 +448,6 @@
   .portfolio-demo { margin-top:7px; color:#81818b; font-size:9px; }
   .profile-edit-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
   .profile-edit-grid .studio-control { min-width:0; }
-  .soundcloud-tools { margin:16px 0; padding:15px; border:1px solid var(--border); border-radius:var(--card-radius); background:var(--card); }
-  .soundcloud-tools h3 { margin-bottom:7px; }
-  .soundcloud-form { display:flex; gap:8px; margin-top:12px; }
-  .soundcloud-form input { min-width:0; flex:1; }
-  .soundcloud-status { min-height:18px; margin-top:9px; color:var(--muted); font-size:11px; line-height:1.5; }
-  .soundcloud-list { display:grid; gap:12px; margin-top:12px; }
-  .soundcloud-track { overflow:hidden; padding:10px; border:1px solid var(--border); border-radius:14px; background:var(--inner); }
-  .soundcloud-track-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
-  .soundcloud-track-title { min-width:0; overflow-wrap:anywhere; font-size:13px; font-weight:700; }
-  .soundcloud-track iframe { display:block; width:100%; height:166px; border:0; border-radius:10px; background:#17171a; }
-  .soundcloud-remove { flex:0 0 auto; padding:6px 9px; border:1px solid #494950; border-radius:18px; background:#242427; color:#c8c8cf; font-size:10px; }
-  @media(max-width:390px) { .soundcloud-form { flex-direction:column; } .soundcloud-form button { width:100%; } }
-
   @media(max-width:390px) { .profile-banner{height:125px}.profile-identity{padding-right:12px;padding-left:12px}.profile-avatar-wrap,.profile-avatar-large{width:78px;height:78px;flex-basis:78px}.profile-identity-row{margin-top:-38px}.profile-name-block h2{font-size:18px}.portfolio-grid{gap:8px} }
 
   .review { padding: 6px; }
@@ -1017,7 +1004,7 @@
         </div>
         <div id="track-player" class="track-player"></div>
         <div class="track-controls">
-          <button class="studio-secondary" id="track-toggle-play" type="button">Пауза</button>
+          <button class="studio-secondary" id="track-toggle-play" type="button">Воспроизвести</button>
           <button class="studio-secondary" id="track-next" type="button">Следующий трек →</button>
           <button class="studio-secondary" id="track-favorite" type="button">♡ В избранное</button>
         </div>
@@ -1297,7 +1284,9 @@ function renderReviews() {
         .eq("track_id", track.id).eq("user_id", unheardCurrentUser.id).maybeSingle();
       if (!error && data) renderCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);
     }
-    $("#track-toggle-play").textContent = "Пауза";
+    $("#track-toggle-play").textContent = "Воспроизвести";
+    activeAudio.addEventListener("play", () => { $("#track-toggle-play").textContent = "Пауза"; });
+    activeAudio.addEventListener("pause", () => { $("#track-toggle-play").textContent = "Продолжить"; });
   }
 
   document.querySelectorAll("nav button").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
@@ -1649,8 +1638,6 @@ function renderReviews() {
   // Облачный аккаунт UNHEARD: Supabase Auth + синхронизация безопасных полей профиля.
   let unheardSupabase = null;
   let unheardCurrentUser = null;
-  let unheardSoundCloudTracks = [];
-
   const AUDIO_MAX_BYTES = 20 * 1024 * 1024;
   const COVER_MAX_BYTES = 5 * 1024 * 1024;
   const AUDIO_EXTENSIONS = new Set(["mp3","flac","wav","m4a","aac","ogg","opus"]);
@@ -1664,15 +1651,16 @@ function renderReviews() {
       <div class="submission-meta">${escapeHtml(track.artist_name || "")} · ${escapeHtml(track.genre || "Жанр не указан")}</div>
       <span class="submission-status">${track.status === "pending" ? "На проверке" : "Отклонён"}</span>
       ${track.moderation_note ? `<div class="submission-meta">Причина: ${escapeHtml(track.moderation_note)}</div>` : ""}
+      ${track.audio_signed_url ? `<audio controls preload="none" style="width:100%;margin-top:10px" src="${escapeHtml(track.audio_signed_url)}"></audio>` : ""}
     </article>`).join("") : `<p class="small-note">Пока нет треков, ожидающих решения модератора.</p>`;
   }
 
   async function loadMySubmissions() {
     if (!unheardSupabase || !unheardCurrentUser) return;
-    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,status,moderation_note,created_at")
+    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,status,moderation_note,audio_path,created_at")
       .eq("artist_id",unheardCurrentUser.id).in("status",["pending","rejected"]).order("created_at",{ascending:false});
     if(error) throw error;
-    renderMySubmissions(data||[]);
+    renderMySubmissions(await signedTrackRows(data||[]));
   }
 
   function renderModerationQueue(rows) {
@@ -1681,6 +1669,7 @@ function renderReviews() {
       <strong>${escapeHtml(track.title)}</strong>
       <div class="submission-meta">${escapeHtml(track.artist_name||"")} · ${escapeHtml(track.genre||"Без жанра")} · ${(Number(track.file_size||0)/1048576).toFixed(1)} МБ</div>
       <div class="submission-meta">${escapeHtml(track.file_name||"")}</div>
+      ${track.audio_signed_url ? `<audio controls preload="none" style="width:100%;margin-top:10px" src="${escapeHtml(track.audio_signed_url)}"></audio>` : ""}
       <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-moderation-note="${track.id}"></textarea>
       <div class="moderation-actions">
         <button class="primary" type="button" data-moderate="approve" data-track-id="${track.id}">Одобрить</button>
@@ -1692,10 +1681,10 @@ function renderReviews() {
     if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) {
       $("#moderation-panel").hidden=true; return;
     }
-    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,file_name,file_size,created_at")
+    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,file_name,file_size,audio_path,created_at")
       .eq("status","pending").order("created_at",{ascending:true});
     if(error) throw error;
-    renderModerationQueue(data||[]);
+    renderModerationQueue(await signedTrackRows(data||[]));
   }
 
   async function moderateTrack(id,decision) {
