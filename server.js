@@ -24,6 +24,19 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === "/api/config") {
+    const config = {
+      supabaseUrl: process.env.SUPABASE_URL || "",
+      supabasePublishableKey: process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || ""
+    };
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    });
+    res.end(JSON.stringify(config));
+    return;
+  }
+
   if (pathname === "/favicon.ico") {
     res.writeHead(204);
     res.end();
