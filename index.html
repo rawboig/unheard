@@ -1098,6 +1098,14 @@
             <div class="profile-iq-foot"><span id="profile-iq-next">До следующего уровня: 100 IQ</span><span id="profile-iq-progress">0%</span></div>
           </div>
           <p class="small-note" style="margin:10px 0 0;font-size:10px">IQ — это репутация за полезный вклад, а не показатель интеллекта. Прослушивания и обычные оценки не дают IQ; снижение возможно только за подтверждённые нарушения.</p>
+          <div class="profile-search panel" style="margin-top:16px">
+            <h3>Найти пользователя</h3>
+            <div class="profile-edit-actions">
+              <input class="field" id="profile-search-handle" maxlength="21" placeholder="@username" autocomplete="off">
+              <button class="studio-secondary" id="profile-search-button" type="button">Найти</button>
+            </div>
+            <div id="profile-search-result" class="small-note" aria-live="polite"></div>
+          </div>
         </div>
       </div>
 
@@ -1162,6 +1170,12 @@
         <div class="studio-control">
           <label for="profile-name-input">Псевдоним</label>
           <input class="field" id="profile-name-input" maxlength="24" placeholder="Например, unheard_user">
+        </div>
+        <div class="studio-control">
+          <label for="profile-handle-input">Уникальный ID · @</label>
+          <input class="field" id="profile-handle-input" maxlength="20" placeholder="your_id" autocomplete="off">
+          <p class="small-note" id="profile-handle-help">ID уникален. Менять его можно один раз в 7 дней.</p>
+          <button class="studio-secondary" id="change-profile-handle" type="button">Изменить ID</button>
         </div>
         <div class="studio-control">
           <label for="profile-bio-input">Описание</label>
@@ -1664,7 +1678,7 @@ function renderReviews() {
 
   // Профиль, локальный IQ и динамические роли (прототип)
   const defaultProfile = {
-    name: "unheard_user", bio: "Пока здесь ничего не написано.", avatar: "U",
+    name: "unheard_user", handle: "", handleChangedAt: null, bio: "Пока здесь ничего не написано.", avatar: "U",
     avatarImage: "", bannerImage: "", followers: 0, following: 0,
     iq: 0, iqAwards: [], violations: 0, approvedExpertReviews: 0,
     publishedTracks: 0, playlistsCreated: 0, isModerator: false
@@ -1775,7 +1789,7 @@ function renderReviews() {
 
   function renderProfile() {
     $("#profile-name-view").textContent = profileData.name;
-    $("#profile-handle-view").textContent = "@" + profileData.name.replace(/[^a-zA-Z0-9_]/g, "").toLowerCase();
+    $("#profile-handle-view").textContent = "@" + (profileData.handle || "назначается");
     $("#profile-bio-view").textContent = profileData.bio || "Пока здесь ничего не написано.";
     $("#profile-avatar-view").innerHTML = profileData.avatarImage
       ? `<img src="${profileData.avatarImage}" alt="Аватар профиля">`
@@ -1784,7 +1798,14 @@ function renderReviews() {
       ? `linear-gradient(180deg,transparent,#09090b66),url("${profileData.bannerImage}")`
       : "";
     $("#profile-name-input").value = profileData.name;
+    $("#profile-handle-input").value = profileData.handle || "";
     $("#profile-bio-input").value = profileData.bio;
+    const handleNextChange = profileData.handleChangedAt ? new Date(profileData.handleChangedAt).getTime() + 7 * 86400000 : 0;
+    const handleWait = handleNextChange - Date.now();
+    $("#change-profile-handle").disabled = handleWait > 0;
+    $("#profile-handle-help").textContent = handleWait > 0
+      ? "Следующая смена ID доступна " + new Date(handleNextChange).toLocaleString("ru-RU") + "."
+      : "3–20 символов: латиница, цифры и _. Менять можно раз в 7 дней.";
     $("#profile-avatar-input").value = profileData.avatar || "U";
     $("#profile-followers").textContent = Number(profileData.followers || 0).toLocaleString("ru-RU");
     $("#profile-following").textContent = Number(profileData.following || 0).toLocaleString("ru-RU");
@@ -1815,27 +1836,100 @@ function renderReviews() {
     renderPortfolio();
   }
 
-  function readProfileImage(file, target) {
+  async function prepareProfileImage(file, target) {
+    const bitmap = await createImageBitmap(file);
+    const isAvatar = target === "avatarImage";
+    const maxW = isAvatar ? 900 : 1800;
+    const maxH = isAvatar ? 900 : 700;
+    const scale = Math.min(1, maxW / bitmap.width, maxH / bitmap.height);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (isAvatar) {
+      const side = Math.min(bitmap.width, bitmap.height);
+      const sx = (bitmap.width - side) / 2, sy = (bitmap.height - side) / 2;
+      canvas.width = Math.min(maxW, side); canvas.height = canvas.width;
+      ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.drawImage(bitmap, 0, 0, width, height);
+    }
+    bitmap.close?.();
+    return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Не удалось обработать изображение.")), "image/webp", 0.84));
+  }
+
+  async function readProfileImage(file, target) {
     if (!file) return;
+    if (!unheardSupabase || !unheardCurrentUser) { $("#profile-message").textContent = "Войди в аккаунт, чтобы загрузить изображение."; return; }
     if (!file.type.startsWith("image/")) { $("#profile-message").textContent = "Выбери файл изображения."; return; }
-    if (file.size > 2 * 1024 * 1024) { $("#profile-message").textContent = "Изображение должно быть не больше 2 МБ."; return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      profileData[target] = String(reader.result || "");
-      if (!persistProfile()) {
-        profileData[target] = "";
-        $("#profile-message").textContent = "Не удалось сохранить изображение. Попробуй файл меньшего размера.";
-      } else {
-        $("#profile-message").textContent = "Изображение обновлено.";
-        renderProfile();
-      }
-    };
-    reader.onerror = () => { $("#profile-message").textContent = "Не удалось прочитать изображение."; };
-    reader.readAsDataURL(file);
+    if (file.size > 8 * 1024 * 1024) { $("#profile-message").textContent = "Исходное изображение должно быть не больше 8 МБ."; return; }
+    const input = target === "avatarImage" ? $("#profile-avatar-file") : $("#profile-banner-input");
+    input.disabled = true;
+    $("#profile-message").textContent = "Обрабатываем и загружаем изображение…";
+    try {
+      const blob = await prepareProfileImage(file, target);
+      const objectPath = unheardCurrentUser.id + "/" + (target === "avatarImage" ? "avatar" : "banner") + ".webp";
+      const { error: uploadError } = await unheardSupabase.storage.from("profile-media").upload(objectPath, blob, {
+        upsert: true, contentType: "image/webp", cacheControl: "31536000"
+      });
+      if (uploadError) throw uploadError;
+      const { data: publicData } = unheardSupabase.storage.from("profile-media").getPublicUrl(objectPath);
+      const publicUrl = publicData?.publicUrl ? publicData.publicUrl + "?v=" + Date.now() : "";
+      if (!publicUrl) throw new Error("Не удалось получить ссылку на изображение.");
+      const column = target === "avatarImage" ? "avatar_url" : "banner_url";
+      const { error: profileError } = await unheardSupabase.from("profiles").update({ [column]: publicUrl }).eq("id", unheardCurrentUser.id);
+      if (profileError) throw profileError;
+      profileData[target] = publicUrl;
+      persistProfile();
+      renderProfile();
+      $("#profile-message").textContent = "Изображение загружено и сохранено в профиле.";
+    } catch (error) {
+      $("#profile-message").textContent = "Не удалось загрузить изображение: " + error.message;
+    } finally {
+      input.disabled = false;
+      input.value = "";
+    }
   }
 
   $("#profile-avatar-file").addEventListener("change", (event) => readProfileImage(event.target.files[0], "avatarImage"));
   $("#profile-banner-input").addEventListener("change", (event) => readProfileImage(event.target.files[0], "bannerImage"));
+
+  $("#change-profile-handle").addEventListener("click", async () => {
+    if (!unheardSupabase || !unheardCurrentUser) return;
+    const button = $("#change-profile-handle");
+    const nextHandle = $("#profile-handle-input").value.trim().replace(/^@/, "").toLowerCase();
+    button.disabled = true;
+    $("#profile-handle-help").textContent = "Проверяем ID…";
+    const { data, error } = await unheardSupabase.rpc("set_profile_handle", { p_handle: nextHandle });
+    if (error) {
+      $("#profile-handle-help").textContent = error.message;
+      button.disabled = false;
+      return;
+    }
+    profileData.handle = data || nextHandle;
+    profileData.handleChangedAt = new Date().toISOString();
+    persistProfile();
+    renderProfile();
+    $("#profile-message").textContent = "Уникальный ID обновлён.";
+  });
+
+  $("#profile-search-button").addEventListener("click", async () => {
+    const handle = $("#profile-search-handle").value.trim().replace(/^@/, "").toLowerCase();
+    const result = $("#profile-search-result");
+    if (!/^[a-z0-9_]{3,20}$/.test(handle)) { result.textContent = "Введи ID: 3–20 символов, латиница, цифры и _."; return; }
+    result.textContent = "Ищем пользователя…";
+    const { data, error } = await unheardSupabase.from("profiles")
+      .select("username,handle,bio,avatar_url")
+      .eq("handle", handle).maybeSingle();
+    if (error) { result.textContent = "Ошибка поиска: " + error.message; return; }
+    if (!data) { result.textContent = "Пользователь @" + handle + " не найден."; return; }
+    const avatar = data.avatar_url && /^https?:\/\//i.test(data.avatar_url)
+      ? '<img src="' + escapeHtml(data.avatar_url) + '" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%">'
+      : '<span class="profile-avatar-large" style="width:42px;height:42px;font-size:16px">U</span>';
+    result.innerHTML = '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' + avatar +
+      '<div><strong>' + escapeHtml(data.username) + '</strong><div class="profile-handle">@' + escapeHtml(data.handle) + '</div><div class="small-note">' + escapeHtml(data.bio || "") + '</div></div></div>';
+  });
 
   $("#save-profile").addEventListener("click", () => {
     profileData.name = $("#profile-name-input").value.trim() || "unheard_user";
@@ -2106,7 +2200,7 @@ function renderReviews() {
   async function loadCloudProfile(user) {
     const { data, error } = await unheardSupabase
       .from("profiles")
-      .select("username,bio,avatar_url,banner_url,iq,roles")
+      .select("username,handle,handle_changed_at,bio,avatar_url,banner_url,iq,roles")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -2117,6 +2211,8 @@ function renderReviews() {
     }
 
     profileData.name = data.username || profileData.name;
+    profileData.handle = data.handle || profileData.handle || "";
+    profileData.handleChangedAt = data.handle_changed_at || null;
     profileData.bio = data.bio || "";
     profileData.iq = Number(data.iq || 0);
     verifiedCloudRoles = Array.isArray(data.roles) ? data.roles.filter((role) => typeof role === "string") : [];
@@ -2130,7 +2226,9 @@ function renderReviews() {
     if (!unheardSupabase || !unheardCurrentUser) return;
     const payload = {
       username: String(profileData.name || "unheard_user").trim().slice(0, 24),
-      bio: String(profileData.bio || "").slice(0, 500),
+      bio: String(profileData.bio || "").slice(0, 180),
+      avatar_url: profileData.avatarImage || null,
+      banner_url: profileData.bannerImage || null,
       updated_at: new Date().toISOString()
     };
     const { error } = await unheardSupabase
