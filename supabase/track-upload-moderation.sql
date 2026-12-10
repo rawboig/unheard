@@ -125,6 +125,33 @@ with check (
 -- Track deletion is intentionally reserved for the configured CEO account.
 -- The CEO-only policy is installed by ceo-track-deletion.sql.
 
+-- Failed uploads can be cleaned up by their owner without granting general track deletion.
+-- This RPC can delete only the caller's own pending submission.
+create or replace function public.cleanup_failed_track_upload(p_track_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if auth.uid() is null then
+    raise exception 'Необходимо войти в аккаунт.';
+  end if;
+
+  delete from public.tracks
+  where id = p_track_id
+    and artist_id = auth.uid()
+    and status = 'pending';
+
+  if not found then
+    raise exception 'Можно очистить только собственную заявку на модерации.';
+  end if;
+end;
+$;
+
+revoke all on function public.cleanup_failed_track_upload(uuid) from public;
+grant execute on function public.cleanup_failed_track_upload(uuid) to authenticated;
+
 -- Do not allow the artist to approve their own track or forge moderation fields.
 create or replace function public.guard_track_moderation_fields()
 returns trigger
