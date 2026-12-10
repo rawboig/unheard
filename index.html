@@ -1049,6 +1049,26 @@
   .workspace-actions { justify-items:center; }
   .workspace-actions .workspace-action { width:100%; text-align:center; }
   .release-body { text-align:center; }
+  .album-release{overflow:visible!important;isolation:isolate!important}
+  .album-stack{position:absolute;inset:0;overflow:hidden;border-radius:17px}
+  .album-stack:before,.album-stack:after{content:"";position:absolute;inset:7px 7px 0 0;border-radius:16px;background:#34343b;transform:rotate(5deg);z-index:0}
+  .album-stack:after{inset:3px 4px 0 0;background:#25252d;transform:rotate(-4deg);z-index:1}
+  .album-stack img,.album-stack b{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2}
+  .album-stack b{display:grid;place-items:center;background:#202027;color:#ddd;font-size:26px}
+  .album-kicker{color:var(--accent);font-size:8px;font-weight:800;letter-spacing:.13em}
+  .album-track-picker{display:grid;gap:7px;max-height:240px;overflow:auto}
+  .album-track-option{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid var(--border);border-radius:11px;background:var(--inner);font-size:12px}
+  .album-track-option input{accent-color:var(--accent);width:18px;height:18px}
+  .album-track-option span{display:grid;gap:3px}.album-track-option small{color:var(--muted);font-size:10px}
+  .album-detail-art{width:min(100%,260px);aspect-ratio:1;margin:0 auto 18px;overflow:hidden;border-radius:18px;background:#202027;box-shadow:0 12px 35px #0008}
+  .album-detail-art img{width:100%;height:100%;object-fit:cover}
+  .album-fallback{height:100%;display:grid;place-items:center;color:#ddd;font-weight:900;letter-spacing:.2em}
+  .album-track-list{display:grid;gap:7px;margin-top:18px}
+  .album-track-row{display:grid;grid-template-columns:22px 42px minmax(0,1fr) 32px;align-items:center;gap:10px;width:100%;padding:7px;border:1px solid var(--border);border-radius:12px;background:#151518;color:var(--text);text-align:left}
+  .album-track-number,.album-track-score{color:var(--muted);font-size:11px;text-align:center}
+  .album-track-row>span:nth-child(3){min-width:0;display:grid;gap:3px}.album-track-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.album-track-row small{color:var(--muted);font-size:10px}
+  .album-track-cover{width:42px;height:42px;overflow:hidden;border-radius:7px}.album-track-cover img{width:100%;height:100%;object-fit:cover}
+  .album-rank-cover{display:grid;place-items:center;width:44px;height:44px;overflow:hidden;border-radius:8px;background:#25252d;color:#ddd;font-size:10px}.album-rank-cover img{width:100%;height:100%;object-fit:cover}
 </style>
 </head>
 <body>
@@ -1078,6 +1098,7 @@
 
     <section id="top" class="page">
       <div class="section-head"><h1>Топ</h1></div>
+      <div class="filters" id="top-types"><button class="filter active" data-top-type="tracks">Треки</button><button class="filter" data-top-type="albums">Альбомы</button></div>
       <div class="filters" id="top-periods">
         <button class="filter active" data-period="week">Неделя</button>
         <button class="filter" data-period="month">Месяц</button>
@@ -1226,6 +1247,7 @@
         <div class="moderation-list" id="moderation-queue"></div>
       </div>
 
+      <div class="panel" id="album-create-panel" style="margin-top:16px"><div class="section-head"><h2>Новый альбом</h2><span class="demo-badge">2–30 ТРЕКОВ</span></div><p class="small-note">Собери свои опубликованные треки в альбом. У релиза будет отдельная оценка.</p><form id="album-create-form" class="upload-form"><input class="field" id="album-title-input" maxlength="100" placeholder="Название альбома" required><textarea class="field" id="album-description-input" maxlength="1000" rows="2" placeholder="Описание (необязательно)"></textarea><div id="album-track-picker" class="album-track-picker"></div><button class="primary" id="album-create-submit" type="submit">Создать альбом</button><p class="message" id="album-create-status" aria-live="polite"></p></form></div>
       <div class="portfolio-head">
         <h2>Портфолио</h2>
         <span class="muted" style="font-size:10px" id="portfolio-count">0 работ</span>
@@ -1269,6 +1291,8 @@
       
       </div>
     </section>
+
+    <section id="album" class="page"><button class="back" id="album-back-button" type="button">← Назад</button><div class="panel"><div class="album-detail-art" id="album-detail-art"></div><div class="track-type">АЛЬБОМ</div><h1 id="album-detail-title"></h1><p class="artist" id="album-detail-artist"></p><p class="small-note" id="album-detail-description"></p><div class="track-summary"><strong id="album-detail-score">—</strong><span>из 100<br><span id="album-detail-rating-count">0 оценок</span></span></div><div class="album-track-list" id="album-detail-tracks"></div></div><form id="album-review-form" class="panel"><h2>Оценить альбом целиком</h2><p class="small-note">Оцени релиз как единое произведение. Рейтинги отдельных песен не меняются.</p><div id="album-criteria" class="criteria"></div><div class="total-row"><span class="muted">Твоя оценка</span><div><div class="total-number"><output id="album-total-score">50</output><small> / 100</small></div><div class="ten-score"><output id="album-ten-score">5,0</output> / 10</div></div></div><button class="primary" id="album-submit-rating" type="submit">Оценить альбом</button><p class="message" id="album-form-message" aria-live="polite"></p></form></section>
 
     <section id="track" class="page">
       <button class="back" id="back-button"><span aria-hidden="true">←</span> Назад</button>
