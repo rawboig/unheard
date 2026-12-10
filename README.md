@@ -50,3 +50,19 @@ To grant the configured CEO account all currently implemented profile roles, run
 Implemented in the app: Supabase authentication, public profiles and handles, avatar/banner uploads, track uploads with moderation, approved-track catalog and player, track ratings, favorites, follows, profile portfolios, moderation refresh, and CEO-only track deletion.
 
 Still incomplete: the full reviews/feedback workflow and persistent IQ reward/ledger logic. The visible IQ level display reads the profile value, but reward actions must not be treated as fully implemented until they are connected to trusted database-side rules.
+
+
+## Telegram upload bot
+
+The Telegram bot writes submissions into the same tracks table and private track-files bucket as website uploads. Every bot upload starts with pending status and uses the existing moderation queue.
+
+1. Run supabase/telegram-upload.sql in Supabase SQL Editor after the core schema, profile and track-upload migrations.
+2. Add these Render environment variables:
+   - SUPABASE_SERVICE_ROLE_KEY — server-only Supabase service role key. Never expose it in browser code or commit it to GitHub.
+   - TELEGRAM_BOT_TOKEN — token created through BotFather.
+   - TELEGRAM_WEBHOOK_SECRET — random secret, at least 32 characters.
+3. Configure Telegram webhook to https://YOUR-RENDER-DOMAIN/telegram/webhook with the same value as secret_token.
+4. Sign in to UNHEARD, open your profile, create a Telegram linking code and send /start CODE to the bot. The code expires after 10 minutes and is single-use.
+5. Send an audio file. The bot asks for title, feat, genre, description and optional cover, then creates a pending moderation submission.
+
+Supported audio: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS up to 20 MB. Cover: Telegram photo up to 5 MB. The conversation wizard is kept in server memory; if Render restarts during a wizard, send the audio again.
