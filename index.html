@@ -1448,7 +1448,7 @@
           <div class="scores"><span class="score ${Number(track.rating_count) ? "filled" : ""}">${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(0) : "—"}</span><span class="score-caption">${Number(track.rating_count || 0) ? Number(track.rating_count || 0) + " оценок" : "Пока без оценок"}</span></div>
         </div>
       </article>`).join("");
-    $("#listen-empty").hidden = filtered.length > 0;
+    $("#listen-empty").hidden = filtered.length > 0 || albums.length > 0;
     $("#listen-empty").textContent = homeSearchQuery ? "Ничего не найдено." : (tracks.length ? "В этом жанре пока нет опубликованных треков." : "Пока нет опубликованных треков. Добавь первый трек в своём профиле.");
   }
 
