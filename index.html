@@ -190,6 +190,10 @@
     z-index: -1;
     pointer-events: none;
   }
+  .cover img { width:100%; height:100%; object-fit:cover; } 
+  .track-player { width:100%; margin-top:14px; }
+  .track-controls { display:flex; gap:8px; margin-top:10px; }
+  .track-controls button { flex:1; }
 
   .cover-a {
     background: #050505;
@@ -779,7 +783,7 @@
     <section id="profile" class="page">
       <div class="section-head">
         <h1>Профиль</h1>
-        <span class="demo-badge">BETA</span>
+        
       </div>
 
       <div class="panel" id="account-panel">
@@ -889,7 +893,7 @@
       <button class="back" id="studio-back">← Назад</button>
       <div class="section-head">
         <h1>UNHEARD Studio</h1>
-        <span class="demo-badge">OWNER MODE</span>
+        
       </div>
       <p class="small-note">Визуальная настройка интерфейса. Меняй параметры и сразу смотри результат. Настройки сохраняются в этом браузере.</p>
 
@@ -960,9 +964,7 @@
         <p class="message" id="studio-message" aria-live="polite"></p>
       </div>
       <div class="notice">
-        Важно: Studio сейчас работает как локальный редактор демоверсии.
-        Кнопка не защищена серверной авторизацией — перед публичным запуском
-        мы добавим настоящие права владельца.
+        Studio меняет внешний вид интерфейса на этом устройстве. Права владельца проверяются отдельно на сервере.
       </div>
     </section>
 
@@ -1044,7 +1046,6 @@
   let tracks = [];
   const criteria = ["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"];
   let reviews = [];
-  const reactions = new Set();
   let currentTrack = null;
   let soundCloudWidget = null;
   let trackDuration = 0;
@@ -1134,33 +1135,7 @@
     renderPortfolio();
   }
 
-  function reviewCard(review) {
-    const track = tracks.find((item) => item.id === review.trackId);
-    const total = review.values.reduce((sum, value) => sum + value, 0);
-    const reacted = reactions.has(review.id);
-    return `
-      <article class="panel review">
-        <div class="review-top">
-          <div class="avatar">${escapeHtml(Array.from(review.author)[0].toUpperCase())}</div>
-          <div class="review-name">${escapeHtml(review.author)}<small>${review.mine ? "Тестовая рецензия" : "Демо-рецензия"}</small></div>
-          <div class="review-rating">
-            <strong class="review-total">${total}</strong>
-            <span class="review-values" aria-label="Оценки по пяти критериям из двадцати">${review.values.join(" ")}</span>
-          </div>
-          ${cover(track, "mini-cover")}
-        </div>
-        <div class="review-content">
-          <h3>${escapeHtml(review.title)}</h3>
-          <p class="review-text">${escapeHtml(review.text)}</p>
-          <div class="review-footer">
-            <button class="reaction ${reacted ? "active" : ""}" data-reaction="${review.id}" aria-pressed="${reacted}">${heartIcon}${reacted ? "Отмечено" : "Полезно"}</button>
-            <span class="track-label">${escapeHtml(track.title)}</span>
-          </div>
-        </div>
-      </article>`;
-  }
-
-  function renderReviews() {
+remove dead demo review renderer  function renderReviews() {
     $("#reviews").innerHTML = `<p class="small-note">Пока нет опубликованных рецензий.</p>`;
     $("#track-reviews").innerHTML = `<p class="small-note">У этого трека пока нет рецензий.</p>`;
   }
@@ -1232,7 +1207,7 @@
     renderReviews();
     if (unheardSupabase && unheardCurrentUser) {
       const { data, error } = await unheardSupabase.from("track_ratings")
-        .select("rhymes,structure,style, charisma,atmosphere")
+        .select("rhymes,structure,style,charisma,atmosphere")
         .eq("track_id", track.id).eq("user_id", unheardCurrentUser.id).maybeSingle();
       if (!error && data) renderCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);
     }
@@ -1285,7 +1260,15 @@
   });
   $("#track-toggle-play").addEventListener("click", () => {
     if (!soundCloudWidget || !window.SC) return;
-    soundCloudWidget.isPaused((paused) => paused ? soundCloudWidget.play() : soundCloudWidget.pause());
+    soundCloudWidget.isPaused((paused) => {
+      if (paused) {
+        soundCloudWidget.play();
+        $("#track-toggle-play").textContent = "Пауза";
+      } else {
+        soundCloudWidget.pause();
+        $("#track-toggle-play").textContent = "Продолжить";
+      }
+    });
   });
   $("#track-next").addEventListener("click", () => {
     if (!tracks.length || !currentTrack) return;
@@ -1296,13 +1279,6 @@
   document.addEventListener("click", (event) => {
     const trackButton = event.target.closest("[data-track]");
     if (trackButton) { openTrack(trackButton.dataset.track); return; }
-    const reactionButton = event.target.closest("[data-reaction]");
-    if (reactionButton) {
-      const id = Number(reactionButton.dataset.reaction);
-      if (reactions.has(id)) reactions.delete(id);
-      else reactions.add(id);
-      renderReviews();
-    }
   });
 
   $("#criteria").addEventListener("input", updateTotal);
@@ -1437,7 +1413,7 @@
   function renderPortfolio() {
     const items = unheardCurrentUser ? tracks.filter((track) => track.artist_id === unheardCurrentUser.id) : [];
     $("#portfolio-count").textContent = items.length + " работ";
-    $("#profile-portfolio").innerHTML = items.map((track) => {
+    $("#profile-portfolio").innerHTML = items.length ? items.map((track) => {
       return `
         <article class="portfolio-card">
           ${cover(track, "portfolio-art")}
@@ -1448,7 +1424,7 @@
             <button class="open-track" data-track="${track.id}">Открыть</button>
           </div>
         </article>`;
-    }).join("");
+    }).join("") : `<p class="small-note">У этого пользователя пока нет опубликованных треков.</p>`;
   }
 
   function renderProfile() {
@@ -1681,6 +1657,7 @@
     }
     unheardSoundCloudTracks = unheardSoundCloudTracks.filter((track) => track.id !== trackId);
     renderSoundCloudTracks();
+    await loadPublicTracks();
     $("#soundcloud-status").textContent = "Трек удалён из портфолио.";
   }
 
@@ -1713,6 +1690,7 @@
       if (error) throw error;
       unheardSoundCloudTracks = [data, ...unheardSoundCloudTracks];
       renderSoundCloudTracks();
+      await loadPublicTracks();
       input.value = "";
       status.textContent = "Готово — трек добавлен в твоё портфолио.";
     } catch (error) {
