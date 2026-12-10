@@ -1420,7 +1420,7 @@
     currentPage = id;
     document.querySelectorAll(".page").forEach((page) => page.classList.toggle("active", page.id === id));
     document.querySelectorAll("nav button").forEach((button) => {
-      const active = button.dataset.page === id || (id === "track" && button.dataset.page === returnPage);
+      const active = button.dataset.page === id || ((id === "track" || id === "album") && button.dataset.page === returnPage) || (id === "album" && button.dataset.page === "profile");
       button.classList.toggle("active", active);
       if (active) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
