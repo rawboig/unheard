@@ -234,6 +234,7 @@ using (
     select 1 from public.tracks t
     where t.id::text = split_part(name, '/', 1)
       and t.artist_id = auth.uid()
+      and t.status = 'pending'
   )
 );
 
