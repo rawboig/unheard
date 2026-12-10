@@ -2480,22 +2480,26 @@ function renderReviews() {
   }
 
   async function optimizeCoverImage(file) {
-    if (!file || !("createImageBitmap" in window)) return file;
+    if (!file || !("createImageBitmap" in window)) throw new Error("Браузер не поддерживает обработку обложек.");
+    let bitmap;
     try {
-      const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      bitmap = await createImageBitmap(file);
+      const side = Math.min(bitmap.width, bitmap.height);
+      const sx = Math.floor((bitmap.width - side) / 2);
+      const sy = Math.floor((bitmap.height - side) / 2);
       const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.width = 2000;
+      canvas.height = 2000;
       const context = canvas.getContext("2d", { alpha: false });
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close?.();
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.8));
-      if (!blob || blob.size >= file.size) return file;
+      if (!context) throw new Error("Не удалось подготовить холст изображения.");
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(bitmap, sx, sy, side, side, 0, 0, 2000, 2000);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.9));
+      if (!blob) throw new Error("Не удалось преобразовать обложку.");
       return new File([blob], "cover.webp", { type: "image/webp", lastModified: Date.now() });
-    } catch (error) {
-      console.warn("UNHEARD cover optimization skipped:", error);
-      return file;
+    } finally {
+      bitmap?.close?.();
     }
   }
 
