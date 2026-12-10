@@ -194,6 +194,8 @@
   .track-player { width:100%; margin-top:14px; }
   .track-controls { display:flex; gap:8px; margin-top:10px; }
   .track-controls button { flex:1; }
+  .favorite-toggle { width:100%; margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:#202024; color:var(--muted); font-size:11px; }
+  .favorite-toggle.active { border-color:var(--accent); color:var(--accent); }
 
   .cover-a {
     background: #050505;
@@ -984,6 +986,7 @@
         <div class="track-controls">
           <button class="studio-secondary" id="track-toggle-play" type="button">Пауза</button>
           <button class="studio-secondary" id="track-next" type="button">Следующий трек →</button>
+          <button class="studio-secondary" id="track-favorite" type="button">♡ В избранное</button>
         </div>
         <p class="small-note" id="track-playback-status">Прослушай не менее 30 секунд, чтобы открыть оценку.</p>
       </div>
@@ -1044,6 +1047,7 @@
     </svg>`;
 
   let tracks = [];
+  const favoriteTrackIds = new Set();
   const criteria = ["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"];
   let reviews = [];
   let currentTrack = null;
@@ -1103,10 +1107,41 @@
           <p class="genre">${escapeHtml(track.genre || "Без жанра")}</p>
           <div class="scores"><span class="score ${Number(track.rating_count) ? "filled" : ""}">${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(0) : "—"}</span><span class="score-caption">${Number(track.rating_count || 0)} оценок</span></div>
           <button class="open-track" data-track="${track.id}">Слушать →</button>
+          <button class="favorite-toggle ${favoriteTrackIds.has(String(track.id)) ? "active" : ""}" data-favorite="${track.id}" aria-pressed="${favoriteTrackIds.has(String(track.id))}">${favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное"}</button>
         </div>
       </article>`).join("");
     $("#listen-empty").hidden = filtered.length > 0;
     $("#listen-empty").textContent = tracks.length ? "В этом жанре пока нет опубликованных треков." : "Пока нет опубликованных треков. Добавь первый трек в своём профиле.";
+  }
+
+  async function loadMyFavorites() {
+    favoriteTrackIds.clear();
+    if (!unheardSupabase || !unheardCurrentUser) return;
+    const { data, error } = await unheardSupabase.from("track_favorites").select("track_id").eq("user_id", unheardCurrentUser.id);
+    if (error) throw error;
+    (data || []).forEach((row) => favoriteTrackIds.add(String(row.track_id)));
+  }
+
+  async function toggleFavorite(trackId) {
+    if (!unheardSupabase || !unheardCurrentUser) {
+      toast("Войди в аккаунт, чтобы сохранять избранное.");
+      return;
+    }
+    const key = String(trackId);
+    const exists = favoriteTrackIds.has(key);
+    const result = exists
+      ? await unheardSupabase.from("track_favorites").delete().eq("track_id", trackId).eq("user_id", unheardCurrentUser.id)
+      : await unheardSupabase.from("track_favorites").insert({ track_id: trackId, user_id: unheardCurrentUser.id });
+    if (result.error) {
+      toast("Не удалось обновить избранное: " + result.error.message);
+      return;
+    }
+    if (exists) favoriteTrackIds.delete(key); else favoriteTrackIds.add(key);
+    renderReleases();
+    renderPortfolio();
+    if (currentTrack && String(currentTrack.id) === key) {
+      $("#track-favorite").textContent = exists ? "♡ В избранное" : "♥ В избранном";
+    }
   }
 
   function renderGenreFilters() {
@@ -1195,6 +1230,7 @@ function renderReviews() {
     $("#form-message").textContent = "";
     $("#track-playback-status").textContent = "Прослушай не менее 30 секунд, чтобы открыть оценку.";
     $("#submit-rating").disabled = true;
+    $("#track-favorite").textContent = favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное";
     const iframe = document.createElement("iframe");
     iframe.src = soundCloudEmbedUrl(track.audio_url);
     iframe.title = "Плеер: " + track.title;
@@ -1270,6 +1306,9 @@ function renderReviews() {
       }
     });
   });
+  $("#track-favorite").addEventListener("click", () => {
+    if (currentTrack) toggleFavorite(currentTrack.id);
+  });
   $("#track-next").addEventListener("click", () => {
     if (!tracks.length || !currentTrack) return;
     const index = tracks.findIndex((item) => String(item.id) === String(currentTrack.id));
@@ -1277,6 +1316,8 @@ function renderReviews() {
   });
 
   document.addEventListener("click", (event) => {
+    const favoriteButton = event.target.closest("[data-favorite]");
+    if (favoriteButton) { toggleFavorite(favoriteButton.dataset.favorite); return; }
     const trackButton = event.target.closest("[data-track]");
     if (trackButton) { openTrack(trackButton.dataset.track); return; }
   });
@@ -1758,7 +1799,10 @@ function renderReviews() {
     const profileContent = $("#profile-content");
     if (!unheardCurrentUser) {
       unheardSoundCloudTracks = [];
+      favoriteTrackIds.clear();
       renderSoundCloudTracks();
+      renderReleases();
+      renderPortfolio();
       verifiedCloudRoles = [];
       if (accountPanel) accountPanel.hidden = false;
       if (profileContent) profileContent.hidden = true;
@@ -1776,7 +1820,10 @@ function renderReviews() {
     setAccountMessage("Выполнен вход: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
     try {
       await loadCloudProfile(unheardCurrentUser);
+      await loadMyFavorites();
       await loadSoundCloudTracks();
+      renderReleases();
+      renderPortfolio();
       setAccountMessage("Профиль синхронизирован: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
     } catch (error) {
       setAccountMessage("Вход выполнен, но профиль не загрузился: " + error.message, "ОШИБКА ПРОФИЛЯ");
