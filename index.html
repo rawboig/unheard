@@ -1384,6 +1384,9 @@
     </svg>`;
 
   let tracks = [];
+  let albums = [];
+  let currentAlbum = null;
+  let topType = "tracks";
   const favoriteTrackIds = new Set();
   const criteria = ["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"];
   let reviews = [];
@@ -1530,6 +1533,43 @@
     if (error) throw error;
     tracks = await signedTrackRows(data || [], { includeAudio: false });
     renderGenreFilters(); renderReleases(); renderRankings(); renderPortfolio();
+  }
+
+  async function loadPublicAlbums() {
+    if (!unheardSupabase) return;
+    const {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
+    if(error){console.warn("UNHEARD albums:",error.message);return;}
+    const raw=(data||[]).map(album=>({...album,tracks:(album.album_tracks||[]).sort((a,b)=>a.position-b.position).map(row=>row.tracks).filter(Boolean)}));
+    const signed=await signedTrackRows(raw.flatMap(album=>album.tracks),{includeAudio:false});
+    const byId=new Map(signed.map(track=>[String(track.id),track]));
+    albums=raw.map(album=>({...album,tracks:album.tracks.map(track=>byId.get(String(track.id))||track),cover_url:byId.get(String(album.tracks[0]?.id))?.cover_url||null}));
+    renderReleases();renderRankings();renderAlbumPicker();
+  }
+
+  function renderAlbumPicker() {
+    const target=$("#album-track-picker");if(!target)return;
+    const own=tracks.filter(track=>unheardCurrentUser&&String(track.artist_id)===String(unheardCurrentUser.id));
+    target.innerHTML=own.length?own.map(track=>'<label class="album-track-option"><input type="checkbox" value="'+escapeHtml(track.id)+'"><span>'+escapeHtml(track.title)+'<small>'+escapeHtml(track.artist||"")+'</small></span></label>').join(""):'<p class="small-note">Сначала опубликуй минимум два своих трека — они появятся здесь.</p>';
+  }
+
+  function openAlbum(id) {
+    const album=albums.find(item=>String(item.id)===String(id));if(!album)return;
+    currentAlbum=album;returnPage=currentPage==="album"?returnPage:currentPage;
+    $("#album-detail-art").innerHTML=album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':'<div class="album-fallback">UNHEARD</div>';
+    $("#album-detail-title").textContent=album.title;$("#album-detail-artist").textContent=album.artist_name;$("#album-detail-description").textContent=album.description||"";
+    $("#album-detail-score").textContent=Number(album.rating_count)?Number(album.average_score).toFixed(1):"—";$("#album-detail-rating-count").textContent=Number(album.rating_count||0)+" оценок";
+    $("#album-detail-tracks").innerHTML=album.tracks.map((track,index)=>'<button class="album-track-row" type="button" data-track="'+escapeHtml(track.id)+'"><span class="album-track-number">'+(index+1)+'</span>'+cover(track,"album-track-cover")+'<span><strong>'+escapeHtml(track.title)+'</strong><small>'+escapeHtml(track.artist||album.artist_name)+'</small></span><span class="album-track-score">'+(Number(track.rating_count)?Number(track.average_score).toFixed(0):"—")+'</span></button>').join("");
+    renderAlbumCriteria([10,10,10,10,10]);$("#album-form-message").textContent="";showPage("album");
+    if(unheardCurrentUser)unheardSupabase.from("album_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("album_id",album.id).eq("user_id",unheardCurrentUser.id).maybeSingle().then(({data,error})=>{if(!error&&data&&currentAlbum?.id===album.id)renderAlbumCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);});
+  }
+
+  function renderAlbumCriteria(values) {
+    $("#album-criteria").innerHTML=criteria.map((name,index)=>'<div class="criterion"><div class="criterion-head"><label for="album-criterion-'+index+'">'+name+'</label><output id="album-value-'+index+'">'+values[index]+'</output></div><input id="album-criterion-'+index+'" data-album-criterion="'+index+'" type="range" min="0" max="20" step="1" value="'+values[index]+'"></div>').join("");
+    updateAlbumTotal();
+  }
+  function updateAlbumTotal() {
+    let total=0;document.querySelectorAll("[data-album-criterion]").forEach(input=>{const value=Number(input.value);total+=value;input.style.setProperty("--fill",value/20*100+"%");$("#album-value-"+input.dataset.albumCriterion).textContent=value;});
+    $("#album-total-score").textContent=total;$("#album-ten-score").textContent=(total/10).toLocaleString("ru-RU",{minimumFractionDigits:1,maximumFractionDigits:1});
   }
 
 function renderReviews() {
