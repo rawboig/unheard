@@ -1821,8 +1821,8 @@ function renderReviews() {
       ? "Следующая смена ID доступна " + new Date(handleNextChange).toLocaleString("ru-RU") + "."
       : "3–20 символов: латиница, цифры и _. Менять можно раз в 7 дней.";
     $("#profile-avatar-input").value = profileData.avatar || "U";
-    $("#profile-followers").textContent = "0";
-    $("#profile-following").textContent = "0";
+    $("#profile-followers").textContent = Number(profileData.followers || 0).toLocaleString("ru-RU");
+    $("#profile-following").textContent = Number(profileData.following || 0).toLocaleString("ru-RU");
 
     const roles = getProfileRoles();
     $("#profile-roles").innerHTML = roles.map((role, index) =>
@@ -2343,6 +2343,12 @@ function renderReviews() {
     }
 
     profileData.name = data.username || profileData.name;
+    const [followersResult, followingResult] = await Promise.all([
+      unheardSupabase.from("follows").select("*", { count: "exact", head: true }).eq("followed_id", user.id),
+      unheardSupabase.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", user.id)
+    ]);
+    profileData.followers = followersResult.error ? 0 : (followersResult.count || 0);
+    profileData.following = followingResult.error ? 0 : (followingResult.count || 0);
     profileData.handle = data.handle || profileData.handle || "";
     profileData.handleChangedAt = data.handle_changed_at || null;
     profileData.bio = data.bio || "";
