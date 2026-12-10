@@ -60,7 +60,7 @@ async function updateBot(u){
   if(Number(audio.file_size||0)>MAX_AUDIO){await say(chat,"Файл больше 20 МБ.");return;}
   if(!s||s.userId!==account.user_id||s.step!=="collect")s={userId:account.user_id,step:"collect",audios:[]};
   if(s.audios.length>=30){await say(chat,"Лимит альбома — 30 треков. Напиши /done.");return;}
-  s.audios.push({fileId:audio.file_id,fileName:audio.file_name||("track-"+(s.audios.length+1)+"."+e),fileSize:Number(audio.file_size||0),ext:e});
+  s.audios.push({fileId:audio.file_id,fileName:audio.file_name||("track-"+(s.audios.length+1)+"."+e),fileSize:Number(audio.file_size||0),ext:e,performer:clean(audio.performer||"",80)});
   sessions.set(chat,s);await say(chat,"Принято: "+s.audios.length+" трек(а/ов). Отправляй следующие файлы. Когда закончишь — /done.");return;
  }
  if(text==="/done"){
