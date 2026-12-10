@@ -1438,7 +1438,8 @@
   function renderReleases(genre = activeGenre) {
     activeGenre = genre;
     const filtered = tracks.filter((track) => (genre === "Все" || track.genre === genre) && (!homeSearchQuery || [track.title, track.artist, track.genre].join(" ").toLocaleLowerCase().includes(homeSearchQuery)));
-    $("#releases").innerHTML = filtered.map((track) => `
+    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть альбом '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">АЛЬБОМ · '+album.tracks.length+' ТРЕКОВ</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок альбома</span></div></div></article>').join("");
+    $("#releases").innerHTML = albumCards + filtered.map((track) => `
       <article class="release" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
         ${cover(track)}
         <div class="release-body">
@@ -1533,6 +1534,7 @@
     if (error) throw error;
     tracks = await signedTrackRows(data || [], { includeAudio: false });
     renderGenreFilters(); renderReleases(); renderRankings(); renderPortfolio();
+    await loadPublicAlbums(); renderAlbumPicker();
   }
 
   async function loadPublicAlbums() {
@@ -1578,6 +1580,12 @@ function renderReviews() {
   }
 
   function renderRankings() {
+    if(topType==="albums"){
+      const now=Date.now(),periodMs=topPeriod==="week"?7*86400000:topPeriod==="month"?30*86400000:null;
+      const ranked=albums.filter(album=>Number(album.rating_count)>0&&(periodMs===null||new Date(album.created_at).getTime()>=now-periodMs)).sort((a,b)=>Number(b.average_score)-Number(a.average_score));
+      $("#rankings").innerHTML=ranked.length?ranked.map((album,index)=>'<button class="ranking" data-album="'+album.id+'"><span class="rank-number">'+(index+1)+'</span><span class="rank-cover album-rank-cover">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':"UH")+'</span><span class="rank-text"><strong>'+escapeHtml(album.title)+'</strong><small>'+escapeHtml(album.artist_name)+' · альбом</small></span><span class="rank-score">'+Number(album.average_score).toFixed(0)+'</span></button>').join(""):'<p class="small-note">Топ альбомов появится после первых оценок.</p>';
+      return;
+    }
     const now = Date.now();
     const periodMs = topPeriod === "week" ? 7 * 86400000 : topPeriod === "month" ? 30 * 86400000 : null;
     const ranked = [...tracks].filter((track) => {
@@ -1783,6 +1791,8 @@ function renderReviews() {
   });
 
   document.addEventListener("click", (event) => {
+    const albumButton=event.target.closest("[data-album]");
+    if(albumButton){openAlbum(albumButton.dataset.album);return;}
     const favoriteButton = event.target.closest("[data-favorite]");
     if (favoriteButton) { toggleFavorite(favoriteButton.dataset.favorite); return; }
     const trackButton = event.target.closest("[data-track]");
@@ -1799,6 +1809,29 @@ function renderReviews() {
   });
 
   $("#criteria").addEventListener("input", updateTotal);
+
+  $("#criteria").addEventListener("input", updateTotal);
+  $("#album-criteria").addEventListener("input",updateAlbumTotal);
+  $("#album-back-button").addEventListener("click",()=>showPage(returnPage));
+  $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
+  $("#album-create-form").addEventListener("submit",async event=>{
+    event.preventDefault();const status=$("#album-create-status"),button=$("#album-create-submit");
+    if(!unheardCurrentUser||!unheardSupabase){status.textContent="Войди в аккаунт.";return;}
+    const ids=[...document.querySelectorAll("#album-track-picker input:checked")].map(input=>input.value);
+    if(ids.length<2||ids.length>30){status.textContent="Выбери от 2 до 30 треков.";return;}
+    button.disabled=true;status.textContent="Создаём альбом…";
+    try{const {data,error}=await unheardSupabase.rpc("create_album_with_tracks",{p_title:$("#album-title-input").value.trim(),p_description:$("#album-description-input").value.trim(),p_track_ids:ids});if(error)throw error;
+      $("#album-create-form").reset();status.textContent="Альбом создан.";await loadPublicAlbums();const created=albums.find(album=>String(album.id)===String(data));if(created)openAlbum(created.id);
+    }catch(error){status.textContent="Не удалось создать альбом: "+error.message;}finally{button.disabled=false;}
+  });
+  $("#album-review-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(!currentAlbum||!unheardCurrentUser||!unheardSupabase){$("#album-form-message").textContent="Войди в аккаунт, чтобы оценить альбом.";return;}
+    const values=[...document.querySelectorAll("[data-album-criterion]")].map(input=>Number(input.value));$("#album-submit-rating").disabled=true;$("#album-form-message").textContent="Сохраняем оценку…";
+    const {error}=await unheardSupabase.from("album_ratings").upsert({album_id:currentAlbum.id,user_id:unheardCurrentUser.id,rhymes:values[0],structure:values[1],style:values[2],charisma:values[3],atmosphere:values[4]},{onConflict:"album_id,user_id"});
+    $("#album-submit-rating").disabled=false;if(error){$("#album-form-message").textContent="Не удалось сохранить: "+error.message;return;}
+    $("#album-form-message").textContent="Оценка альбома сохранена отдельно от оценок треков.";await loadPublicAlbums();currentAlbum=albums.find(album=>String(album.id)===String(currentAlbum.id))||currentAlbum;
+    $("#album-detail-score").textContent=Number(currentAlbum.average_score).toFixed(1);$("#album-detail-rating-count").textContent=currentAlbum.rating_count+" оценок";
+  });
 
   $("#review-form").addEventListener("submit", async (event) => {
     event.preventDefault();
