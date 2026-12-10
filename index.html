@@ -192,6 +192,21 @@
   }
   .cover img { width:100%; height:100%; object-fit:cover; } 
   .track-player { width:100%; margin-top:14px; }
+  .track-player audio { display:block; width:100%; margin-top:14px; }
+  .upload-form { display:grid; gap:11px; margin-top:14px; }
+  .upload-file { display:block; padding:13px; border:1px dashed #55555d; border-radius:12px; background:var(--inner); color:var(--muted); font-size:12px; }
+  .upload-file input { display:block; width:100%; margin-top:9px; color:var(--text); font-size:11px; }
+  .upload-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .upload-status { min-height:18px; margin-top:10px; color:var(--muted); font-size:11px; line-height:1.5; }
+  .submission-list,.moderation-list { display:grid; gap:9px; margin-top:12px; }
+  .submission-item,.moderation-item { padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--inner); }
+  .submission-item strong,.moderation-item strong { display:block; font-size:13px; }
+  .submission-meta { margin-top:5px; color:var(--muted); font-size:10px; }
+  .submission-status { display:inline-block; margin-top:8px; padding:5px 8px; border:1px solid var(--border); border-radius:14px; color:var(--muted); font-size:10px; }
+  .moderation-actions { display:flex; gap:8px; margin-top:10px; }
+  .moderation-actions button { flex:1; }
+  .moderation-note { width:100%; margin-top:8px; }
+  @media(max-width:390px) { .upload-grid { grid-template-columns:1fr; } }
   .track-controls { display:flex; gap:8px; margin-top:10px; }
   .track-controls button { flex:1; }
   .favorite-toggle { width:100%; margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:#202024; color:var(--muted); font-size:11px; }
@@ -842,15 +857,33 @@
         </div>
       </div>
 
-      <div class="soundcloud-tools" id="soundcloud-add-panel" hidden>
-        <h3>Добавить музыку из SoundCloud</h3>
-        <p class="small-note" style="margin:5px 0 0">Вставь ссылку на трек — он сохранится в твоём профиле и появится здесь с плеером.</p>
-        <form class="soundcloud-form" id="soundcloud-form">
-          <input class="field" id="soundcloud-url" type="url" inputmode="url" placeholder="https://soundcloud.com/..." autocomplete="url" required>
-          <button class="primary" id="soundcloud-submit" type="submit">Добавить трек</button>
+      <div class="panel" id="track-upload-panel" hidden>
+        <h2>Загрузить трек</h2>
+        <p class="small-note" style="margin:6px 0 0">Загрузи аудиофайл до 20 МБ, оформи релиз и отправь его на модерацию. До одобрения он виден только тебе.</p>
+        <form id="track-upload-form" class="upload-form">
+          <label class="upload-file">Аудиофайл · до 20 МБ
+            <input id="track-audio-file" type="file" accept=".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,audio/mpeg,audio/flac,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/opus" required>
+          </label>
+          <div class="upload-grid">
+            <input class="field" id="track-upload-title" maxlength="100" placeholder="Название трека" required>
+            <input class="field" id="track-upload-artist" maxlength="80" placeholder="Исполнитель" required>
+          </div>
+          <input class="field" id="track-upload-genre" maxlength="40" placeholder="Жанр">
+          <textarea class="field" id="track-upload-description" maxlength="1000" rows="3" placeholder="Описание релиза (необязательно)"></textarea>
+          <label class="upload-file">Обложка · JPG, PNG или WebP · до 5 МБ
+            <input id="track-cover-file" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif">
+          </label>
+          <button class="primary" id="track-upload-submit" type="submit">Отправить на модерацию</button>
         </form>
-        <p class="soundcloud-status" id="soundcloud-status" aria-live="polite"></p>
-        <div class="soundcloud-list" id="soundcloud-track-list"></div>
+        <p class="upload-status" id="track-upload-status" aria-live="polite"></p>
+      </div>
+      <div class="panel" id="my-submissions-panel" hidden>
+        <h2>Мои отправки</h2>
+        <div class="submission-list" id="my-submissions"></div>
+      </div>
+      <div class="panel" id="moderation-panel" hidden>
+        <h2>Очередь модерации</h2>
+        <div class="moderation-list" id="moderation-queue"></div>
       </div>
 
       <div class="portfolio-head">
@@ -1051,8 +1084,7 @@
   const criteria = ["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"];
   let reviews = [];
   let currentTrack = null;
-  let soundCloudWidget = null;
-  let trackDuration = 0;
+  let activeAudio = null;
   let lastPlaybackPosition = null;
   let listenedMilliseconds = 0;
   const listenUnlocks = new Set();
@@ -1149,25 +1181,30 @@
     $("#genre-filters").innerHTML = genres.map((genre) => `<button class="filter ${genre === activeGenre ? "active" : ""}" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)}</button>`).join("");
   }
 
+  async function signedTrackRows(rows) {
+    return Promise.all((rows || []).map(async (row) => {
+      const audioResult = row.audio_path
+        ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.audio_path, 3600)
+        : { data: null };
+      const coverResult = row.cover_path
+        ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.cover_path, 3600)
+        : { data: null };
+      return { ...row, audio_signed_url: audioResult.data?.signedUrl || null,
+        cover_url: coverResult.data?.signedUrl || null,
+        artist: row.artist_name || row.profiles?.username || "UNHEARD artist",
+        score: Number(row.average_score || 0) };
+    }));
+  }
+
   async function loadPublicTracks() {
     if (!unheardSupabase) return;
     const { data, error } = await unheardSupabase.from("tracks")
-      .select("id,artist_id,title,genre,cover_url,audio_url,created_at,average_score,rating_count,profiles(username)")
-      .eq("status", "published")
-      .not("audio_url", "is", null)
+      .select("id,artist_id,title,artist_name,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count,profiles(username)")
+      .eq("status", "approved").not("audio_path", "is", null)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    tracks = (data || []).filter((row) => soundCloudEmbedUrl(row.audio_url)).map((row) => ({
-      ...row,
-      artist: row.profiles?.username || "UNHEARD artist",
-      score: Number(row.average_score || 0),
-      cover: "",
-      artwork: ""
-    }));
-    renderGenreFilters();
-    renderReleases();
-    renderRankings();
-    renderPortfolio();
+    tracks = (await signedTrackRows(data || [])).filter((row) => row.audio_signed_url);
+    renderGenreFilters(); renderReleases(); renderRankings(); renderPortfolio();
   }
 
 function renderReviews() {
@@ -1231,13 +1268,26 @@ function renderReviews() {
     $("#track-playback-status").textContent = "Прослушай не менее 30 секунд, чтобы открыть оценку.";
     $("#submit-rating").disabled = true;
     $("#track-favorite").textContent = favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное";
-    const iframe = document.createElement("iframe");
-    iframe.src = soundCloudEmbedUrl(track.audio_url);
-    iframe.title = "Плеер: " + track.title;
-    iframe.allow = "autoplay";
-    iframe.loading = "eager";
-    iframe.style.cssText = "width:100%;height:166px;border:0;border-radius:10px;background:#17171a";
-    $("#track-player").replaceChildren(iframe);
+    const audio = document.createElement("audio");
+    audio.controls = true; audio.preload = "metadata";
+    audio.src = track.audio_signed_url || "";
+    audio.setAttribute("aria-label", "Аудиоплеер: " + track.title);
+    audio.addEventListener("timeupdate", () => {
+      const position = Number(audio.currentTime) || 0;
+      if (lastPlaybackPosition !== null) {
+        const delta = position - lastPlaybackPosition;
+        if (delta > 0 && delta <= 2.5) listenedMilliseconds += delta * 1000;
+      }
+      lastPlaybackPosition = position;
+      if (listenedMilliseconds >= 30000) {
+        listenUnlocks.add(String(track.id));
+        $("#submit-rating").disabled = !unheardCurrentUser;
+        $("#track-playback-status").textContent = unheardCurrentUser ? "Оценка открыта. Можно выставить баллы по пяти критериям." : "Для сохранения оценки войди в аккаунт.";
+      }
+    });
+    audio.addEventListener("ended", () => { lastPlaybackPosition = null; });
+    activeAudio = audio;
+    $("#track-player").replaceChildren(audio);
     showPage("track");
     renderCriteria([10,10,10,10,10]);
     renderReviews();
@@ -1247,33 +1297,7 @@ function renderReviews() {
         .eq("track_id", track.id).eq("user_id", unheardCurrentUser.id).maybeSingle();
       if (!error && data) renderCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);
     }
-    const connectWidget = () => {
-      if (!window.SC || !window.SC.Widget) return;
-      soundCloudWidget = window.SC.Widget(iframe);
-      soundCloudWidget.bind(window.SC.Widget.Events.READY, () => {
-        soundCloudWidget.getDuration((duration) => { trackDuration = Number(duration) || 0; });
-      });
-      soundCloudWidget.bind(window.SC.Widget.Events.PLAY_PROGRESS, (event) => {
-        const position = Number(event.currentPosition) || 0;
-        if (lastPlaybackPosition !== null) {
-          const delta = position - lastPlaybackPosition;
-          if (delta > 0 && delta <= 1800) listenedMilliseconds += delta;
-        }
-        lastPlaybackPosition = position;
-        if (listenedMilliseconds >= 30000) {
-          listenUnlocks.add(String(track.id));
-          $("#submit-rating").disabled = !unheardCurrentUser;
-          $("#track-playback-status").textContent = unheardCurrentUser ? "Оценка открыта. Можно выставить баллы по пяти критериям." : "Для сохранения оценки войди в аккаунт.";
-        }
-      });
-    };
-    if (window.SC && window.SC.Widget) connectWidget();
-    else {
-      const widgetScript = document.createElement("script");
-      widgetScript.src = "https://w.soundcloud.com/player/api.js";
-      widgetScript.onload = connectWidget;
-      document.head.appendChild(widgetScript);
-    }
+    $("#track-toggle-play").textContent = "Пауза";
   }
 
   document.querySelectorAll("nav button").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
@@ -1295,16 +1319,9 @@ function renderReviews() {
     renderRankings();
   });
   $("#track-toggle-play").addEventListener("click", () => {
-    if (!soundCloudWidget || !window.SC) return;
-    soundCloudWidget.isPaused((paused) => {
-      if (paused) {
-        soundCloudWidget.play();
-        $("#track-toggle-play").textContent = "Пауза";
-      } else {
-        soundCloudWidget.pause();
-        $("#track-toggle-play").textContent = "Продолжить";
-      }
-    });
+    if (!activeAudio) return;
+    if (activeAudio.paused) activeAudio.play().then(() => { $("#track-toggle-play").textContent = "Пауза"; }).catch(() => toast("Не удалось воспроизвести аудио."));
+    else { activeAudio.pause(); $("#track-toggle-play").textContent = "Продолжить"; }
   });
   $("#track-favorite").addEventListener("click", () => {
     if (currentTrack) toggleFavorite(currentTrack.id);
@@ -1634,113 +1651,111 @@ function renderReviews() {
   let unheardCurrentUser = null;
   let unheardSoundCloudTracks = [];
 
-  function soundCloudEmbedUrl(rawUrl) {
-    let parsed;
-    try { parsed = new URL(String(rawUrl || "").trim()); } catch (_) { return null; }
-    const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
-    if (parsed.protocol !== "https:" || !["soundcloud.com", "on.soundcloud.com"].includes(host)) return null;
-    return "https://w.soundcloud.com/player/?" + new URLSearchParams({
-      url: parsed.href, color: "#c8ff35", auto_play: "false", hide_related: "true",
-      show_comments: "false", show_user: "true", show_reposts: "false", visual: "true"
-    }).toString();
+  const AUDIO_MAX_BYTES = 20 * 1024 * 1024;
+  const COVER_MAX_BYTES = 5 * 1024 * 1024;
+  const AUDIO_EXTENSIONS = new Set(["mp3","flac","wav","m4a","aac","ogg","opus"]);
+  const AUDIO_MIME = {mp3:"audio/mpeg",flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",aac:"audio/aac",ogg:"audio/ogg",opus:"audio/opus"};
+  const fileExtension = (file) => String(file?.name || "").split(".").pop().toLowerCase();
+
+  function renderMySubmissions(rows) {
+    $("#my-submissions-panel").hidden = false;
+    $("#my-submissions").innerHTML = rows.length ? rows.map((track) => `<article class="submission-item">
+      <strong>${escapeHtml(track.title)}</strong>
+      <div class="submission-meta">${escapeHtml(track.artist_name || "")} · ${escapeHtml(track.genre || "Жанр не указан")}</div>
+      <span class="submission-status">${track.status === "pending" ? "На проверке" : "Отклонён"}</span>
+      ${track.moderation_note ? `<div class="submission-meta">Причина: ${escapeHtml(track.moderation_note)}</div>` : ""}
+    </article>`).join("") : `<p class="small-note">Пока нет треков, ожидающих решения модератора.</p>`;
   }
 
-  function renderSoundCloudTracks() {
-    const list = $("#soundcloud-track-list");
-    if (!list) return;
-    list.replaceChildren();
-    unheardSoundCloudTracks.forEach((track) => {
-      const embedUrl = soundCloudEmbedUrl(track.audio_url);
-      if (!embedUrl) return;
-      const card = document.createElement("article");
-      card.className = "soundcloud-track";
-      const head = document.createElement("div");
-      head.className = "soundcloud-track-head";
-      const title = document.createElement("div");
-      title.className = "soundcloud-track-title";
-      title.textContent = track.title || "SoundCloud-трек";
-      const remove = document.createElement("button");
-      remove.className = "soundcloud-remove";
-      remove.type = "button";
-      remove.textContent = "Удалить";
-      remove.addEventListener("click", () => removeSoundCloudTrack(track.id));
-      head.append(title, remove);
-      const frame = document.createElement("iframe");
-      frame.src = embedUrl;
-      frame.title = "SoundCloud player: " + (track.title || "трек");
-      frame.loading = "lazy";
-      frame.allow = "autoplay";
-      card.append(head, frame);
-      list.append(card);
-    });
-  }
-
-  async function loadSoundCloudTracks() {
+  async function loadMySubmissions() {
     if (!unheardSupabase || !unheardCurrentUser) return;
-    const { data, error } = await unheardSupabase.from("tracks")
-      .select("id,title,audio_url,created_at")
-      .eq("artist_id", unheardCurrentUser.id)
-      .eq("status", "published")
-      .not("audio_url", "is", null)
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    unheardSoundCloudTracks = (data || []).filter((track) => soundCloudEmbedUrl(track.audio_url));
-    renderSoundCloudTracks();
+    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,status,moderation_note,created_at")
+      .eq("artist_id",unheardCurrentUser.id).in("status",["pending","rejected"]).order("created_at",{ascending:false});
+    if(error) throw error;
+    renderMySubmissions(data||[]);
   }
 
-  async function removeSoundCloudTrack(trackId) {
-    if (!unheardSupabase || !unheardCurrentUser) return;
-    const { error } = await unheardSupabase.from("tracks").delete()
-      .eq("id", trackId).eq("artist_id", unheardCurrentUser.id);
-    if (error) {
-      $("#soundcloud-status").textContent = "Не удалось удалить трек: " + error.message;
-      return;
+  function renderModerationQueue(rows) {
+    $("#moderation-panel").hidden = !verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role));
+    $("#moderation-queue").innerHTML = rows.length ? rows.map((track)=>`<article class="moderation-item">
+      <strong>${escapeHtml(track.title)}</strong>
+      <div class="submission-meta">${escapeHtml(track.artist_name||"")} · ${escapeHtml(track.genre||"Без жанра")} · ${(Number(track.file_size||0)/1048576).toFixed(1)} МБ</div>
+      <div class="submission-meta">${escapeHtml(track.file_name||"")}</div>
+      <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-moderation-note="${track.id}"></textarea>
+      <div class="moderation-actions">
+        <button class="primary" type="button" data-moderate="approve" data-track-id="${track.id}">Одобрить</button>
+        <button class="studio-secondary" type="button" data-moderate="reject" data-track-id="${track.id}">Отклонить</button>
+      </div></article>`).join("") : `<p class="small-note">Очередь модерации пуста.</p>`;
+  }
+
+  async function loadModerationQueue() {
+    if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) {
+      $("#moderation-panel").hidden=true; return;
     }
-    unheardSoundCloudTracks = unheardSoundCloudTracks.filter((track) => track.id !== trackId);
-    renderSoundCloudTracks();
-    await loadPublicTracks();
-    $("#soundcloud-status").textContent = "Трек удалён из портфолио.";
+    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,file_name,file_size,created_at")
+      .eq("status","pending").order("created_at",{ascending:true});
+    if(error) throw error;
+    renderModerationQueue(data||[]);
   }
 
-  async function addSoundCloudTrack(event) {
+  async function moderateTrack(id,decision) {
+    const noteNode=document.querySelector('[data-moderation-note="'+id+'"]');
+    const {error}=await unheardSupabase.from("tracks").update({
+      status:decision==="approve"?"approved":"rejected",
+      moderation_note:decision==="approve"?null:((noteNode?.value||"").trim()||"Не соответствует правилам публикации."),
+      reviewed_at:new Date().toISOString(), reviewed_by:unheardCurrentUser.id
+    }).eq("id",id).eq("status","pending");
+    if(error){toast("Не удалось изменить статус: "+error.message);return;}
+    await Promise.all([loadPublicTracks(),loadMySubmissions(),loadModerationQueue()]);
+    toast(decision==="approve"?"Трек опубликован.":"Трек отклонён.");
+  }
+
+  async function uploadTrack(event) {
     event.preventDefault();
-    const input = $("#soundcloud-url");
-    const button = $("#soundcloud-submit");
-    const status = $("#soundcloud-status");
-    const rawUrl = input.value.trim();
-    if (!soundCloudEmbedUrl(rawUrl)) {
-      status.textContent = "Нужна HTTPS-ссылка на soundcloud.com или on.soundcloud.com.";
-      return;
+    const status=$("#track-upload-status"), button=$("#track-upload-submit");
+    const audioFile=$("#track-audio-file").files[0], coverFile=$("#track-cover-file").files[0]||null;
+    const title=$("#track-upload-title").value.trim(), artistName=$("#track-upload-artist").value.trim();
+    const genre=$("#track-upload-genre").value.trim(), description=$("#track-upload-description").value.trim();
+    if(!unheardSupabase||!unheardCurrentUser){status.textContent="Сначала войди в аккаунт.";return;}
+    if(!audioFile){status.textContent="Выбери аудиофайл.";return;}
+    const ext=fileExtension(audioFile);
+    if(!AUDIO_EXTENSIONS.has(ext)){status.textContent="Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG и OPUS.";return;}
+    if(audioFile.size>AUDIO_MAX_BYTES){status.textContent="Аудиофайл больше 20 МБ.";return;}
+    if(!title||!artistName){status.textContent="Заполни название и исполнителя.";return;}
+    if(coverFile&&(!["jpg","jpeg","png","webp","avif"].includes(fileExtension(coverFile))||!coverFile.type.startsWith("image/")||coverFile.size>COVER_MAX_BYTES)){
+      status.textContent="Обложка должна быть JPG, PNG, WebP или AVIF и не больше 5 МБ.";return;
     }
-    if (!unheardSupabase || !unheardCurrentUser) {
-      status.textContent = "Сначала войди в аккаунт UNHEARD.";
-      return;
-    }
-    button.disabled = true;
-    status.textContent = "Сохраняем трек…";
-    try {
-      const pathPart = new URL(rawUrl).pathname.split("/").filter(Boolean).pop() || "";
-      const guessedTitle = new URL(rawUrl).hostname.toLowerCase().endsWith("soundcloud.com") && new URL(rawUrl).hostname.toLowerCase().startsWith("on.") ? "SoundCloud-трек" : (decodeURIComponent(pathPart).replace(/[-_]+/g, " ").slice(0, 100) || "SoundCloud-трек");
-      const { data, error } = await unheardSupabase.from("tracks").insert({
-        artist_id: unheardCurrentUser.id,
-        title: guessedTitle,
-        genre: "SoundCloud",
-        audio_url: rawUrl,
-        status: "published"
-      }).select("id,title,audio_url,created_at").single();
-      if (error) throw error;
-      unheardSoundCloudTracks = [data, ...unheardSoundCloudTracks];
-      renderSoundCloudTracks();
-      await loadPublicTracks();
-      input.value = "";
-      status.textContent = "Готово — трек добавлен в твоё портфолио.";
-    } catch (error) {
-      status.textContent = "Не удалось добавить трек: " + error.message;
-    } finally {
-      button.disabled = false;
-    }
+    button.disabled=true; let trackId=null; const uploaded=[];
+    status.textContent="Создаём заявку…";
+    try{
+      const {data:created,error:createError}=await unheardSupabase.from("tracks").insert({
+        artist_id:unheardCurrentUser.id,title,artist_name:artistName,genre:genre||null,description:description||null,
+        file_name:audioFile.name,file_size:audioFile.size,mime_type:AUDIO_MIME[ext],status:"pending"
+      }).select("id").single();
+      if(createError) throw createError;
+      trackId=created.id;
+      const audioPath=trackId+"/audio."+ext;
+      const {error:audioError}=await unheardSupabase.storage.from("track-files").upload(audioPath,audioFile,{cacheControl:"3600",upsert:false,contentType:AUDIO_MIME[ext]});
+      if(audioError) throw audioError;
+      uploaded.push(audioPath);
+      let coverPath=null;
+      if(coverFile){
+        const coverExt=fileExtension(coverFile); coverPath=trackId+"/cover."+coverExt;
+        const {error:coverError}=await unheardSupabase.storage.from("track-files").upload(coverPath,coverFile,{cacheControl:"3600",upsert:false,contentType:coverFile.type});
+        if(coverError) throw coverError;
+        uploaded.push(coverPath);
+      }
+      const {error:updateError}=await unheardSupabase.from("tracks").update({audio_path:audioPath,cover_path:coverPath}).eq("id",trackId).eq("artist_id",unheardCurrentUser.id);
+      if(updateError) throw updateError;
+      $("#track-upload-form").reset();
+      status.textContent="Заявка отправлена. Трек появится в профиле и каталоге после одобрения.";
+      await loadMySubmissions();
+    }catch(error){
+      if(uploaded.length) await unheardSupabase.storage.from("track-files").remove(uploaded);
+      if(trackId) await unheardSupabase.from("tracks").delete().eq("id",trackId).eq("artist_id",unheardCurrentUser.id);
+      status.textContent="Не удалось отправить трек: "+error.message;
+    }finally{button.disabled=false;}
   }
-
 
   function setAccountMessage(message, status) {
     const messageNode = $("#account-message");
@@ -1794,19 +1809,19 @@ function renderReviews() {
     unheardCurrentUser = session && session.user ? session.user : null;
     const authFields = $("#account-auth-fields");
     const signout = $("#account-signout");
-    const soundCloudPanel = $("#soundcloud-add-panel");
+    const uploadPanel = $("#track-upload-panel");
     const accountPanel = $("#account-panel");
     const profileContent = $("#profile-content");
     if (!unheardCurrentUser) {
-      unheardSoundCloudTracks = [];
       favoriteTrackIds.clear();
-      renderSoundCloudTracks();
+      $("#my-submissions-panel").hidden=true;
+      $("#moderation-panel").hidden=true;
       renderReleases();
       renderPortfolio();
       verifiedCloudRoles = [];
       if (accountPanel) accountPanel.hidden = false;
       if (profileContent) profileContent.hidden = true;
-      if (soundCloudPanel) soundCloudPanel.hidden = true;
+      if (uploadPanel) uploadPanel.hidden = true;
       if (authFields) authFields.hidden = false;
       if (signout) signout.hidden = true;
       setAccountMessage("Создай аккаунт или войди, чтобы сохранять профиль в общей базе.", "НЕ ВОЙДЕН");
@@ -1816,12 +1831,13 @@ function renderReviews() {
     if (profileContent) profileContent.hidden = false;
     if (authFields) authFields.hidden = true;
     if (signout) signout.hidden = false;
-    if (soundCloudPanel) soundCloudPanel.hidden = false;
+    if (uploadPanel) uploadPanel.hidden = false;
     setAccountMessage("Выполнен вход: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
     try {
       await loadCloudProfile(unheardCurrentUser);
       await loadMyFavorites();
-      await loadSoundCloudTracks();
+      await loadMySubmissions();
+      await loadModerationQueue();
       renderReleases();
       renderPortfolio();
       setAccountMessage("Профиль синхронизирован: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
@@ -1830,7 +1846,11 @@ function renderReviews() {
     }
   }
 
-  $("#soundcloud-form").addEventListener("submit", addSoundCloudTrack);
+  $("#track-upload-form").addEventListener("submit", uploadTrack);
+  $("#moderation-queue").addEventListener("click",(event)=>{
+    const button=event.target.closest("[data-moderate]");
+    if(button) moderateTrack(button.dataset.trackId,button.dataset.moderate);
+  });
 
   async function startCloudAccount() {
     const signup = $("#account-signup");
