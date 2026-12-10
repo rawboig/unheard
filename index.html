@@ -1387,6 +1387,8 @@ function renderReviews() {
   ];
 
   let verifiedCloudRoles = [];
+  let unheardRealtimeChannel = null;
+  let realtimeRefreshTimer = null;
   const CEO_USER_ID = "d40ea622-937b-4dc5-87de-21cb92811bb7";
 
   function getProfileRoles() {
@@ -1844,6 +1846,37 @@ function renderReviews() {
     if(button) moderateTrack(button.dataset.trackId,button.dataset.moderate);
   });
 
+  function startUnheardRealtime() {
+    if (!unheardSupabase || unheardRealtimeChannel) return;
+    unheardRealtimeChannel = unheardSupabase.channel("unheard-live-tracks")
+      .on("postgres_changes", { event: "*", schema: "public", table: "tracks" }, (payload) => {
+        if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+        realtimeRefreshTimer = setTimeout(async () => {
+          try {
+            const row = payload.new || payload.old || {};
+            const wasNewPending = payload.eventType === "INSERT" && row.status === "pending";
+            await loadPublicTracks();
+            if (unheardCurrentUser) {
+              await loadMySubmissions();
+              if (verifiedCloudRoles.some((role) => ["moderator", "ceo"].includes(role))) {
+                await loadModerationQueue();
+                if (wasNewPending && row.artist_id !== unheardCurrentUser.id) {
+                  toast("Новый трек поступил на модерацию: " + (row.title || "Без названия"));
+                }
+              }
+            }
+          } catch (error) {
+            console.error("UNHEARD realtime refresh:", error);
+          }
+        }, 120);
+      })
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.warn("UNHEARD realtime connection:", status);
+        }
+      });
+  }
+
   async function startCloudAccount() {
     const signup = $("#account-signup");
     const signin = $("#account-signin");
@@ -1856,7 +1889,10 @@ function renderReviews() {
         throw new Error("На Render не заданы SUPABASE_URL и SUPABASE_ANON_KEY (или SUPABASE_PUBLISHABLE_KEY).");
       }
       if (!window.supabase || !window.supabase.createClient) throw new Error("Не загрузилась библиотека Supabase. Обнови страницу.");
-      unheardSupabase = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey);
+      unheardSupabase = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage },
+        realtime: { params: { eventsPerSecond: 10 } }
+      });
 
       if (signup) signup.addEventListener("click", async () => {
         const email = $("#account-email").value.trim();
@@ -1913,6 +1949,7 @@ function renderReviews() {
       const { data: sessionData, error: sessionError } = await unheardSupabase.auth.getSession();
       if (sessionError) throw sessionError;
       await loadPublicTracks();
+      startUnheardRealtime();
       await applyCloudSession(sessionData.session);
       unheardSupabase.auth.onAuthStateChange((_event, session) => {
         setTimeout(() => { applyCloudSession(session); }, 0);
