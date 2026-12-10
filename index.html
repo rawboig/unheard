@@ -2338,7 +2338,7 @@ function renderReviews() {
     if(coverFile&&(!["jpg","jpeg","png","webp","avif"].includes(fileExtension(coverFile))||!coverFile.type.startsWith("image/")||coverFile.size>COVER_MAX_BYTES)){
       status.textContent="Обложка должна быть JPG, PNG, WebP или AVIF и не больше 5 МБ.";return;
     }
-    button.disabled=true; let trackId=null; const uploaded=[];
+    button.disabled=true; let trackId=null; let uploadFinalized=false; const uploaded=[];
     status.textContent="Создаём заявку…";
     try{
       const {data:created,error:createError}=await unheardSupabase.from("tracks").insert({
@@ -2369,20 +2369,29 @@ function renderReviews() {
         .select("id,audio_path").maybeSingle();
       if(updateError) throw new Error("Файл загрузился, но не удалось привязать его к заявке: "+updateError.message);
       if(!linkedTrack || linkedTrack.audio_path!==audioPath) throw new Error("Файл загрузился в хранилище, но база не подтвердила audio_path. Заявка не будет показана как успешно отправленная.");
+      uploadFinalized=true;
       $("#track-upload-form").reset();
       status.textContent="Заявка отправлена. Трек появится в профиле и каталоге после одобрения.";
-      await loadMySubmissions();
+      try {
+        await loadMySubmissions();
+      } catch(refreshError) {
+        status.textContent="Трек загружен и отправлен на модерацию, но список заявок не обновился: "+refreshError.message+". Обнови страницу.";
+      }
     }catch(error){
-      let cleanupMessage="";
-      if(uploaded.length) {
-        const {error:removeError}=await unheardSupabase.storage.from("track-files").remove(uploaded);
-        if(removeError) cleanupMessage=" Не удалось удалить загруженные файлы: "+removeError.message;
+      if(uploadFinalized) {
+        status.textContent="Трек уже загружен, но не удалось обновить интерфейс: "+error.message+". Обнови страницу.";
+      } else {
+        let cleanupMessage="";
+        if(uploaded.length) {
+          const {error:removeError}=await unheardSupabase.storage.from("track-files").remove(uploaded);
+          if(removeError) cleanupMessage=" Не удалось удалить загруженные файлы: "+removeError.message;
+        }
+        if(trackId && !cleanupMessage) {
+          const {error:cleanupError}=await unheardSupabase.rpc("cleanup_failed_track_upload",{p_track_id:trackId});
+          if(cleanupError) cleanupMessage=" Не удалось очистить заявку: "+cleanupError.message;
+        }
+        status.textContent="Не удалось отправить трек: "+error.message+cleanupMessage;
       }
-      if(trackId && !cleanupMessage) {
-        const {error:cleanupError}=await unheardSupabase.rpc("cleanup_failed_track_upload",{p_track_id:trackId});
-        if(cleanupError) cleanupMessage=" Не удалось очистить заявку: "+cleanupError.message;
-      }
-      status.textContent="Не удалось отправить трек: "+error.message+cleanupMessage;
     }finally{button.disabled=false;}
   }
 
