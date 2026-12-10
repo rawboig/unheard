@@ -1248,7 +1248,7 @@
   async function loadPublicTracks() {
     if (!unheardSupabase) return;
     const { data, error } = await unheardSupabase.from("tracks")
-      .select("id,artist_id,title,artist_name,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count,profiles(username)")
+      .select("id,artist_id,title,artist_name,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
       .eq("status", "approved").not("audio_path", "is", null)
       .order("created_at", { ascending: false });
     if (error) throw error;
