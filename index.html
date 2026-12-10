@@ -988,6 +988,19 @@
   #releases .release .open-track,
   #releases .release .favorite-toggle { position: relative !important; z-index: 4 !important; }
 
+  /* Portfolio artwork cards: full image with rating overlay */
+  #profile-portfolio .portfolio-card { position:relative!important; display:block!important; width:100%!important; aspect-ratio:1/1!important; min-width:0!important; padding:0!important; overflow:hidden!important; border:1px solid #ffffff20!important; border-radius:17px!important; background:#17171a!important; isolation:isolate!important; cursor:pointer!important; }
+  #profile-portfolio .portfolio-card > .cover { position:absolute!important; inset:0!important; display:block!important; width:100%!important; height:100%!important; min-height:0!important; margin:0!important; padding:0!important; border:0!important; border-radius:0!important; z-index:0!important; }
+  #profile-portfolio .portfolio-card > .cover img, #profile-portfolio .portfolio-card > .cover span { position:absolute!important; inset:0!important; display:block!important; width:100%!important; height:100%!important; object-fit:cover!important; z-index:1!important; }
+  #profile-portfolio .portfolio-card > .cover span { display:grid!important; place-items:center!important; }
+  #profile-portfolio .portfolio-card::after { content:""!important; position:absolute!important; inset:32% 0 0!important; z-index:2!important; pointer-events:none!important; background:linear-gradient(180deg,transparent,#08080bd9 48%,#08080bf5)!important; }
+  #profile-portfolio .portfolio-card-overlay { position:absolute!important; inset:auto 0 0!important; z-index:3!important; display:flex!important; flex-direction:column!important; align-items:flex-start!important; gap:5px!important; padding:35px 10px 11px!important; background:linear-gradient(180deg,transparent,#08080b80)!important; backdrop-filter:blur(2px)!important; -webkit-backdrop-filter:blur(2px)!important; }
+  #profile-portfolio .portfolio-card-title { width:100%!important; color:#fff!important; font-size:clamp(13px,3.8vw,16px)!important; font-weight:800!important; text-overflow:ellipsis!important; white-space:nowrap!important; }
+  #profile-portfolio .portfolio-card-artist { margin:0!important; color:#d0cfd5!important; font-size:10px!important; }
+  #profile-portfolio .portfolio-card-rating { display:flex!important; align-items:center!important; gap:7px!important; margin-top:2px!important; }
+  #profile-portfolio .portfolio-card-rating strong { color:var(--accent)!important; font-size:17px!important; }
+  #profile-portfolio .portfolio-card-rating span { color:#e2e2e7!important; font-size:9px!important; }
+  #profile-portfolio .portfolio-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 </style>
 </head>
 <body>
@@ -1395,8 +1408,6 @@
           <div class="release-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</div>
           <p class="artist">${escapeHtml(track.artist || "Неизвестный артист")}</p>
           <div class="scores"><span class="score ${Number(track.rating_count) ? "filled" : ""}">${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(0) : "—"}</span><span class="score-caption">${Number(track.rating_count || 0) ? Number(track.rating_count || 0) + " оценок" : "Пока без оценок"}</span></div>
-          <button class="open-track" data-track="${track.id}">Слушать</button>
-          <button class="favorite-toggle ${favoriteTrackIds.has(String(track.id)) ? "active" : ""}" data-favorite="${track.id}" aria-pressed="${favoriteTrackIds.has(String(track.id))}">${favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное"}</button>
         </div>
       </article>`).join("");
     $("#listen-empty").hidden = filtered.length > 0;
@@ -1746,13 +1757,15 @@ function renderReviews() {
     $("#portfolio-count").textContent = items.length + " работ";
     $("#profile-portfolio").innerHTML = items.length ? items.map((track) => {
       return `
-        <article class="portfolio-card">
+        <article class="portfolio-card" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
           ${cover(track, "portfolio-art")}
-          <div class="portfolio-card-body">
+          <div class="portfolio-card-overlay">
             <div class="portfolio-card-title">${escapeHtml(track.title)}</div>
             <div class="portfolio-card-artist">${escapeHtml(track.artist)}</div>
-            <div class="portfolio-card-artist">${Number(track.rating_count || 0)} оценок · ${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) + "/100" : "Пока без оценок"}</div>
-            <button class="open-track" data-track="${track.id}">Открыть</button>
+            <div class="portfolio-card-rating">
+              <strong>${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) : "—"}</strong>
+              <span>${Number(track.rating_count || 0) ? Number(track.rating_count) + " оценок" : "Пока без оценок"}</span>
+            </div>
           </div>
         </article>`;
     }).join("") : `<p class="small-note">У этого пользователя пока нет опубликованных треков.</p>`;
