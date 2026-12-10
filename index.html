@@ -703,6 +703,8 @@
   .track-summary span { color: #92929c; font-size: 10px; line-height: 1.5; }
   .uh-player { margin-top:16px; padding:15px; border:1px solid #ffffff16; border-radius:17px; background:linear-gradient(145deg,#222226,#111114 75%); }
   .uh-player-top { display:flex; align-items:center; gap:11px; min-width:0; }
+  .uh-player-cover { flex:0 0 58px; width:58px; height:58px; border-radius:10px; object-fit:cover; background:#28282e; }
+  .uh-player-cover-fallback { display:grid; place-items:center; color:var(--accent); font-weight:800; font-size:17px; }
   .uh-player-disc { display:grid; flex:0 0 42px; width:42px; height:42px; place-items:center; border:1px solid #c8ff3544; border-radius:50%; background:radial-gradient(circle,#c8ff3530 0 20%,#19191d 22% 100%); color:var(--accent); }
   .uh-player-disc svg { width:19px; height:19px; }
   .uh-player-copy { min-width:0; flex:1; }
@@ -1036,6 +1038,15 @@
   #public-profile-tracks .portfolio-card-rating strong { color:var(--accent)!important; font-size:17px!important; }
   #public-profile-tracks .portfolio-card-rating span { color:#e2e2e7!important; font-size:9px!important; }
   #public-profile-tracks .portfolio-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .home-search { margin:12px 0 15px; }
+  .home-search .field { width:100%; min-height:46px; border-radius:14px; padding:0 15px; }
+  button.primary,button.studio-secondary,button.workspace-action,.track-controls button { text-align:center; }
+  .track-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; }
+  .track-controls button { flex:1 1 130px; }
+  .profile-edit-actions { justify-content:center; }
+  .workspace-actions { justify-items:center; }
+  .workspace-actions .workspace-action { width:100%; text-align:center; }
+  .release-body { text-align:center; }
 </style>
 </head>
 <body>
@@ -1043,10 +1054,6 @@
   <header>
     <button class="brand" id="home-button" aria-label="UNHEARD — главная">UNHEARD<span>®</span></button>
     <div class="header-right">
-      <button class="header-studio" id="studio-button" aria-label="Открыть UNHEARD Studio">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
-        Studio
-      </button>
       <button class="icon-button" id="profile-button" aria-label="Профиль">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
       </button>
@@ -1056,6 +1063,7 @@
   <main>
     <section id="listen" class="page active">
       <div class="section-head"><h1>Слушать</h1></div>
+      <div class="home-search"><input class="field" id="home-search" type="search" placeholder="Поиск треков и артистов…" autocomplete="off" aria-label="Поиск треков и артистов"></div>
       <div class="filters" id="genre-filters"></div>
       <div class="release-grid" id="releases"></div>
       <p class="small-note" id="listen-empty">Здесь появятся опубликованные треки сообщества.</p>
@@ -1246,85 +1254,6 @@
         <div id="profile-reviews" class="profile-list"></div>
       </div>
       
-      </div>
-    </section>
-
-    <section id="studio" class="page">
-      <button class="back" id="studio-back">← Назад</button>
-      <div class="section-head">
-        <h1>UNHEARD Studio</h1>
-        
-      </div>
-      <p class="small-note">Визуальная настройка интерфейса. Меняй параметры и сразу смотри результат. Настройки сохраняются в этом браузере.</p>
-
-      <div class="panel">
-        <h2>Цветовая система</h2>
-        <div class="studio-control">
-          <label for="studio-accent">Акцентный цвет</label>
-          <input type="color" id="studio-accent" value="#c8ff35">
-        </div>
-        <div class="studio-control">
-          <label for="studio-bg">Фон сайта</label>
-          <input type="color" id="studio-bg" value="#09090b">
-        </div>
-        <div class="studio-control">
-          <label for="studio-card">Цвет карточек</label>
-          <input type="color" id="studio-card" value="#18181b">
-        </div>
-
-        <div class="studio-group">
-          <h2>Форма и геометрия</h2>
-          <div class="studio-control">
-            <label for="studio-card-radius">Округление карточек <output id="card-radius-value">19 px</output></label>
-            <input type="range" id="studio-card-radius" min="0" max="36" value="19">
-          </div>
-          <div class="studio-control">
-            <label for="studio-button-radius">Округление кнопок <output id="button-radius-value">24 px</output></label>
-            <input type="range" id="studio-button-radius" min="0" max="40" value="24">
-          </div>
-          <div class="studio-control">
-            <label for="studio-gap">Расстояние между элементами <output id="gap-value">10 px</output></label>
-            <input type="range" id="studio-gap" min="4" max="24" value="10">
-          </div>
-        </div>
-
-        <div class="studio-group">
-          <h2>Типографика и расположение</h2>
-          <div class="studio-control">
-            <label for="studio-font">Шрифт интерфейса</label>
-            <select id="studio-font">
-              <option value="Arial, Helvetica, sans-serif">Arial</option>
-              <option value="system-ui, sans-serif">System UI</option>
-              <option value="Georgia, serif">Georgia</option>
-              <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
-            </select>
-          </div>
-          <div class="studio-control">
-            <label for="studio-columns">Колонки каталога</label>
-            <select id="studio-columns">
-              <option value="2">2 колонки</option>
-              <option value="1">1 колонка</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="studio-preview">
-          <strong>Живой предпросмотр</strong>
-          <div class="studio-preview-card">
-            <strong>Пример карточки</strong>
-            <p class="small-note" style="margin:7px 0 0">Так будут выглядеть элементы после настройки.</p>
-            <button class="studio-preview-button">Пример кнопки</button>
-          </div>
-        </div>
-
-        <div class="studio-actions">
-          <button class="primary" id="studio-save">Сохранить дизайн</button>
-          <button class="studio-secondary" id="studio-reset">Сбросить дизайн</button>
-        </div>
-        <p class="message" id="studio-message" aria-live="polite"></p>
-      </div>
-      <div class="notice">
-        Studio меняет внешний вид интерфейса на этом устройстве. Права владельца проверяются отдельно на сервере.
       </div>
     </section>
 
@@ -1644,19 +1573,15 @@ function renderReviews() {
     playerRoot.innerHTML = `
       <div class="uh-player" aria-label="Плеер UNHEARD">
         <div class="uh-player-top">
-          <div class="uh-player-disc" id="uh-player-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg></div>
+          ${track.cover_url ? '<img class="uh-player-cover" src="' + escapeHtml(track.cover_url) + '" alt="Обложка">' : '<div class="uh-player-cover uh-player-cover-fallback">UN</div>'}
           <div class="uh-player-copy">
-            <div class="uh-player-kicker">UNHEARD PLAYER</div>
             <div class="uh-player-title">${escapeHtml(track.title)}</div>
             <div class="uh-player-artist">${escapeHtml(track.artist || "Неизвестный артист")}</div>
           </div>
         </div>
         <div class="uh-player-main">
           <button class="uh-player-play" id="uh-player-play" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24" id="uh-player-play-icon"><path d="M8 5v14l11-7z"/></svg></button>
-          <div class="uh-player-timeline">
-            <input class="uh-player-seek" id="uh-player-seek" type="range" min="0" max="1000" value="0" aria-label="Позиция воспроизведения">
-            <div class="uh-player-times"><span id="uh-player-current">0:00</span><span id="uh-player-duration">0:00</span></div>
-          </div>
+
         </div>
       </div>`;
     const audio = document.createElement("audio");
@@ -1667,36 +1592,12 @@ function renderReviews() {
     playerRoot.appendChild(audio);
     const playButton = $("#uh-player-play");
     const playIcon = $("#uh-player-play-icon");
-    const seek = $("#uh-player-seek");
-    const currentTimeNode = $("#uh-player-current");
-    const durationNode = $("#uh-player-duration");
     const disc = $("#uh-player-disc");
-    const formatPlayerTime = (seconds) => {
-      if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-      return Math.floor(seconds / 60) + ":" + Math.floor(seconds % 60).toString().padStart(2, "0");
-    };
-    const syncPlayer = () => {
-      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
-      const progress = duration ? Math.min(100, audio.currentTime / duration * 100) : 0;
-      seek.value = duration ? Math.round(audio.currentTime / duration * 1000) : 0;
-      seek.style.setProperty("--player-progress", progress + "%");
-      currentTimeNode.textContent = formatPlayerTime(audio.currentTime);
-      durationNode.textContent = formatPlayerTime(duration);
-    };
     playButton.disabled = !track.audio_signed_url;
     playButton.addEventListener("click", () => {
       if (audio.paused) audio.play().catch(() => toast("Не удалось воспроизвести аудио."));
       else audio.pause();
     });
-    seek.addEventListener("input", () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        audio.currentTime = Number(seek.value) / 1000 * audio.duration;
-        syncPlayer();
-      }
-    });
-    audio.addEventListener("loadedmetadata", syncPlayer);
-    audio.addEventListener("durationchange", syncPlayer);
-    audio.addEventListener("timeupdate", syncPlayer);
     audio.addEventListener("play", () => {
       playButton.setAttribute("aria-label", "Пауза");
       playIcon.innerHTML = '<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>';
@@ -2179,7 +2080,27 @@ function renderReviews() {
       '</div></div><div class="profile-name-block"><h2>' + escapeHtml(profile.username || "Artist") +
       '</h2><div class="profile-handle">@' + escapeHtml(profile.handle || "") +
       '</div></div></div><p class="profile-bio">' + escapeHtml(profile.bio || "Пока здесь ничего не написано.") +
-      '</p></div></div><div class="portfolio-head" style="margin-top:18px"><h2>Портфолио</h2></div><div id="public-profile-tracks" class="portfolio-grid"><p class="small-note">Загружаем треки…</p></div>';
+      '</p></div><div class="profile-follow-action"><button type="button" id="profile-follow-button" class="primary">Подписаться</button></div></div><div class="portfolio-head" style="margin-top:18px"><h2>Портфолио</h2></div><div id="public-profile-tracks" class="portfolio-grid"><p class="small-note">Загружаем треки…</p></div>';
+    const followButton = $("#profile-follow-button");
+    const ownProfile = !!unheardCurrentUser && unheardCurrentUser.id === profile.id;
+    followButton.hidden = ownProfile;
+    followButton.disabled = !unheardCurrentUser || ownProfile;
+    followButton.textContent = unheardCurrentUser ? "Подписаться" : "Войди, чтобы подписаться";
+    if (unheardCurrentUser && !ownProfile) {
+      const check = await unheardSupabase.from("follows").select("follower_id").eq("follower_id", unheardCurrentUser.id).eq("followed_id", profile.id).maybeSingle();
+      if (check.error) toast("Не удалось проверить подписку: " + check.error.message);
+      else followButton.textContent = check.data ? "Вы подписаны ✓" : "Подписаться";
+      followButton.disabled = !!check.error;
+    }
+    followButton.addEventListener("click", async () => {
+      if (!unheardCurrentUser) { toast("Войди в аккаунт, чтобы подписываться."); return; }
+      followButton.disabled = true;
+      const following = followButton.textContent.startsWith("Вы подписаны");
+      const result = following ? await unheardSupabase.from("follows").delete().eq("follower_id",unheardCurrentUser.id).eq("followed_id",profile.id) : await unheardSupabase.from("follows").insert({follower_id:unheardCurrentUser.id,followed_id:profile.id});
+      if (result.error) { toast("Не удалось обновить подписку: " + result.error.message); followButton.disabled = false; return; }
+      followButton.textContent = following ? "Подписаться" : "Вы подписаны ✓";
+      followButton.disabled = false;
+    });
     workspaceModal.hidden = false;
     document.body.style.overflow = "hidden";
     try {
@@ -2275,21 +2196,6 @@ function renderReviews() {
   ["studio-accent", "studio-bg", "studio-card", "studio-card-radius",
    "studio-button-radius", "studio-gap", "studio-font", "studio-columns"]
     .forEach((id) => $("#" + id).addEventListener("input", readStudioControls));
-
-  $("#studio-save").addEventListener("click", () => {
-    localStorage.setItem("unheard_design", JSON.stringify(design));
-    $("#studio-message").textContent = "Дизайн сохранён на этом устройстве.";
-  });
-
-  $("#studio-reset").addEventListener("click", () => {
-    design = { ...defaultDesign };
-    localStorage.removeItem("unheard_design");
-    applyDesign();
-    $("#studio-message").textContent = "Стандартный дизайн восстановлен.";
-  });
-
-  $("#studio-button").addEventListener("click", () => showPage("studio"));
-  $("#studio-back").addEventListener("click", () => showPage("listen"));
 
   const originalShowPage = showPage;
   // Профиль обновляется при каждом открытии раздела
