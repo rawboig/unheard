@@ -398,6 +398,8 @@
   .profile-name-block h2 { overflow-wrap:anywhere; font-size:21px; }
   .profile-handle { margin-top:4px; color:var(--muted); font-size:11px; }
   .profile-bio { max-width:none; margin:13px 0 0; color:#c3c3ca; font-size:13px; line-height:1.55; text-align:left; }
+  .profile-account-actions { display:flex; justify-content:flex-end; padding:10px 12px 0; }
+  .profile-role.ceo-role { border-color:#c9a64b; background:linear-gradient(135deg,#4a3917,#211b10); color:#ffe6a0; box-shadow:0 0 16px #c9a64b22; letter-spacing:.08em; font-weight:800; }
   .profile-role-list { display:flex; flex-wrap:wrap; gap:7px; margin-top:13px; }
   .profile-role { padding:6px 9px; border:1px solid #45454c; border-radius:18px; background:#222226; color:#d9d9df; font-size:10px; }
   .profile-role.primary-role { border-color:#708b32; background:#c8ff3512; color:var(--accent); }
@@ -797,10 +799,13 @@
           <div class="studio-control"><label for="account-password">Пароль</label><input class="field" id="account-password" type="password" autocomplete="current-password" minlength="8" placeholder="Не менее 8 символов"></div>
           <div class="profile-edit-actions"><button class="primary" id="account-signin">Войти</button><button class="studio-secondary" id="account-signup">Создать аккаунт</button></div>
         </div>
-        <button class="studio-secondary" id="account-signout" hidden>Выйти из аккаунта</button>
       </div>
 
       <div class="profile-shell">
+        <div class="profile-banner" id="profile-banner">
+           <div id="profile-content" hidden>
+      <div class="profile-shell">
+        <div class="profile-account-actions"><button class="studio-secondary" id="account-signout" hidden>Выйти из аккаунта</button></div>
         <div class="profile-banner" id="profile-banner">
           <div class="profile-banner-tools">
             <label class="profile-upload">Обложка
@@ -892,10 +897,9 @@
         <div id="profile-reviews" class="profile-list"></div>
       </div>
       <p class="small-note">Профиль, изображения и IQ пока сохраняются локально в этом браузере. Роли рассчитываются по доступным действиям и статусам демоверсии; серверная проверка и общая база будут подключены отдельно.</p>
-    </section>
+      </div>
 
-    <section id="studio" class="page">
-      <button class="back" id="studio-back">← Назад</button>
+k">← Назад</button>
       <div class="section-head">
         <h1>UNHEARD Studio</h1>
         <span class="demo-badge">OWNER MODE</span>
@@ -1310,8 +1314,14 @@
     { level: 10, min: 20000 }
   ];
 
+  let verifiedCloudRoles = [];
+  const CEO_USER_ID = "d40ea622-937b-4dc5-87de-21cb92811bb7";
+
   function getProfileRoles() {
     const roles = [{ key: "listener", label: "Слушатель" }];
+    if (unheardCurrentUser && unheardCurrentUser.id === CEO_USER_ID && verifiedCloudRoles.includes("ceo")) {
+      roles.push({ key: "ceo", label: "CEO" });
+    }
     const ownReviews = reviews.filter((review) => review.mine);
     if (ownReviews.length >= 3 && Number(profileData.violations || 0) === 0) roles.push({ key: "reviewer", label: "Рецензент" });
     if (Number(profileData.approvedExpertReviews || 0) > 0) roles.push({ key: "critic", label: "Критик" });
@@ -1417,7 +1427,7 @@
 
     const roles = getProfileRoles();
     $("#profile-roles").innerHTML = roles.map((role, index) =>
-      `<span class="profile-role ${index === 0 ? "primary-role" : ""}">${role.label}</span>`
+      `<span class="profile-role ${index === 0 ? "primary-role" : ""} ${role.key === "ceo" ? "ceo-role" : ""}">${escapeHtml(role.label)}</span>`
     ).join("");
 
     const iq = Math.max(0, Number(profileData.iq || 0));
@@ -1695,6 +1705,7 @@
     profileData.name = data.username || profileData.name;
     profileData.bio = data.bio || "";
     profileData.iq = Number(data.iq || 0);
+    verifiedCloudRoles = Array.isArray(data.roles) ? data.roles.filter((role) => typeof role === "string") : [];
     if (data.avatar_url && (data.avatar_url.startsWith("https://") || data.avatar_url.startsWith("http://"))) profileData.avatarImage = data.avatar_url;
     if (data.banner_url && (data.banner_url.startsWith("https://") || data.banner_url.startsWith("http://"))) profileData.bannerImage = data.banner_url;
     persistProfile();
@@ -1724,15 +1735,22 @@
     const authFields = $("#account-auth-fields");
     const signout = $("#account-signout");
     const soundCloudPanel = $("#soundcloud-add-panel");
+    const accountPanel = $("#account-panel");
+    const profileContent = $("#profile-content");
     if (!unheardCurrentUser) {
       unheardSoundCloudTracks = [];
       renderSoundCloudTracks();
+      verifiedCloudRoles = [];
+      if (accountPanel) accountPanel.hidden = false;
+      if (profileContent) profileContent.hidden = true;
       if (soundCloudPanel) soundCloudPanel.hidden = true;
       if (authFields) authFields.hidden = false;
       if (signout) signout.hidden = true;
       setAccountMessage("Создай аккаунт или войди, чтобы сохранять профиль в общей базе.", "НЕ ВОЙДЕН");
       return;
     }
+    if (accountPanel) accountPanel.hidden = true;
+    if (profileContent) profileContent.hidden = false;
     if (authFields) authFields.hidden = true;
     if (signout) signout.hidden = false;
     if (soundCloudPanel) soundCloudPanel.hidden = false;
