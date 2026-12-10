@@ -1814,6 +1814,7 @@ function renderReviews() {
   $("#album-criteria").addEventListener("input",updateAlbumTotal);
   $("#album-back-button").addEventListener("click",()=>showPage(returnPage));
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
+  $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
   $("#album-create-form").addEventListener("submit",async event=>{
     event.preventDefault();const status=$("#album-create-status"),button=$("#album-create-submit");
     if(!unheardCurrentUser||!unheardSupabase){status.textContent="Войди в аккаунт.";return;}
