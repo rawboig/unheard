@@ -2140,58 +2140,6 @@ function renderReviews() {
   });
 
   // UNHEARD Studio: применяем настройки к CSS-переменным
-  const defaultDesign = {
-    accent: "#c8ff35", bg: "#09090b", card: "#18181b",
-    cardRadius: 19, buttonRadius: 24, gap: 10,
-    font: "Arial, Helvetica, sans-serif", columns: "2"
-  };
-  let design = { ...defaultDesign };
-  try {
-    design = { ...defaultDesign, ...JSON.parse(localStorage.getItem("unheard_design") || "{}") };
-  } catch (_) {}
-
-  function applyDesign() {
-    const root = document.documentElement;
-    root.style.setProperty("--accent", design.accent);
-    root.style.setProperty("--bg", design.bg);
-    root.style.setProperty("--card", design.card);
-    root.style.setProperty("--card-radius", `${design.cardRadius}px`);
-    root.style.setProperty("--button-radius", `${design.buttonRadius}px`);
-    root.style.setProperty("--control-gap", `${design.gap}px`);
-    document.body.style.fontFamily = design.font;
-    $("#releases").style.gridTemplateColumns = `repeat(${design.columns}, minmax(0, 1fr))`;
-
-    $("#studio-accent").value = design.accent;
-    $("#studio-bg").value = design.bg;
-    $("#studio-card").value = design.card;
-    $("#studio-card-radius").value = design.cardRadius;
-    $("#studio-button-radius").value = design.buttonRadius;
-    $("#studio-gap").value = design.gap;
-    $("#studio-font").value = design.font;
-    $("#studio-columns").value = design.columns;
-    $("#card-radius-value").textContent = `${design.cardRadius} px`;
-    $("#button-radius-value").textContent = `${design.buttonRadius} px`;
-    $("#gap-value").textContent = `${design.gap} px`;
-  }
-
-  function readStudioControls() {
-    design = {
-      accent: $("#studio-accent").value,
-      bg: $("#studio-bg").value,
-      card: $("#studio-card").value,
-      cardRadius: Number($("#studio-card-radius").value),
-      buttonRadius: Number($("#studio-button-radius").value),
-      gap: Number($("#studio-gap").value),
-      font: $("#studio-font").value,
-      columns: $("#studio-columns").value
-    };
-    applyDesign();
-  }
-
-  ["studio-accent", "studio-bg", "studio-card", "studio-card-radius",
-   "studio-button-radius", "studio-gap", "studio-font", "studio-columns"]
-    .forEach((id) => $("#" + id).addEventListener("input", readStudioControls));
-
   const originalShowPage = showPage;
   // Профиль обновляется при каждом открытии раздела
   document.querySelectorAll('nav button[data-page="profile"]').forEach((button) => {
