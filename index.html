@@ -776,6 +776,17 @@
         <span class="demo-badge">BETA</span>
       </div>
 
+      <div class="panel" id="account-panel">
+        <div class="section-head"><h2>Аккаунт UNHEARD</h2><span class="demo-badge" id="account-status">НЕ ВОЙДЕН</span></div>
+        <p class="small-note" id="account-message">Создай аккаунт или войди, чтобы сохранять профиль в общей базе.</p>
+        <div id="account-auth-fields">
+          <div class="studio-control"><label for="account-email">Электронная почта</label><input class="field" id="account-email" type="email" autocomplete="email" placeholder="name@example.com"></div>
+          <div class="studio-control"><label for="account-password">Пароль</label><input class="field" id="account-password" type="password" autocomplete="current-password" minlength="8" placeholder="Не менее 8 символов"></div>
+          <div class="profile-edit-actions"><button class="primary" id="account-signin">Войти</button><button class="studio-secondary" id="account-signup">Создать аккаунт</button></div>
+        </div>
+        <button class="studio-secondary" id="account-signout" hidden>Выйти из аккаунта</button>
+      </div>
+
       <div class="profile-shell">
         <div class="profile-banner" id="profile-banner">
           <div class="profile-banner-tools">
@@ -997,6 +1008,7 @@
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
   const $ = (selector) => document.querySelector(selector);
@@ -1530,5 +1542,128 @@
   renderRankings();
 })();
 </script>
+
+<script>
+(() => {
+  const message = document.getElementById("account-message");
+  const status = document.getElementById("account-status");
+  const authFields = document.getElementById("account-auth-fields");
+  const signout = document.getElementById("account-signout");
+  let client = null;
+  let activeUser = null;
+
+  async function startCloudAccount() {
+    try {
+      const response = await fetch("/api/config", { cache: "no-store" });
+      const config = await response.json();
+      if (!config.supabaseUrl || !config.supabasePublishableKey || !window.supabase?.createClient) {
+        message.textContent = "Supabase пока не настроен на сервере. Проверь переменные SUPABASE_URL и SUPABASE_ANON_KEY в Render.";
+        return;
+      }
+      client = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey);
+      const { data } = await client.auth.getSession();
+      if (data.session) await applySession(data.session);
+      client.auth.onAuthStateChange((_event, session) => {
+        if (session) setTimeout(() => applySession(session), 0);
+        else {
+          activeUser = null;
+          status.textContent = "НЕ ВОЙДЕН";
+          authFields.hidden = false;
+          signout.hidden = true;
+          message.textContent = "Войди в аккаунт, чтобы синхронизировать профиль.";
+        }
+      });
+      message.textContent = activeUser ? "Аккаунт подключён. Профиль синхронизируется с общей базой." : "Создай аккаунт или войди, чтобы сохранять профиль в общей базе.";
+    } catch (error) {
+      message.textContent = "Не удалось подключиться к Supabase: " + (error.message || "ошибка соединения");
+    }
+  }
+
+  async function applySession(session) {
+    activeUser = session.user;
+    status.textContent = "ВЫ ВОШЛИ";
+    authFields.hidden = true;
+    signout.hidden = false;
+    message.textContent = "Загружаю профиль из общей базы…";
+    const { data, error } = await client.from("profiles").select("username,bio,avatar_url,banner_url,iq,roles").eq("id", activeUser.id).maybeSingle();
+    if (error) {
+      message.textContent = "Аккаунт создан, но профиль не загрузился. Проверь, что SQL-схема UNHEARD уже установлена в Supabase.";
+      return;
+    }
+    if (data) {
+      const profile = window.unheardProfileBridge;
+      if (profile) {
+        profile.apply({
+          name: data.username || "unheard_user",
+          bio: data.bio || "",
+          avatarImage: data.avatar_url || "",
+          bannerImage: data.banner_url || "",
+          iq: Number(data.iq || 0)
+        });
+      }
+    }
+    message.textContent = "Вход выполнен. Профиль связан с общей базой UNHEARD.";
+  }
+
+  async function saveCloudProfile() {
+    if (!client || !activeUser || !window.unheardProfileBridge) return;
+    const profile = window.unheardProfileBridge.read();
+    const { error } = await client.from("profiles").update({
+      username: profile.name,
+      bio: profile.bio,
+      avatar_url: profile.avatarImage || null,
+      banner_url: profile.bannerImage || null
+    }).eq("id", activeUser.id);
+    if (error) message.textContent = "Не удалось синхронизировать профиль: " + error.message;
+    else message.textContent = "Профиль сохранён в общей базе UNHEARD.";
+  }
+
+  document.getElementById("account-signin").addEventListener("click", async () => {
+    if (!client) return;
+    const email = document.getElementById("account-email").value.trim();
+    const password = document.getElementById("account-password").value;
+    message.textContent = "Выполняю вход…";
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    message.textContent = error ? error.message : "Вход выполнен.";
+  });
+  document.getElementById("account-signup").addEventListener("click", async () => {
+    if (!client) return;
+    const email = document.getElementById("account-email").value.trim();
+    const password = document.getElementById("account-password").value;
+    if (password.length < 8) { message.textContent = "Пароль должен содержать минимум 8 символов."; return; }
+    message.textContent = "Создаю аккаунт…";
+    const { data, error } = await client.auth.signUp({ email, password });
+    message.textContent = error ? error.message : (data.session ? "Аккаунт создан." : "Проверь почту и подтверди регистрацию, затем войди.");
+  });
+  signout.addEventListener("click", async () => {
+    if (client) await client.auth.signOut();
+  });
+
+  window.unheardProfileBridge = {
+    read() {
+      const name = document.getElementById("profile-name-input").value.trim() || "unheard_user";
+      const bio = document.getElementById("profile-bio-input").value.trim();
+      const avatarImage = document.getElementById("profile-avatar-view").querySelector("img")?.src || "";
+      const bannerImage = document.getElementById("profile-banner").style.backgroundImage;
+      const match = bannerImage.match(/url\(["']?(.*?)["']?\)/);
+      return { name, bio, avatarImage, bannerImage: match ? match[1] : "" };
+    },
+    apply(profile) {
+      document.getElementById("profile-name-input").value = profile.name;
+      document.getElementById("profile-bio-input").value = profile.bio;
+      const save = document.getElementById("save-profile");
+      save.click();
+      if (profile.avatarImage) document.getElementById("profile-avatar-view").innerHTML = '<img src="' + profile.avatarImage + '" alt="Аватар профиля">';
+      if (profile.bannerImage) document.getElementById("profile-banner").style.backgroundImage = 'url("' + profile.bannerImage + '")';
+    }
+  };
+
+  document.getElementById("save-profile").addEventListener("click", () => {
+    setTimeout(saveCloudProfile, 0);
+  });
+  startCloudAccount();
+})();
+</script>
+
 </body>
 </html>
