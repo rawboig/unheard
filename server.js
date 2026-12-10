@@ -1,5 +1,5 @@
 "use strict";
-const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),sharp=require("sharp");
 const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
 const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim();
 const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
@@ -28,10 +28,10 @@ async function publishAlbumSubmission(s){
    const ap=id+"/audio."+a.ext;
    await storagePut(ap,await getFile(a.fileId,MAX_AUDIO),TYPES[a.ext]);paths.push(ap);
    let cp=null;
-   if(i===0&&s.coverFileId){const ce=s.coverExt||"jpg";cp=id+"/cover."+ce;await storagePut(cp,await getFile(s.coverFileId,MAX_COVER),"image/"+(ce==="jpg"?"jpeg":ce));paths.push(cp);}
+   if(i===0&&s.coverFileId){cp=id+"/cover.webp";const rawCover=await getFile(s.coverFileId,MAX_COVER);const normalizedCover=await sharp(rawCover).rotate().resize(2000,2000,{fit:"cover",position:"centre"}).webp({quality:90,effort:5}).toBuffer();await storagePut(cp,normalizedCover,"image/webp");paths.push(cp);}
    await db("/rest/v1/tracks?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({audio_path:ap,cover_path:cp})});
   }
-  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover."+(s.coverExt||"jpg"):null})});
+  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
   albumId=created?.[0]?.id;if(!albumId)throw new Error("Не удалось создать альбом.");
   await db("/rest/v1/album_tracks",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(trackIds.map((track_id,i)=>({album_id:albumId,track_id,position:i+1})))});
   return {albumId,count:trackIds.length};
