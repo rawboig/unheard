@@ -747,7 +747,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
         Studio
       </button>
-      <span class="demo-badge">ДЕМО</span>
       <button class="icon-button" id="profile-button" aria-label="Профиль">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
       </button>
@@ -756,32 +755,24 @@
 
   <main>
     <section id="listen" class="page active">
-      <div class="section-head"><h1>Добавленные релизы</h1></div>
-      <div class="filters" id="genre-filters">
-        <button class="filter active" data-genre="Все">Все</button>
-        <button class="filter" data-genre="Хип-хоп">Хип-хоп</button>
-        <button class="filter" data-genre="Инди">Инди</button>
-        <button class="filter" data-genre="Электроника">Электроника</button>
-      </div>
+      <div class="section-head"><h1>Слушать</h1></div>
+      <div class="filters" id="genre-filters"></div>
       <div class="release-grid" id="releases"></div>
-      <p class="small-note">Демонстрационный каталог. Названия, обложки, оценки и авторы придуманы для макета. Нажми «Открыть», чтобы посмотреть страницу трека и форму оценки.</p>
+      <p class="small-note" id="listen-empty">Здесь появятся опубликованные треки сообщества.</p>
     </section>
 
     <section id="wave" class="page">
-      <div class="section-head">
-        <h1>Рецензии</h1>
-        <select id="review-filter" aria-label="Фильтр рецензий">
-          <option value="all">Все рецензии</option>
-          <option value="mine">Мои тестовые</option>
-        </select>
-      </div>
-      <p class="small-note">Демо-лента. Реакции и новые рецензии хранятся только до обновления страницы и не дают IQ.</p>
+      <div class="section-head"><h1>Волна</h1></div>
       <div id="reviews"></div>
     </section>
 
     <section id="top" class="page">
-      <div class="section-head"><h1>Топ треков</h1><span class="demo-badge">Пример</span></div>
-      <p class="small-note">Пример отображения чарта на демонстрационных оценках, а не настоящий рейтинг платформы.</p>
+      <div class="section-head"><h1>Топ</h1></div>
+      <div class="filters" id="top-periods">
+        <button class="filter active" data-period="week">Неделя</button>
+        <button class="filter" data-period="month">Месяц</button>
+        <button class="filter" data-period="all">Всё время</button>
+      </div>
       <div id="rankings"></div>
     </section>
 
@@ -861,7 +852,6 @@
         <span class="muted" style="font-size:10px" id="portfolio-count">0 работ</span>
       </div>
       <div class="portfolio-grid" id="profile-portfolio"></div>
-      <p class="small-note">Карточки сейчас демонстрационные. В рабочей версии здесь будут релизы пользователя, а оценка будет обновляться по мере поступления действительных оценок сообщества.</p>
 
       <div class="panel" style="margin-top:16px">
         <div class="section-head"><h2>Редактировать профиль</h2></div>
@@ -878,10 +868,7 @@
             <label for="profile-avatar-input">Символ аватара</label>
             <input class="field" id="profile-avatar-input" maxlength="2" placeholder="U">
           </div>
-          <div class="studio-control">
-            <label for="profile-followers-input">Подписчики (демо)</label>
-            <input class="field" id="profile-followers-input" type="number" min="0" max="999999" value="0">
-          </div>
+          
         </div>
         <div class="profile-edit-actions">
           <button class="primary" id="save-profile">Сохранить</button>
@@ -894,7 +881,7 @@
         <h2>Мои рецензии</h2>
         <div id="profile-reviews" class="profile-list"></div>
       </div>
-      <p class="small-note">Профиль, изображения и IQ пока сохраняются локально в этом браузере. Роли рассчитываются по доступным действиям и статусам демоверсии; серверная проверка и общая база будут подключены отдельно.</p>
+      
       </div>
     </section>
 
@@ -985,13 +972,18 @@
         <div class="track-intro">
           <div id="track-cover"></div>
           <div class="track-info">
-            <div class="track-type">ДЕМО-ТРЕК</div>
+            <div class="track-type">ТРЕК</div>
             <h1 id="track-title"></h1>
             <p class="artist" id="track-artist"></p>
-            <div class="track-summary"><strong id="track-score"></strong><span>из 100<br>пример оценки</span></div>
+            <div class="track-summary"><strong id="track-score">—</strong><span>из 100<br><span id="track-rating-count">0 оценок</span></span></div>
           </div>
         </div>
-        <div class="notice">Аудио не подключено. В рабочем приложении оценка станет доступна после достаточного прослушивания. Здесь слайдеры открыты только для проверки интерфейса.</div>
+        <div id="track-player" class="track-player"></div>
+        <div class="track-controls">
+          <button class="studio-secondary" id="track-toggle-play" type="button">Пауза</button>
+          <button class="studio-secondary" id="track-next" type="button">Следующий трек →</button>
+        </div>
+        <p class="small-note" id="track-playback-status">Прослушай не менее 30 секунд, чтобы открыть оценку.</p>
       </div>
 
       <form id="review-form" class="panel">
@@ -1004,13 +996,10 @@
             <div class="ten-score"><output id="ten-score">5,0</output> / 10</div>
           </div>
         </div>
-        <input id="review-title" class="field" placeholder="Заголовок рецензии" aria-label="Заголовок рецензии" maxlength="120" required>
-        <textarea id="review-text" class="field" placeholder="Что понравилось? Что можно улучшить?" aria-label="Текст рецензии" maxlength="8500" required></textarea>
-        <div class="counter"><span id="text-count">0</span> / 8500</div>
-        <button class="primary" type="submit">Добавить тестовую рецензию</button>
+        <button class="primary" id="submit-rating" type="submit" disabled>Оценить трек</button>
         <p class="message" id="form-message" aria-live="polite"></p>
       </form>
-      <div class="section-head"><h2>Рецензии на трек</h2></div>
+      <div class="section-head"><h2>Рецензии</h2></div>
       <div id="track-reviews"></div>
     </section>
   </main>
@@ -1052,36 +1041,18 @@
       <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>
     </svg>`;
 
-  const tracks = [
-    { id: 1, title: "между строк", artist: "тихий район", genre: "Хип-хоп", cover: "a", artwork: "между строк", score: 78 },
-    { id: 2, title: "другой берег", artist: "поля", genre: "Инди", cover: "b", artwork: "берег", score: 84 },
-    { id: 3, title: "без сигнала", artist: "контур", genre: "Хип-хоп", cover: "c", artwork: "NO SIGNAL", score: 72 },
-    { id: 4, title: "после полуночи", artist: "северный свет", genre: "Электроника", cover: "d", artwork: "00:01", score: 89 }
-  ];
-
+  let tracks = [];
   const criteria = ["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"];
-
-  let reviews = [
-    {
-      id: 1, trackId: 1, author: "lowfreq", title: "Сдержанно, но убедительно",
-      text: "Больше всего зацепила подача: голос не спорит с инструменталом, а остаётся его частью. В середине хотелось бы чуть больше развития, зато финал хорошо собирает трек.",
-      values: [15, 16, 17, 15, 18], mine: false
-    },
-    {
-      id: 2, trackId: 2, author: "neva", title: "Атмосфера держит до конца",
-      text: "У трека есть свой характер. Неровная гитара и близкий вокал здесь работают вместе. Припев не пытается стать громче любой ценой — и именно поэтому запоминается.",
-      values: [16, 17, 18, 16, 19], mine: false
-    },
-    {
-      id: 3, trackId: 4, author: "mono", title: "Ночное звучание без лишних деталей",
-      text: "Хорошая работа с пространством. Каждый новый звук появляется на своём месте. Переход во второй половине особенно удачный: настроение меняется, но трек не теряет цельности.",
-      values: [14, 19, 18, 17, 20], mine: false
-    }
-  ];
-
+  let reviews = [];
   const reactions = new Set();
-  const drafts = new Map();
-  let currentTrack = tracks[0];
+  let currentTrack = null;
+  let soundCloudWidget = null;
+  let trackDuration = 0;
+  let lastPlaybackPosition = null;
+  let listenedMilliseconds = 0;
+  const listenUnlocks = new Set();
+  let activeGenre = "Все";
+  let topPeriod = "week";
   let currentPage = "listen";
   let returnPage = "listen";
   let toastTimer;
@@ -1093,12 +1064,10 @@
   }
 
   function cover(track, extraClass = "", withMeta = false) {
-    const reviewCount = reviews.filter((review) => review.trackId === track.id).length;
-    return `
-      <div class="cover cover-${track.cover} ${extraClass}">
-        <span>${escapeHtml(track.artwork)}</span>
-        ${withMeta ? `<div class="cover-meta">${commentIcon} ${reviewCount}</div>` : ""}
-      </div>`;
+    const art = track.cover_url
+      ? `<img src="${escapeHtml(track.cover_url)}" alt="" loading="lazy">`
+      : `<span>${escapeHtml((track.title || "U").slice(0, 2).toUpperCase())}</span>`;
+    return `<div class="cover ${extraClass}">${art}</div>`;
   }
 
   function showPage(id) {
@@ -1121,19 +1090,48 @@
     toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 2800);
   }
 
-  function renderReleases(genre = "Все") {
+  function renderReleases(genre = activeGenre) {
+    activeGenre = genre;
     const filtered = tracks.filter((track) => genre === "Все" || track.genre === genre);
     $("#releases").innerHTML = filtered.map((track) => `
       <article class="release">
-        ${cover(track, "", true)}
+        ${cover(track)}
         <div class="release-body">
           <div class="release-title">${escapeHtml(track.title)}</div>
-          <p class="artist">${escapeHtml(track.artist)}</p>
-          <p class="genre">${escapeHtml(track.genre)}</p>
-          <div class="scores"><span class="score filled">${track.score}</span><span class="score-caption">демо / 100</span></div>
-          <button class="open-track" data-track="${track.id}">Открыть →</button>
+          <p class="artist">${escapeHtml(track.artist || "Неизвестный артист")}</p>
+          <p class="genre">${escapeHtml(track.genre || "Без жанра")}</p>
+          <div class="scores"><span class="score ${Number(track.rating_count) ? "filled" : ""}">${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(0) : "—"}</span><span class="score-caption">${Number(track.rating_count || 0)} оценок</span></div>
+          <button class="open-track" data-track="${track.id}">Слушать →</button>
         </div>
       </article>`).join("");
+    $("#listen-empty").hidden = filtered.length > 0;
+    $("#listen-empty").textContent = tracks.length ? "В этом жанре пока нет опубликованных треков." : "Пока нет опубликованных треков. Добавь первый трек в своём профиле.";
+  }
+
+  function renderGenreFilters() {
+    const genres = ["Все", ...new Set(tracks.map((track) => track.genre).filter(Boolean))];
+    $("#genre-filters").innerHTML = genres.map((genre) => `<button class="filter ${genre === activeGenre ? "active" : ""}" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)}</button>`).join("");
+  }
+
+  async function loadPublicTracks() {
+    if (!unheardSupabase) return;
+    const { data, error } = await unheardSupabase.from("tracks")
+      .select("id,artist_id,title,genre,cover_url,audio_url,created_at,average_score,rating_count,profiles(username)")
+      .eq("status", "published")
+      .not("audio_url", "is", null)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    tracks = (data || []).filter((row) => soundCloudEmbedUrl(row.audio_url)).map((row) => ({
+      ...row,
+      artist: row.profiles?.username || "UNHEARD artist",
+      score: Number(row.average_score || 0),
+      cover: "",
+      artwork: ""
+    }));
+    renderGenreFilters();
+    renderReleases();
+    renderRankings();
+    renderPortfolio();
   }
 
   function reviewCard(review) {
@@ -1163,22 +1161,19 @@
   }
 
   function renderReviews() {
-    const onlyMine = $("#review-filter").value === "mine";
-    const filtered = reviews.filter((review) => !onlyMine || review.mine);
-    $("#reviews").innerHTML = filtered.length ? filtered.map(reviewCard).join("") : `
-      <div class="panel"><h2>Пока нет тестовых рецензий</h2><p class="small-note">Открой релиз и заполни форму. Рецензия появится здесь.</p></div>`;
-    const trackReviews = reviews.filter((review) => review.trackId === currentTrack.id);
-    $("#track-reviews").innerHTML = trackReviews.length ? trackReviews.map(reviewCard).join("") : `<p class="small-note">На этот демо-трек пока нет рецензий.</p>`;
+    $("#reviews").innerHTML = `<p class="small-note">Пока нет опубликованных рецензий.</p>`;
+    $("#track-reviews").innerHTML = `<p class="small-note">У этого трека пока нет рецензий.</p>`;
   }
 
   function renderRankings() {
-    $("#rankings").innerHTML = [...tracks].sort((a, b) => b.score - a.score).map((track, index) => `
+    const ranked = [...tracks].filter((track) => Number(track.rating_count) > 0).sort((a, b) => Number(b.average_score || 0) - Number(a.average_score || 0));
+    $("#rankings").innerHTML = ranked.length ? ranked.map((track, index) => `
       <button class="ranking" data-track="${track.id}">
         <span class="rank-number">${index + 1}</span>
         ${cover(track, "rank-cover")}
         <span class="rank-text"><strong>${escapeHtml(track.title)}</strong><small>${escapeHtml(track.artist)}</small></span>
-        <span class="rank-score">${track.score}</span>
-      </button>`).join("");
+        <span class="rank-score">${Number(track.average_score).toFixed(0)}</span>
+      </button>`).join("") : `<p class="small-note">Рейтинг появится после первых оценок сообщества.</p>`;
   }
 
   function renderCriteria(values) {
@@ -1206,35 +1201,68 @@
     $("#ten-score").textContent = (total / 10).toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   }
 
-  function saveDraft() {
-    if (!document.querySelector("[data-criterion]")) return;
-    drafts.set(currentTrack.id, { values: getValues(), title: $("#review-title").value, text: $("#review-text").value });
-  }
+  function saveDraft() {}
 
-  function openTrack(id) {
-    const track = tracks.find((item) => item.id === Number(id));
+  async function openTrack(id) {
+    const track = tracks.find((item) => String(item.id) === String(id));
     if (!track) return;
-    if (currentPage === "track") saveDraft();
-    else returnPage = currentPage;
+    if (currentPage !== "track") returnPage = currentPage;
     currentTrack = track;
+    listenedMilliseconds = 0;
+    lastPlaybackPosition = null;
+    trackDuration = 0;
+    listenUnlocks.delete(String(track.id));
     $("#track-cover").innerHTML = cover(track, "track-cover");
     $("#track-title").textContent = track.title;
     $("#track-artist").textContent = track.artist;
-    $("#track-score").textContent = track.score;
-    const ownReview = reviews.find((review) => review.trackId === track.id && review.mine);
-    const draft = drafts.get(track.id) || {
-      values: ownReview?.values || [10, 10, 10, 10, 10],
-      title: ownReview?.title || "",
-      text: ownReview?.text || ""
-    };
-    renderCriteria(draft.values);
-    $("#review-title").value = draft.title;
-    $("#review-text").value = draft.text;
-    $("#text-count").textContent = draft.text.length;
+    $("#track-score").textContent = Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—";
+    $("#track-rating-count").textContent = Number(track.rating_count || 0) + " оценок";
     $("#form-message").textContent = "";
-    currentPage = returnPage;
+    $("#track-playback-status").textContent = "Прослушай не менее 30 секунд, чтобы открыть оценку.";
+    $("#submit-rating").disabled = true;
+    const iframe = document.createElement("iframe");
+    iframe.src = soundCloudEmbedUrl(track.audio_url);
+    iframe.title = "Плеер: " + track.title;
+    iframe.allow = "autoplay";
+    iframe.loading = "eager";
+    iframe.style.cssText = "width:100%;height:166px;border:0;border-radius:10px;background:#17171a";
+    $("#track-player").replaceChildren(iframe);
     showPage("track");
+    renderCriteria([10,10,10,10,10]);
     renderReviews();
+    if (unheardSupabase && unheardCurrentUser) {
+      const { data, error } = await unheardSupabase.from("track_ratings")
+        .select("rhymes,structure,style, charisma,atmosphere")
+        .eq("track_id", track.id).eq("user_id", unheardCurrentUser.id).maybeSingle();
+      if (!error && data) renderCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);
+    }
+    const connectWidget = () => {
+      if (!window.SC || !window.SC.Widget) return;
+      soundCloudWidget = window.SC.Widget(iframe);
+      soundCloudWidget.bind(window.SC.Widget.Events.READY, () => {
+        soundCloudWidget.getDuration((duration) => { trackDuration = Number(duration) || 0; });
+      });
+      soundCloudWidget.bind(window.SC.Widget.Events.PLAY_PROGRESS, (event) => {
+        const position = Number(event.currentPosition) || 0;
+        if (lastPlaybackPosition !== null) {
+          const delta = position - lastPlaybackPosition;
+          if (delta > 0 && delta <= 1800) listenedMilliseconds += delta;
+        }
+        lastPlaybackPosition = position;
+        if (listenedMilliseconds >= 30000) {
+          listenUnlocks.add(String(track.id));
+          $("#submit-rating").disabled = !unheardCurrentUser;
+          $("#track-playback-status").textContent = unheardCurrentUser ? "Оценка открыта. Можно выставить баллы по пяти критериям." : "Для сохранения оценки войди в аккаунт.";
+        }
+      });
+    };
+    if (window.SC && window.SC.Widget) connectWidget();
+    else {
+      const widgetScript = document.createElement("script");
+      widgetScript.src = "https://w.soundcloud.com/player/api.js";
+      widgetScript.onload = connectWidget;
+      document.head.appendChild(widgetScript);
+    }
   }
 
   document.querySelectorAll("nav button").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
@@ -1247,6 +1275,22 @@
     if (!button) return;
     document.querySelectorAll("[data-genre]").forEach((item) => item.classList.toggle("active", item === button));
     renderReleases(button.dataset.genre);
+  });
+  $("#top-periods").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-period]");
+    if (!button) return;
+    topPeriod = button.dataset.period;
+    document.querySelectorAll("[data-period]").forEach((item) => item.classList.toggle("active", item === button));
+    renderRankings();
+  });
+  $("#track-toggle-play").addEventListener("click", () => {
+    if (!soundCloudWidget || !window.SC) return;
+    soundCloudWidget.isPaused((paused) => paused ? soundCloudWidget.play() : soundCloudWidget.pause());
+  });
+  $("#track-next").addEventListener("click", () => {
+    if (!tracks.length || !currentTrack) return;
+    const index = tracks.findIndex((item) => String(item.id) === String(currentTrack.id));
+    openTrack(tracks[(index + 1) % tracks.length].id);
   });
 
   document.addEventListener("click", (event) => {
@@ -1261,37 +1305,42 @@
     }
   });
 
-  $("#review-filter").addEventListener("change", renderReviews);
-  $("#criteria").addEventListener("input", () => { updateTotal(); saveDraft(); });
-  $("#review-title").addEventListener("input", saveDraft);
-  $("#review-text").addEventListener("input", () => {
-    $("#text-count").textContent = $("#review-text").value.length;
-    saveDraft();
-  });
+  $("#criteria").addEventListener("input", updateTotal);
 
-  $("#review-form").addEventListener("submit", (event) => {
+  $("#review-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const title = $("#review-title").value.trim();
-    const text = $("#review-text").value.trim();
-    if (!title || !text) {
-      $("#form-message").textContent = "Добавь заголовок и текст рецензии.";
+    if (!unheardSupabase || !unheardCurrentUser) {
+      $("#form-message").textContent = "Войди в аккаунт, чтобы оценка сохранилась.";
       return;
     }
-    const existing = reviews.find((review) => review.trackId === currentTrack.id && review.mine);
-    if (existing) {
-      existing.title = title;
-      existing.text = text;
-      existing.values = getValues();
-    } else {
-      reviews.unshift({ id: Date.now(), trackId: currentTrack.id, author: "Ты", title, text, values: getValues(), mine: true });
+    if (!currentTrack || !listenUnlocks.has(String(currentTrack.id))) {
+      $("#form-message").textContent = "Сначала прослушай не менее 30 секунд трека.";
+      return;
     }
-    saveDraft();
-    renderReviews();
-    renderProfile();
-    const genre = document.querySelector("[data-genre].active").dataset.genre;
-    renderReleases(genre);
-    $("#form-message").textContent = "Готово. Тестовая рецензия добавлена ниже и в «Волну». Повторная отправка обновит её, а не создаст копию.";
-    toast("Сохранено в памяти страницы. После обновления исчезнет.");
+    const values = getValues();
+    const payload = {
+      track_id: currentTrack.id,
+      user_id: unheardCurrentUser.id,
+      rhymes: values[0], structure: values[1], style: values[2],
+      charisma: values[3], atmosphere: values[4]
+    };
+    const button = $("#submit-rating");
+    button.disabled = true;
+    $("#form-message").textContent = "Сохраняем оценку…";
+    const { error } = await unheardSupabase.from("track_ratings").upsert(payload, { onConflict: "track_id,user_id" });
+    button.disabled = false;
+    if (error) {
+      $("#form-message").textContent = "Не удалось сохранить: " + error.message;
+      return;
+    }
+    $("#form-message").textContent = "Оценка сохранена. Повторная отправка изменит твою оценку, а не создаст вторую.";
+    await loadPublicTracks();
+    const refreshed = tracks.find((item) => String(item.id) === String(currentTrack.id));
+    if (refreshed) {
+      currentTrack = refreshed;
+      $("#track-score").textContent = Number(refreshed.average_score || 0).toFixed(1);
+      $("#track-rating-count").textContent = Number(refreshed.rating_count || 0) + " оценок";
+    }
   });
 
 
@@ -1386,23 +1435,17 @@
   }
 
   function renderPortfolio() {
-    const items = tracks;
+    const items = unheardCurrentUser ? tracks.filter((track) => track.artist_id === unheardCurrentUser.id) : [];
     $("#portfolio-count").textContent = items.length + " работ";
     $("#profile-portfolio").innerHTML = items.map((track) => {
-      const currentReviews = reviews.filter((review) => review.trackId === track.id);
-      const currentAverage = currentReviews.length
-        ? currentReviews.reduce((sum, review) => sum + review.values.reduce((a, b) => a + b, 0), 0) / currentReviews.length
-        : track.score;
       return `
         <article class="portfolio-card">
-          <div class="cover cover-${track.cover} portfolio-art">
-            <span>${escapeHtml(track.artwork)}</span>
-            <div class="portfolio-overlay"><span>ОЦЕНКА СЕЙЧАС</span><strong>${Math.round(currentAverage)}</strong></div>
-          </div>
+          ${cover(track, "portfolio-art")}
           <div class="portfolio-card-body">
             <div class="portfolio-card-title">${escapeHtml(track.title)}</div>
             <div class="portfolio-card-artist">${escapeHtml(track.artist)}</div>
-            <div class="portfolio-demo">ДЕМО · ${currentReviews.length} реценз.</div>
+            <div class="portfolio-card-artist">${Number(track.rating_count || 0)} оценок · ${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) + "/100" : "Пока без оценок"}</div>
+            <button class="open-track" data-track="${track.id}">Открыть</button>
           </div>
         </article>`;
     }).join("");
@@ -1421,7 +1464,6 @@
     $("#profile-name-input").value = profileData.name;
     $("#profile-bio-input").value = profileData.bio;
     $("#profile-avatar-input").value = profileData.avatar || "U";
-    $("#profile-followers-input").value = Number(profileData.followers || 0);
     $("#profile-followers").textContent = Number(profileData.followers || 0).toLocaleString("ru-RU");
     $("#profile-following").textContent = Number(profileData.following || 0).toLocaleString("ru-RU");
 
@@ -1477,7 +1519,6 @@
     profileData.name = $("#profile-name-input").value.trim() || "unheard_user";
     profileData.bio = $("#profile-bio-input").value.trim();
     profileData.avatar = $("#profile-avatar-input").value.trim().slice(0, 2) || "U";
-    profileData.followers = Math.max(0, Math.min(999999, Number($("#profile-followers-input").value) || 0));
     if (persistProfile()) {
       $("#profile-message").textContent = "Профиль сохранён.";
       renderProfile();
@@ -1834,6 +1875,7 @@
 
       const { data: sessionData, error: sessionError } = await unheardSupabase.auth.getSession();
       if (sessionError) throw sessionError;
+      await loadPublicTracks();
       await applyCloudSession(sessionData.session);
       unheardSupabase.auth.onAuthStateChange((_event, session) => {
         setTimeout(() => { applyCloudSession(session); }, 0);
