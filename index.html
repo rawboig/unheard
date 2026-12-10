@@ -178,8 +178,7 @@
   .release .cover {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-items: center;
+    display: block;
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
@@ -187,16 +186,29 @@
     border: 0;
     border-radius: 0;
     color: white;
-    isolation: isolate;
+    isolation: auto;
     z-index: 0;
   }
 
   .release .cover img {
+    position: relative;
+    z-index: 1;
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
     transition: transform .45s ease;
+  }
+
+  .release .cover span {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+    font-size: 30px;
+    font-weight: 800;
   }
 
   .release:hover .cover img { transform: scale(1.045); }
@@ -205,14 +217,14 @@
     content: "";
     position: absolute;
     inset: 35% 0 0;
-    z-index: 1;
+    z-index: 2;
     pointer-events: none;
     background: linear-gradient(180deg, transparent 0%, #08080bd9 62%, #08080bf2 100%);
   }
 
   .release-body {
     position: absolute;
-    z-index: 2;
+    z-index: 3;
     right: 0;
     bottom: 0;
     left: 0;
@@ -1350,14 +1362,19 @@
         : { data: null, error: new Error("У записи отсутствует audio_path.") };
       const coverResult = row.cover_path
         ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.cover_path, 3600)
-        : { data: null };
+        : { data: null, error: null };
       const audioError = audioResult.error?.message || null;
+      const coverError = coverResult.error?.message || null;
+      if (coverError || (row.cover_path && !coverResult.data?.signedUrl)) console.error("UNHEARD cover signed URL failed:", {
+        trackId: row.id, title: row.title, coverPath: row.cover_path, error: coverError || "Signed URL missing"
+      });
       if (audioError) console.error("UNHEARD audio signed URL failed:", {
         trackId: row.id, title: row.title, audioPath: row.audio_path, error: audioError
       });
       return { ...row, audio_signed_url: audioResult.data?.signedUrl || null,
         audio_error: audioError,
         cover_url: coverResult.data?.signedUrl || null,
+        cover_error: coverError,
         artist: row.artist_name || row.profiles?.username || "UNHEARD artist",
         score: Number(row.average_score || 0) };
     }));
