@@ -1049,6 +1049,16 @@
   .workspace-actions { justify-items:center; }
   .workspace-actions .workspace-action { width:100%; text-align:center; }
   .release-body { text-align:center; }
+  #profile-portfolio .portfolio-album-card,#public-profile-tracks .portfolio-album-card{overflow:visible!important;isolation:isolate!important}
+  .portfolio-album-stack{position:absolute;inset:0;z-index:0;overflow:visible}
+  .portfolio-album-back,.portfolio-album-front{position:absolute;inset:0;overflow:hidden;border:1px solid #ffffff24;border-radius:17px;background:#24242b;box-shadow:0 7px 18px #0008}
+  .portfolio-album-back img,.portfolio-album-front img{display:block;width:100%;height:100%;object-fit:cover}
+  .portfolio-album-back span,.portfolio-album-front span{display:grid;width:100%;height:100%;place-items:center;color:#ddd;font-size:20px;font-weight:900}
+  .portfolio-album-back-1{z-index:1;transform:translate(9px,-7px) rotate(7deg);filter:brightness(.62)}
+  .portfolio-album-back-2{z-index:2;transform:translate(5px,-3px) rotate(-4deg);filter:brightness(.78)}
+  .portfolio-album-front{z-index:3;inset:0}
+  #profile-portfolio .portfolio-album-card::after,#public-profile-tracks .portfolio-album-card::after{z-index:4}
+  #profile-portfolio .portfolio-album-card .portfolio-card-overlay,#public-profile-tracks .portfolio-album-card .portfolio-card-overlay{z-index:5}
   .album-release{overflow:visible!important;isolation:isolate!important}
   .album-stack{position:absolute;inset:0;overflow:hidden;border-radius:17px}
   .album-stack:before,.album-stack:after{content:"";position:absolute;inset:7px 7px 0 0;border-radius:16px;background:#34343b;transform:rotate(5deg);z-index:0}
@@ -1962,23 +1972,46 @@ function renderReviews() {
     return true;
   }
 
+  function portfolioAlbumCard(album) {
+    const backTracks = (album.tracks || []).slice(1, 3);
+    const backCards = backTracks.map((track, index) =>
+      '<div class="portfolio-album-back portfolio-album-back-' + (index + 1) + '">' +
+      (track.cover_url ? '<img src="' + escapeHtml(track.cover_url) + '" alt="">' : '<span>UH</span>') +
+      '</div>'
+    ).join("");
+    return `
+      <article class="portfolio-card portfolio-album-card" data-album="${escapeHtml(album.id)}" role="button" tabindex="0" aria-label="Открыть альбом ${escapeHtml(album.title)}">
+        <div class="portfolio-album-stack">
+          ${backCards}
+          <div class="portfolio-album-front">${album.cover_url ? '<img src="' + escapeHtml(album.cover_url) + '" alt="">' : '<span>UNHEARD</span>'}</div>
+        </div>
+        <div class="portfolio-card-overlay">
+          <div class="portfolio-card-title">${escapeHtml(album.title)}</div>
+          <div class="portfolio-card-artist">${escapeHtml(album.artist_name || "UNHEARD artist")}</div>
+          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>АЛЬБОМ · ${(album.tracks || []).length} ТРЕКОВ</span></div>
+        </div>
+      </article>`;
+  }
+
   function renderPortfolio() {
-    const items = unheardCurrentUser ? tracks.filter((track) => track.artist_id === unheardCurrentUser.id) : [];
-    $("#portfolio-count").textContent = items.length + " работ";
-    $("#profile-portfolio").innerHTML = items.length ? items.map((track) => {
-      return `
-        <article class="portfolio-card" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
+    const artistId = unheardCurrentUser?.id;
+    const artistAlbums = artistId ? albums.filter(album => String(album.artist_id) === String(artistId)) : [];
+    const albumTrackIds = new Set(artistAlbums.flatMap(album => (album.tracks || []).map(track => String(track.id))));
+    const soloTracks = artistId ? tracks.filter(track => String(track.artist_id) === String(artistId) && !albumTrackIds.has(String(track.id))) : [];
+    const entries = [
+      ...artistAlbums.map(album => ({ type: "album", date: album.created_at, html: portfolioAlbumCard(album) })),
+      ...soloTracks.map(track => ({ type: "track", date: track.created_at, html: `
+        <article class="portfolio-card" data-track="${escapeHtml(track.id)}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
           ${cover(track, "portfolio-art")}
           <div class="portfolio-card-overlay">
             <div class="portfolio-card-title">${escapeHtml(track.title)}</div>
             <div class="portfolio-card-artist">${escapeHtml(track.artist)}</div>
-            <div class="portfolio-card-rating">
-              <strong>${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) : "—"}</strong>
-              <span>${Number(track.rating_count || 0) ? Number(track.rating_count) + " оценок" : "Пока без оценок"}</span>
-            </div>
+            <div class="portfolio-card-rating"><strong>${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) : "—"}</strong><span>${Number(track.rating_count || 0) ? Number(track.rating_count) + " оценок" : "Пока без оценок"}</span></div>
           </div>
-        </article>`;
-    }).join("") : `<p class="small-note">У этого пользователя пока нет опубликованных треков.</p>`;
+        </article>` }))
+    ].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
+    $("#portfolio-count").textContent = entries.length + " работ";
+    $("#profile-portfolio").innerHTML = entries.length ? entries.map(entry => entry.html).join("") : `<p class="small-note">У этого пользователя пока нет опубликованных треков.</p>`;
   }
 
   function renderProfile() {
@@ -2220,15 +2253,28 @@ function renderReviews() {
         .order("created_at", { ascending: false });
       if (error) throw error;
       const publicTracks = await signedTrackRows(data || [], { includeAudio: false });
+      const {data:albumRows,error:albumError}=await unheardSupabase.from("albums")
+        .select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
+        .eq("artist_id",profile.id).eq("status","approved").order("created_at",{ascending:false});
+      if(albumError) throw albumError;
+      const rawAlbums=(albumRows||[]).map(album=>({...album,tracks:(album.album_tracks||[]).sort((a,b)=>a.position-b.position).map(row=>row.tracks).filter(Boolean)}));
+      const signedAlbumTracks=await signedTrackRows(rawAlbums.flatMap(album=>album.tracks),{includeAudio:false});
+      const signedById=new Map(signedAlbumTracks.map(track=>[String(track.id),track]));
+      const publicAlbums=rawAlbums.map(album=>({...album,tracks:album.tracks.map(track=>signedById.get(String(track.id))||track),cover_url:signedById.get(String(album.tracks[0]?.id))?.cover_url||null}));
+      const albumTrackIds=new Set(publicAlbums.flatMap(album=>album.tracks.map(track=>String(track.id))));
+      const soloTracks=publicTracks.filter(track=>!albumTrackIds.has(String(track.id)));
+      const portfolioEntries=[
+        ...publicAlbums.map(album=>({date:album.created_at,html:portfolioAlbumCard(album)})),
+        ...soloTracks.map(track=>({date:track.created_at,html:
+          '<article class="portfolio-card" data-track="' + escapeHtml(track.id) + '" role="button" tabindex="0" aria-label="Открыть трек ' + escapeHtml(track.title) + '">' + cover(track, "portfolio-art") +
+          '<div class="portfolio-card-overlay"><div class="portfolio-card-title">' + escapeHtml(track.title) +
+          '</div><div class="portfolio-card-artist">' + escapeHtml(track.artist || profile.username) +
+          '</div><div class="portfolio-card-rating"><strong>' +
+          (Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) : "—") +
+          '</strong><span>' + Number(track.rating_count || 0) + ' оценок</span></div></div></article>'}))
+      ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
       const target = $("#public-profile-tracks");
-      if (target) target.innerHTML = publicTracks.length ? publicTracks.map(track =>
-        '<article class="portfolio-card" data-track="' + escapeHtml(track.id) + '" role="button" tabindex="0" aria-label="Открыть трек ' + escapeHtml(track.title) + '">' + cover(track, "portfolio-art") +
-        '<div class="portfolio-card-overlay"><div class="portfolio-card-title">' + escapeHtml(track.title) +
-        '</div><div class="portfolio-card-artist">' + escapeHtml(track.artist || profile.username) +
-        '</div><div class="portfolio-card-rating"><strong>' +
-        (Number(track.rating_count) ? Number(track.average_score || 0).toFixed(1) : "—") +
-        '</strong><span>' + Number(track.rating_count || 0) + ' оценок</span></div></div></article>'
-      ).join("") : '<p class="small-note">У этого пользователя пока нет опубликованных треков.</p>';
+      if (target) target.innerHTML = portfolioEntries.length ? portfolioEntries.map(entry=>entry.html).join("") : '<p class="small-note">У этого пользователя пока нет опубликованных треков.</p>';
     } catch (error) {
       const target = $("#public-profile-tracks");
       if (target) target.textContent = "Не удалось загрузить портфолио: " + error.message;
