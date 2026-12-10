@@ -2366,9 +2366,16 @@ function renderReviews() {
       status.textContent="Заявка отправлена. Трек появится в профиле и каталоге после одобрения.";
       await loadMySubmissions();
     }catch(error){
-      if(uploaded.length) await unheardSupabase.storage.from("track-files").remove(uploaded);
-      if(trackId) await unheardSupabase.from("tracks").delete().eq("id",trackId).eq("artist_id",unheardCurrentUser.id);
-      status.textContent="Не удалось отправить трек: "+error.message;
+      let cleanupMessage="";
+      if(uploaded.length) {
+        const {error:removeError}=await unheardSupabase.storage.from("track-files").remove(uploaded);
+        if(removeError) cleanupMessage=" Не удалось удалить загруженные файлы: "+removeError.message;
+      }
+      if(trackId && !cleanupMessage) {
+        const {error:cleanupError}=await unheardSupabase.rpc("cleanup_failed_track_upload",{p_track_id:trackId});
+        if(cleanupError) cleanupMessage=" Не удалось очистить заявку: "+cleanupError.message;
+      }
+      status.textContent="Не удалось отправить трек: "+error.message+cleanupMessage;
     }finally{button.disabled=false;}
   }
 
