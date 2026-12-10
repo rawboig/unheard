@@ -1789,8 +1789,12 @@ function renderReviews() {
         if(coverError) throw coverError;
         uploaded.push(coverPath);
       }
-      const {error:updateError}=await unheardSupabase.from("tracks").update({audio_path:audioPath,cover_path:coverPath}).eq("id",trackId).eq("artist_id",unheardCurrentUser.id);
-      if(updateError) throw updateError;
+      const {data:linkedTrack,error:updateError}=await unheardSupabase.from("tracks")
+        .update({audio_path:audioPath,cover_path:coverPath})
+        .eq("id",trackId).eq("artist_id",unheardCurrentUser.id)
+        .select("id,audio_path").maybeSingle();
+      if(updateError) throw new Error("Файл загрузился, но не удалось привязать его к заявке: "+updateError.message);
+      if(!linkedTrack || linkedTrack.audio_path!==audioPath) throw new Error("Файл загрузился в хранилище, но база не подтвердила audio_path. Заявка не будет показана как успешно отправленная.");
       $("#track-upload-form").reset();
       status.textContent="Заявка отправлена. Трек появится в профиле и каталоге после одобрения.";
       await loadMySubmissions();
@@ -2002,14 +2006,18 @@ function renderReviews() {
         else await applyCloudSession(null);
       });
 
-      const { data: sessionData, error: sessionError } = await unheardSupabase.auth.getSession();
-      if (sessionError) throw sessionError;
+      // Subscribe before reading the initial auth state so a refresh cannot
+      // race the first session event and briefly render the account as signed out.
+      unheardSupabase.auth.onAuthStateChange((_event, session) => {
+        setTimeout(() => {
+          applyCloudSession(session).catch((error) => {
+            console.error("UNHEARD auth state:", error);
+            setAccountMessage("Не удалось восстановить сессию: " + error.message, "ОШИБКА СЕССИИ");
+          });
+        }, 0);
+      });
       await loadPublicTracks();
       startUnheardRealtime();
-      await applyCloudSession(sessionData.session);
-      unheardSupabase.auth.onAuthStateChange((_event, session) => {
-        setTimeout(() => { applyCloudSession(session); }, 0);
-      });
     } catch (error) {
       setAccountMessage("Аккаунт временно недоступен: " + error.message, "НЕТ ПОДКЛЮЧЕНИЯ");
       console.error("UNHEARD account initialization:", error);
