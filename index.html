@@ -1229,11 +1229,16 @@
     return Promise.all((rows || []).map(async (row) => {
       const audioResult = row.audio_path
         ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.audio_path, 3600)
-        : { data: null };
+        : { data: null, error: new Error("У записи отсутствует audio_path.") };
       const coverResult = row.cover_path
         ? await unheardSupabase.storage.from("track-files").createSignedUrl(row.cover_path, 3600)
         : { data: null };
+      const audioError = audioResult.error?.message || null;
+      if (audioError) console.error("UNHEARD audio signed URL failed:", {
+        trackId: row.id, title: row.title, audioPath: row.audio_path, error: audioError
+      });
       return { ...row, audio_signed_url: audioResult.data?.signedUrl || null,
+        audio_error: audioError,
         cover_url: coverResult.data?.signedUrl || null,
         artist: row.artist_name || row.profiles?.username || "UNHEARD artist",
         score: Number(row.average_score || 0) };
@@ -1247,7 +1252,7 @@
       .eq("status", "approved").not("audio_path", "is", null)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    tracks = (await signedTrackRows(data || [])).filter((row) => row.audio_signed_url);
+    tracks = await signedTrackRows(data || []);
     renderGenreFilters(); renderReleases(); renderRankings(); renderPortfolio();
   }
 
@@ -1309,7 +1314,9 @@ function renderReviews() {
     $("#track-score").textContent = Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—";
     $("#track-rating-count").textContent = Number(track.rating_count || 0) + " оценок";
     $("#form-message").textContent = "";
-    $("#track-playback-status").textContent = "Прослушай не менее 30 секунд, чтобы открыть оценку.";
+    $("#track-playback-status").textContent = track.audio_signed_url
+      ? "Прослушай не менее 30 секунд, чтобы открыть оценку."
+      : "Аудио не загружено в плеер: " + (track.audio_error || "ссылка на файл не создана. Обнови страницу или сообщи модератору.");
     $("#submit-rating").disabled = true;
     $("#track-favorite").textContent = favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное";
     const audio = document.createElement("audio");
