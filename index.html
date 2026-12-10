@@ -1059,7 +1059,7 @@
 
       <div id="profile-content" hidden>
       <div class="profile-shell">
-        <div class="profile-account-actions"><button class="studio-secondary" id="account-signout" hidden>Выйти из аккаунта</button></div>
+        <div class="profile-account-actions"><button class="studio-secondary" id="open-profile-settings" type="button">Настроить профиль</button><button class="studio-secondary" id="account-signout" hidden>Выйти</button></div>
         <div class="profile-banner" id="profile-banner">
           <div class="profile-banner-tools">
             <label class="profile-upload">Обложка
@@ -1356,6 +1356,12 @@
   <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="workspace-modal-title">
     <div class="modal-head"><h2 id="workspace-modal-title">Раздел</h2><button class="modal-close" id="workspace-modal-close" type="button" aria-label="Закрыть">×</button></div>
     <div id="workspace-modal-content"></div>
+  </section>
+</div>
+<div class="modal-backdrop" id="profile-settings-modal" hidden>
+  <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title">
+    <div class="modal-head"><h2 id="profile-settings-title">Настройки профиля</h2><button class="modal-close" id="profile-settings-close" type="button" aria-label="Закрыть">×</button></div>
+    <div id="profile-settings-content"></div>
   </section>
 </div>
 
@@ -1894,6 +1900,7 @@ function renderReviews() {
       $("#profile-image-preview-frame").style.maxWidth = target === "avatarImage" ? "220px" : "100%";
       $("#profile-image-preview-frame").style.aspectRatio = target === "avatarImage" ? "1 / 1" : "4 / 1";
       $("#profile-image-editor").hidden = false;
+      openProfileSettings();
       $("#profile-message").textContent = "Проверь изображение перед сохранением.";
     } catch (error) {
       $("#profile-message").textContent = "Не удалось обработать изображение: " + error.message;
@@ -1925,6 +1932,7 @@ function renderReviews() {
       persistProfile();
       renderProfile();
       $("#profile-image-editor").hidden = true;
+      closeProfileSettings();
       $("#profile-message").textContent = "Изображение загружено и сохранено в профиле.";
       pendingProfileImageBlob = null;
       pendingProfileImageTarget = null;
@@ -1944,6 +1952,7 @@ function renderReviews() {
     if (pendingProfilePreviewUrl) URL.revokeObjectURL(pendingProfilePreviewUrl);
     pendingProfilePreviewUrl = null;
     $("#profile-image-editor").hidden = true;
+    closeProfileSettings();
     $("#profile-message").textContent = "Загрузка изображения отменена.";
   });
 
@@ -2137,6 +2146,25 @@ function renderReviews() {
   const fileExtension = (file) => String(file?.name || "").split(".").pop().toLowerCase();
 
   const workspaceModal = $("#workspace-modal");
+  const profileSettingsModal = $("#profile-settings-modal");
+  const profileSettingsContent = $("#profile-settings-content");
+  const profileSettingsPanel = $("#save-profile").closest(".panel");
+  const profileImageEditor = $("#profile-image-editor");
+  profileSettingsContent.appendChild(profileSettingsPanel);
+  profileSettingsContent.appendChild(profileImageEditor);
+  function openProfileSettings() {
+    profileSettingsModal.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function closeProfileSettings() {
+    profileSettingsModal.hidden = true;
+    document.body.style.overflow = "";
+  }
+  $("#open-profile-settings").addEventListener("click", openProfileSettings);
+  $("#profile-settings-close").addEventListener("click", closeProfileSettings);
+  profileSettingsModal.addEventListener("click", event => { if (event.target === profileSettingsModal) closeProfileSettings(); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape" && !profileSettingsModal.hidden) closeProfileSettings(); });
+
   const workspaceModalContent = $("#workspace-modal-content");
   const workspaceModalTitle = $("#workspace-modal-title");
   const workspacePanels = {upload:$("#track-upload-panel"),submissions:$("#my-submissions-panel"),moderation:$("#moderation-panel")};
