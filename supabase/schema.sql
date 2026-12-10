@@ -76,7 +76,7 @@ drop policy if exists "Users update own public fields" on public.profiles;
 create policy "Users update own public fields" on public.profiles for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
 -- Prevent clients from changing IQ and role assignments.
-revoke update on public.profiles from anon, authenticated;
+revoke insert, update on public.profiles from anon, authenticated;
 grant update (username, bio, avatar_url, banner_url, updated_at) on public.profiles to authenticated;
 
 drop policy if exists "Published tracks are visible" on public.tracks;
@@ -111,7 +111,7 @@ returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   insert into public.profiles (id, username)
-  values (new.id, coalesce(nullif(split_part(new.email, '@', 1), ''), 'unheard_user'));
+  values (new.id, coalesce(nullif(left(split_part(new.email, '@', 1), 24), ''), 'unheard_user'));
   return new;
 end;
 $$;
