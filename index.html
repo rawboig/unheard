@@ -1706,6 +1706,9 @@ function renderReviews() {
     const title=$("#track-upload-title").value.trim(), artistName=$("#track-upload-artist").value.trim();
     const genre=$("#track-upload-genre").value.trim(), description=$("#track-upload-description").value.trim();
     if(!unheardSupabase||!unheardCurrentUser){status.textContent="Сначала войди в аккаунт.";return;}
+    const {data:verifiedAuth,error:verifiedAuthError}=await unheardSupabase.auth.getUser();
+    if(verifiedAuthError||!verifiedAuth?.user){status.textContent="Сессия Supabase не подтверждена. Выйди из аккаунта и войди снова.";return;}
+    unheardCurrentUser=verifiedAuth.user;
     if(!audioFile){status.textContent="Выбери аудиофайл.";return;}
     const ext=fileExtension(audioFile);
     if(!AUDIO_EXTENSIONS.has(ext)){status.textContent="Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG и OPUS.";return;}
@@ -1721,7 +1724,7 @@ function renderReviews() {
         artist_id:unheardCurrentUser.id,title,artist_name:artistName,genre:genre||null,description:description||null,
         file_name:audioFile.name,file_size:audioFile.size,mime_type:AUDIO_MIME[ext],status:"pending"
       }).select("id").single();
-      if(createError) throw createError;
+      if(createError) throw new Error(createError.message+" (проверенный user.id: "+unheardCurrentUser.id+"; artist_id отправлен тот же; status: pending)");
       trackId=created.id;
       const audioPath=trackId+"/audio."+ext;
       const {error:audioError}=await unheardSupabase.storage.from("track-files").upload(audioPath,audioFile,{cacheControl:"3600",upsert:false,contentType:AUDIO_MIME[ext]});
