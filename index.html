@@ -1572,7 +1572,7 @@
     const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
     if (parsed.protocol !== "https:" || !["soundcloud.com", "on.soundcloud.com"].includes(host)) return null;
     return "https://w.soundcloud.com/player/?" + new URLSearchParams({
-      url: parsed.href, color: "%23c8ff35", auto_play: "false", hide_related: "true",
+      url: parsed.href, color: "#c8ff35", auto_play: "false", hide_related: "true",
       show_comments: "false", show_user: "true", show_reposts: "false", visual: "true"
     }).toString();
   }
@@ -1651,7 +1651,7 @@
     status.textContent = "Сохраняем трек…";
     try {
       const pathPart = new URL(rawUrl).pathname.split("/").filter(Boolean).pop() || "";
-      const guessedTitle = decodeURIComponent(pathPart).replace(/[-_]+/g, " ").slice(0, 100) || "SoundCloud-трек";
+      const guessedTitle = new URL(rawUrl).hostname.toLowerCase().endsWith("soundcloud.com") && new URL(rawUrl).hostname.toLowerCase().startsWith("on.") ? "SoundCloud-трек" : (decodeURIComponent(pathPart).replace(/[-_]+/g, " ").slice(0, 100) || "SoundCloud-трек");
       const { data, error } = await unheardSupabase.from("tracks").insert({
         artist_id: unheardCurrentUser.id,
         title: guessedTitle,
