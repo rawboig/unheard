@@ -19,8 +19,23 @@ using (
   )
 );
 
--- Allow the same CEO account to remove the audio and cover objects
--- belonging to a track after its database row has been deleted.
+-- Artists may clean up files only while their own track is still pending.
+-- Approved/rejected track files can be deleted only by the CEO policy below.
+drop policy if exists "Owners delete their track files" on storage.objects;
+create policy "Owners delete their track files"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'track-files'
+  and exists (
+    select 1 from public.tracks t
+    where t.id::text = split_part(name, '/', 1)
+      and t.artist_id = auth.uid()
+      and t.status = 'pending'
+  )
+);
+
+-- Allow the configured CEO account to remove audio and cover objects
+-- belonging to any track after its database row has been deleted.
 drop policy if exists "CEO can delete track files" on storage.objects;
 
 create policy "CEO can delete track files"
