@@ -1247,7 +1247,6 @@
         <div class="moderation-list" id="moderation-queue"></div>
       </div>
 
-      <div class="panel" id="album-create-panel" style="margin-top:16px"><div class="section-head"><h2>Новый альбом</h2><span class="demo-badge">2–30 ТРЕКОВ</span></div><p class="small-note">Собери свои опубликованные треки в альбом. У релиза будет отдельная оценка.</p><form id="album-create-form" class="upload-form"><input class="field" id="album-title-input" maxlength="100" placeholder="Название альбома" required><textarea class="field" id="album-description-input" maxlength="1000" rows="2" placeholder="Описание (необязательно)"></textarea><div id="album-track-picker" class="album-track-picker"></div><button class="primary" id="album-create-submit" type="submit">Создать альбом</button><p class="message" id="album-create-status" aria-live="polite"></p></form></div>
       <div class="portfolio-head">
         <h2>Портфолио</h2>
         <span class="muted" style="font-size:10px" id="portfolio-count">0 работ</span>
@@ -1534,7 +1533,7 @@
     if (error) throw error;
     tracks = await signedTrackRows(data || [], { includeAudio: false });
     renderGenreFilters(); renderReleases(); renderRankings(); renderPortfolio();
-    await loadPublicAlbums(); renderAlbumPicker();
+    await loadPublicAlbums(); 
   }
 
   async function loadPublicAlbums() {
@@ -1545,14 +1544,9 @@
     const signed=await signedTrackRows(raw.flatMap(album=>album.tracks),{includeAudio:false});
     const byId=new Map(signed.map(track=>[String(track.id),track]));
     albums=raw.map(album=>({...album,tracks:album.tracks.map(track=>byId.get(String(track.id))||track),cover_url:byId.get(String(album.tracks[0]?.id))?.cover_url||null}));
-    renderReleases();renderRankings();renderAlbumPicker();
+    renderReleases();renderRankings();
   }
 
-  function renderAlbumPicker() {
-    const target=$("#album-track-picker");if(!target)return;
-    const own=tracks.filter(track=>unheardCurrentUser&&String(track.artist_id)===String(unheardCurrentUser.id));
-    target.innerHTML=own.length?own.map(track=>'<label class="album-track-option"><input type="checkbox" value="'+escapeHtml(track.id)+'"><span>'+escapeHtml(track.title)+'<small>'+escapeHtml(track.artist||"")+'</small></span></label>').join(""):'<p class="small-note">Сначала опубликуй минимум два своих трека — они появятся здесь.</p>';
-  }
 
   function openAlbum(id) {
     const album=albums.find(item=>String(item.id)===String(id));if(!album)return;
@@ -1815,16 +1809,6 @@ function renderReviews() {
   $("#album-back-button").addEventListener("click",()=>showPage(returnPage));
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
-  $("#album-create-form").addEventListener("submit",async event=>{
-    event.preventDefault();const status=$("#album-create-status"),button=$("#album-create-submit");
-    if(!unheardCurrentUser||!unheardSupabase){status.textContent="Войди в аккаунт.";return;}
-    const ids=[...document.querySelectorAll("#album-track-picker input:checked")].map(input=>input.value);
-    if(ids.length<2||ids.length>30){status.textContent="Выбери от 2 до 30 треков.";return;}
-    button.disabled=true;status.textContent="Создаём альбом…";
-    try{const {data,error}=await unheardSupabase.rpc("create_album_with_tracks",{p_title:$("#album-title-input").value.trim(),p_description:$("#album-description-input").value.trim(),p_track_ids:ids});if(error)throw error;
-      $("#album-create-form").reset();status.textContent="Альбом создан.";await loadPublicAlbums();const created=albums.find(album=>String(album.id)===String(data));if(created)openAlbum(created.id);
-    }catch(error){status.textContent="Не удалось создать альбом: "+error.message;}finally{button.disabled=false;}
-  });
   $("#album-review-form").addEventListener("submit",async event=>{
     event.preventDefault();if(!currentAlbum||!unheardCurrentUser||!unheardSupabase){$("#album-form-message").textContent="Войди в аккаунт, чтобы оценить альбом.";return;}
     const values=[...document.querySelectorAll("[data-album-criterion]")].map(input=>Number(input.value));$("#album-submit-rating").disabled=true;$("#album-form-message").textContent="Сохраняем оценку…";
