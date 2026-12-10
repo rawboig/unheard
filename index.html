@@ -2562,6 +2562,75 @@ function renderReviews() {
     const signup = $("#account-signup");
     const signin = $("#account-signin");
     const signout = $("#account-signout");
+    let finishCloudReady;
+    const cloudReady = new Promise(resolve => { finishCloudReady = resolve; });
+    let cloudInitError = null;
+    const waitForCloud = async () => {
+      await cloudReady;
+      if (cloudInitError) throw cloudInitError;
+      if (!unheardSupabase) throw new Error("Сервис аккаунта не инициализирован.");
+    };
+
+    // Bind auth controls immediately: a slow /api/config response must not leave
+    // the buttons without click handlers.
+    if (signup) signup.addEventListener("click", async () => {
+      const email = $("#account-email").value.trim();
+      const password = $("#account-password").value;
+      if (!email || password.length < 8) {
+        setAccountMessage("Введи почту и пароль длиной не менее 8 символов.", "НУЖНЫ ДАННЫЕ");
+        return;
+      }
+      signup.disabled = true;
+      setAccountMessage("Подключаем аккаунт и создаём профиль…", "ЗАГРУЗКА");
+      try {
+        await waitForCloud();
+        const { data, error } = await unheardSupabase.auth.signUp({ email, password });
+        if (error) throw error;
+        if (data.session) await applyCloudSession(data.session);
+        else setAccountMessage("Аккаунт создан. Проверь почту и подтверди адрес, затем вернись сюда и нажми «Войти».", "ПОДТВЕРДИ ПОЧТУ");
+      } catch (error) {
+        setAccountMessage("Регистрация не удалась: " + error.message, "ОШИБКА");
+      } finally {
+        signup.disabled = false;
+      }
+    });
+
+    if (signin) signin.addEventListener("click", async () => {
+      const email = $("#account-email").value.trim();
+      const password = $("#account-password").value;
+      if (!email || !password) {
+        setAccountMessage("Введи почту и пароль.", "НУЖНЫ ДАННЫЕ");
+        return;
+      }
+      signin.disabled = true;
+      setAccountMessage("Подключаем аккаунт…", "ЗАГРУЗКА");
+      try {
+        await waitForCloud();
+        setAccountMessage("Входим в аккаунт…", "ЗАГРУЗКА");
+        const { data, error } = await unheardSupabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await applyCloudSession(data.session);
+      } catch (error) {
+        setAccountMessage("Не удалось войти: " + error.message, "ОШИБКА");
+      } finally {
+        signin.disabled = false;
+      }
+    });
+
+    if (signout) signout.addEventListener("click", async () => {
+      signout.disabled = true;
+      try {
+        await waitForCloud();
+        const { error } = await unheardSupabase.auth.signOut();
+        if (error) throw error;
+        await applyCloudSession(null);
+      } catch (error) {
+        setAccountMessage("Ошибка выхода: " + error.message, "ОШИБКА");
+      } finally {
+        signout.disabled = false;
+      }
+    });
+
     try {
       const configResponse = await fetch("/api/config", { cache: "no-store" });
       if (!configResponse.ok) throw new Error("Сервер не отдаёт настройки аккаунта (HTTP " + configResponse.status + ").");
@@ -2574,61 +2643,8 @@ function renderReviews() {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage },
         realtime: { params: { eventsPerSecond: 10 } }
       });
+      finishCloudReady();
 
-      if (signup) signup.addEventListener("click", async () => {
-        const email = $("#account-email").value.trim();
-        const password = $("#account-password").value;
-        if (!email || password.length < 8) {
-          setAccountMessage("Введи почту и пароль длиной не менее 8 символов.", "НУЖНЫ ДАННЫЕ");
-          return;
-        }
-        signup.disabled = true;
-        setAccountMessage("Создаём аккаунт…", "ЗАГРУЗКА");
-        try {
-          const { data, error } = await unheardSupabase.auth.signUp({ email, password });
-          if (error) throw error;
-          if (data.session) {
-            await applyCloudSession(data.session);
-          } else {
-            setAccountMessage("Аккаунт создан. Проверь почту и подтверди адрес, затем вернись сюда и нажми «Войти».", "ПОДТВЕРДИ ПОЧТУ");
-          }
-        } catch (error) {
-          setAccountMessage("Регистрация не удалась: " + error.message, "ОШИБКА");
-        } finally {
-          signup.disabled = false;
-        }
-      });
-
-      if (signin) signin.addEventListener("click", async () => {
-        const email = $("#account-email").value.trim();
-        const password = $("#account-password").value;
-        if (!email || !password) {
-          setAccountMessage("Введи почту и пароль.", "НУЖНЫ ДАННЫЕ");
-          return;
-        }
-        signin.disabled = true;
-        setAccountMessage("Входим в аккаунт…", "ЗАГРУЗКА");
-        try {
-          const { data, error } = await unheardSupabase.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          await applyCloudSession(data.session);
-        } catch (error) {
-          setAccountMessage("Не удалось войти: " + error.message, "ОШИБКА");
-        } finally {
-          signin.disabled = false;
-        }
-      });
-
-      if (signout) signout.addEventListener("click", async () => {
-        signout.disabled = true;
-        const { error } = await unheardSupabase.auth.signOut();
-        signout.disabled = false;
-        if (error) setAccountMessage("Ошибка выхода: " + error.message, "ОШИБКА");
-        else await applyCloudSession(null);
-      });
-
-      // Subscribe before reading the initial auth state so a refresh cannot
-      // race the first session event and briefly render the account as signed out.
       unheardSupabase.auth.onAuthStateChange((_event, session) => {
         setTimeout(() => {
           applyCloudSession(session).catch((error) => {
@@ -2640,11 +2656,12 @@ function renderReviews() {
       await loadPublicTracks();
       startUnheardRealtime();
     } catch (error) {
+      cloudInitError = error;
+      finishCloudReady();
       setAccountMessage("Аккаунт временно недоступен: " + error.message, "НЕТ ПОДКЛЮЧЕНИЯ");
       console.error("UNHEARD account initialization:", error);
     }
   }
-
   startCloudAccount();
 })();
 </script>
