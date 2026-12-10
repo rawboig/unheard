@@ -228,7 +228,7 @@ grant insert, update, delete on public.track_ratings to authenticated;
 
 create or replace function public.refresh_track_rating_stats()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $$
 declare target_track uuid;
 begin
   target_track := coalesce(new.track_id,old.track_id);
@@ -240,7 +240,7 @@ begin
   if tg_op='DELETE' then return old; end if;
   return new;
 end;
-$;
+$$;
 drop trigger if exists track_rating_stats_after_change on public.track_ratings;
 create trigger track_rating_stats_after_change
 after insert or update or delete on public.track_ratings
