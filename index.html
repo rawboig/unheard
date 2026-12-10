@@ -1444,9 +1444,8 @@
     profileData.bio = $("#profile-bio-input").value.trim();
     profileData.avatar = $("#profile-avatar-input").value.trim().slice(0, 2) || "U";
     profileData.followers = Math.max(0, Math.min(999999, Number($("#profile-followers-input").value) || 0));
-    awardIqAction("profile_created");
     if (persistProfile()) {
-      $("#profile-message").textContent = "Профиль сохранён. Начислено +10 IQ за создание профиля (один раз).";
+      $("#profile-message").textContent = "Профиль сохранён.";
       renderProfile();
     } else {
       $("#profile-message").textContent = "Не удалось сохранить профиль в браузере.";
