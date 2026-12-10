@@ -1096,6 +1096,12 @@
         </div>
       </div>
 
+      <div class="panel" id="telegram-link-panel" hidden style="margin-top:12px">
+        <div class="section-head"><h2>Telegram-загрузка</h2><span class="demo-badge">UNHEARD BOT</span></div>
+        <p class="small-note">Привяжи Telegram к аккаунту. Код одноразовый и действует 10 минут.</p>
+        <button class="studio-secondary" id="telegram-link-generate" type="button">Создать код привязки</button>
+        <div id="telegram-link-result" class="small-note" aria-live="polite" style="margin-top:10px"></div>
+      </div>
       <div id="profile-content" hidden>
       <div class="profile-shell">
         <div class="profile-account-actions"><button class="studio-secondary" id="open-profile-settings" type="button">Настроить профиль</button><button class="studio-secondary" id="account-signout" hidden>Выйти</button></div>
@@ -2486,7 +2492,7 @@ function renderReviews() {
       renderReleases();
       renderPortfolio();
       verifiedCloudRoles = [];
-      if (accountPanel) accountPanel.hidden = false;
+      if (accountPanel) accountPanel.hidden = false;\n      const telegramPanel = $("#telegram-link-panel");\n      if (telegramPanel) telegramPanel.hidden = true;
       if (profileContent) profileContent.hidden = true;
       if (uploadPanel) uploadPanel.hidden = true;
       if (authFields) authFields.hidden = false;
@@ -2494,7 +2500,7 @@ function renderReviews() {
       setAccountMessage("Создай аккаунт или войди, чтобы сохранять профиль в общей базе.", "НЕ ВОЙДЕН");
       return;
     }
-    if (accountPanel) accountPanel.hidden = true;
+    if (accountPanel) accountPanel.hidden = true;\n    const telegramPanel = $("#telegram-link-panel");\n    if (telegramPanel) telegramPanel.hidden = false;
     $("#open-upload").hidden = false;
     $("#open-submissions").hidden = false;
     if (profileContent) profileContent.hidden = false;
@@ -2557,6 +2563,22 @@ function renderReviews() {
   updateUploadPreviewFiles();
 
   $("#track-upload-form").addEventListener("submit", uploadTrack);
+  const telegramLinkButton = $("#telegram-link-generate");
+  if (telegramLinkButton) telegramLinkButton.addEventListener("click", async () => {
+    const output = $("#telegram-link-result");
+    telegramLinkButton.disabled = true;
+    output.textContent = "Создаём одноразовый код…";
+    try {
+      const { data, error } = await unheardSupabase.rpc("create_telegram_link_code");
+      if (error) throw error;
+      output.textContent = "Открой Telegram-бота и отправь команду /start " + String(data || "") + ". Код действует 10 минут и никому его не пересылай.";
+      output.style.fontWeight = "600";
+      output.style.fontSize = "16px";
+      output.style.letterSpacing = "1px";
+    } catch (error) {
+      output.textContent = "Не удалось создать код: " + error.message;
+    } finally { telegramLinkButton.disabled = false; }
+  });
   $("#moderation-queue").addEventListener("click",(event)=>{
     const button=event.target.closest("[data-moderate]");
     if(button) moderateTrack(button.dataset.trackId,button.dataset.moderate);
