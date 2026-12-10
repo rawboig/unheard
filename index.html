@@ -705,8 +705,6 @@
   .uh-player-top { display:flex; align-items:center; gap:11px; min-width:0; }
   .uh-player-cover { flex:0 0 58px; width:58px; height:58px; border-radius:10px; object-fit:cover; background:#28282e; }
   .uh-player-cover-fallback { display:grid; place-items:center; color:var(--accent); font-weight:800; font-size:17px; }
-  .uh-player-disc { display:grid; flex:0 0 42px; width:42px; height:42px; place-items:center; border:1px solid #c8ff3544; border-radius:50%; background:radial-gradient(circle,#c8ff3530 0 20%,#19191d 22% 100%); color:var(--accent); }
-  .uh-player-disc svg { width:19px; height:19px; }
   .uh-player-copy { min-width:0; flex:1; }
   .uh-player-kicker { color:var(--accent); font-size:9px; font-weight:800; letter-spacing:.16em; }
   .uh-player-title { overflow:hidden; margin-top:4px; color:#fff; font-size:13px; font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
@@ -722,8 +720,6 @@
   .uh-player-native { position:absolute!important; width:1px!important; height:1px!important; opacity:0!important; pointer-events:none!important; }
   .ceo-delete-track { flex:1; border:1px solid #783e43!important; color:#ff9a9f!important; background:#3a1c20!important; }
   .ceo-delete-track[hidden] { display:none!important; }
-  @media(prefers-reduced-motion:no-preference) { .uh-player-disc.playing { animation:uh-disc-spin 8s linear infinite; } }
-  @keyframes uh-disc-spin { to { transform:rotate(360deg); } }
 
   .notice {
     margin-top: 15px;
@@ -1356,6 +1352,7 @@
   let listenedMilliseconds = 0;
   const listenUnlocks = new Set();
   let activeGenre = "Все";
+  let homeSearchQuery = "";
   let topPeriod = "week";
   let currentPage = "listen";
   let returnPage = "listen";
@@ -1396,7 +1393,7 @@
 
   function renderReleases(genre = activeGenre) {
     activeGenre = genre;
-    const filtered = tracks.filter((track) => genre === "Все" || track.genre === genre);
+    const filtered = tracks.filter((track) => (genre === "Все" || track.genre === genre) && (!homeSearchQuery || [track.title, track.artist, track.genre].join(" ").toLocaleLowerCase().includes(homeSearchQuery)));
     $("#releases").innerHTML = filtered.map((track) => `
       <article class="release">
         ${cover(track)}
@@ -1407,7 +1404,7 @@
         </div>
       </article>`).join("");
     $("#listen-empty").hidden = filtered.length > 0;
-    $("#listen-empty").textContent = tracks.length ? "В этом жанре пока нет опубликованных треков." : "Пока нет опубликованных треков. Добавь первый трек в своём профиле.";
+    $("#listen-empty").textContent = homeSearchQuery ? "Ничего не найдено." : (tracks.length ? "В этом жанре пока нет опубликованных треков." : "Пока нет опубликованных треков. Добавь первый трек в своём профиле.");
   }
 
   async function loadMyFavorites() {
@@ -1592,7 +1589,6 @@ function renderReviews() {
     playerRoot.appendChild(audio);
     const playButton = $("#uh-player-play");
     const playIcon = $("#uh-player-play-icon");
-    const disc = $("#uh-player-disc");
     playButton.disabled = !track.audio_signed_url;
     playButton.addEventListener("click", () => {
       if (audio.paused) audio.play().catch(() => toast("Не удалось воспроизвести аудио."));
@@ -1601,16 +1597,14 @@ function renderReviews() {
     audio.addEventListener("play", () => {
       playButton.setAttribute("aria-label", "Пауза");
       playIcon.innerHTML = '<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>';
-      disc.classList.add("playing");
       $("#track-toggle-play").textContent = "Пауза";
     });
     audio.addEventListener("pause", () => {
       playButton.setAttribute("aria-label", "Продолжить");
       playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
-      disc.classList.remove("playing");
       $("#track-toggle-play").textContent = "Продолжить";
     });
-    audio.addEventListener("ended", () => { lastPlaybackPosition = null; syncPlayer(); });
+    audio.addEventListener("ended", () => { lastPlaybackPosition = null; });
     audio.addEventListener("timeupdate", () => {
       const position = Number(audio.currentTime) || 0;
       if (lastPlaybackPosition !== null) {
@@ -1643,6 +1637,7 @@ function renderReviews() {
 
   document.querySelectorAll("nav button").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
   $("#home-button").addEventListener("click", () => showPage("listen"));
+  $("#home-search").addEventListener("input", () => { homeSearchQuery = $("#home-search").value.trim().toLocaleLowerCase(); renderReleases(); });
   $("#profile-button").addEventListener("click", () => showPage("profile"));
   $("#back-button").addEventListener("click", () => showPage(returnPage));
 
