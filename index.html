@@ -1899,6 +1899,10 @@ function renderReviews() {
     if (!unheardSupabase || !unheardCurrentUser) return;
     const button = $("#change-profile-handle");
     const nextHandle = $("#profile-handle-input").value.trim().replace(/^@/, "").toLowerCase();
+    if (nextHandle === String(profileData.handle || "").toLowerCase()) {
+      $("#profile-handle-help").textContent = "Этот ID уже установлен.";
+      return;
+    }
     button.disabled = true;
     $("#profile-handle-help").textContent = "Проверяем ID…";
     const { data, error } = await unheardSupabase.rpc("set_profile_handle", { p_handle: nextHandle });
@@ -2198,12 +2202,21 @@ function renderReviews() {
   }
 
   async function loadCloudProfile(user) {
-    const { data, error } = await unheardSupabase
+    let { data, error } = await unheardSupabase
       .from("profiles")
       .select("username,handle,handle_changed_at,bio,avatar_url,banner_url,iq,roles")
       .eq("id", user.id)
       .maybeSingle();
 
+    // Keep existing profiles usable until the accompanying SQL migration is run.
+    if (error && (error.code === "42703" || /handle|schema cache/i.test(error.message || ""))) {
+      const fallback = await unheardSupabase.from("profiles")
+        .select("username,bio,avatar_url,banner_url,iq,roles")
+        .eq("id", user.id).maybeSingle();
+      data = fallback.data;
+      error = fallback.error;
+      if (!error) $("#profile-handle-help").textContent = "Для уникальных ID сначала выполни SQL-миграцию profile-media-and-handles.sql в Supabase.";
+    }
     if (error) throw error;
     if (!data) {
       setAccountMessage("Аккаунт создан. Профиль ещё создаётся — обнови страницу через несколько секунд.", "АККАУНТ СОЗДАН");
