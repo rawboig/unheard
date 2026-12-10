@@ -1497,7 +1497,14 @@ function renderReviews() {
   }
 
   function renderRankings() {
-    const ranked = [...tracks].filter((track) => Number(track.rating_count) > 0).sort((a, b) => Number(b.average_score || 0) - Number(a.average_score || 0));
+    const now = Date.now();
+    const periodMs = topPeriod === "week" ? 7 * 86400000 : topPeriod === "month" ? 30 * 86400000 : null;
+    const ranked = [...tracks].filter((track) => {
+      if (Number(track.rating_count) <= 0) return false;
+      if (periodMs === null) return true;
+      const createdAt = new Date(track.created_at).getTime();
+      return Number.isFinite(createdAt) && createdAt >= now - periodMs;
+    }).sort((a, b) => Number(b.average_score || 0) - Number(a.average_score || 0));
     $("#rankings").innerHTML = ranked.length ? ranked.map((track, index) => `
       <button class="ranking" data-track="${track.id}">
         <span class="rank-number">${index + 1}</span>
