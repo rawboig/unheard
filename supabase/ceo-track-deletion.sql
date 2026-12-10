@@ -2,6 +2,7 @@
 -- Run once in Supabase SQL Editor after committing the matching app update.
 
 drop policy if exists "Artists delete own tracks" on public.tracks;
+drop policy if exists "Owners delete own tracks" on public.tracks;
 drop policy if exists "CEO can delete tracks" on public.tracks;
 
 create policy "CEO can delete tracks"
