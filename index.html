@@ -162,26 +162,145 @@
   }
 
   .release {
-    display: flex;
-    flex-direction: column;
+    position: relative;
+    display: block;
     min-width: 0;
-    padding: 5px;
-    border: 1px solid var(--border);
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid #ffffff18;
     border-radius: 17px;
-    background: linear-gradient(145deg, #1b1b1e, #111113);
+    background: #17171a;
+    isolation: isolate;
+    box-shadow: 0 8px 24px #00000035;
   }
 
-  .cover {
-    position: relative;
+  .release .cover {
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
     width: 100%;
-    aspect-ratio: 1;
+    height: 100%;
+    aspect-ratio: auto;
     overflow: hidden;
     border: 0;
-    border-radius: 12px;
+    border-radius: 0;
     color: white;
     isolation: isolate;
+    z-index: -1;
+  }
+
+  .release .cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform .45s ease;
+  }
+
+  .release:hover .cover img { transform: scale(1.045); }
+
+  .release::after {
+    content: "";
+    position: absolute;
+    inset: 35% 0 0;
+    z-index: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent 0%, #08080bd9 62%, #08080bf2 100%);
+  }
+
+  .release-body {
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 34px 11px 11px;
+    background: linear-gradient(180deg, transparent, #09090bd9 36%);
+    backdrop-filter: blur(1.5px);
+    -webkit-backdrop-filter: blur(1.5px);
+  }
+
+  .release-title {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    color: #fff;
+    font-size: clamp(13px, 3.8vw, 16px);
+    font-weight: 750;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-shadow: 0 2px 12px #000;
+  }
+
+  .release .artist {
+    max-width: 100%;
+    overflow: hidden;
+    margin: -2px 0 0;
+    color: #d0cfd5;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .release .scores {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .release .score {
+    width: auto;
+    min-width: 34px;
+    height: 27px;
+    padding: 0 9px;
+    border: 1px solid var(--accent);
+    border-radius: 9px;
+    background: #111111a8;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 800;
+    backdrop-filter: blur(10px);
+  }
+
+  .release .score.filled {
+    background: var(--accent);
+    color: #111;
+  }
+
+  .release .score-caption {
+    margin: 0;
+    color: #dedee4;
+    font-size: 9px;
+    text-shadow: 0 1px 8px #000;
+  }
+
+  .release .open-track {
+    width: 100%;
+    margin-top: 1px;
+    padding: 7px 9px;
+    border: 1px solid #ffffff35;
+    border-radius: 9px;
+    background: #ffffff16;
+    color: #fff;
+    font-size: 10px;
+    backdrop-filter: blur(12px);
+  }
+
+  .release .favorite-toggle {
+    width: 100%;
+    margin-top: -2px;
+    padding: 6px 8px;
+    border: 0;
+    background: transparent;
+    color: #e4e3e9;
+    font-size: 10px;
   }
 
   .cover::before, .cover::after {
@@ -1178,11 +1297,10 @@
       <article class="release">
         ${cover(track)}
         <div class="release-body">
-          <div class="release-title">${escapeHtml(track.title)}</div>
+          <div class="release-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</div>
           <p class="artist">${escapeHtml(track.artist || "Неизвестный артист")}</p>
-          <p class="genre">${escapeHtml(track.genre || "Без жанра")}</p>
-          <div class="scores"><span class="score ${Number(track.rating_count) ? "filled" : ""}">${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(0) : "—"}</span><span class="score-caption">${Number(track.rating_count || 0)} оценок</span></div>
-          <button class="open-track" data-track="${track.id}">Слушать →</button>
+          <div class="scores"><span class="score ${Number(track.rating_count) ? "filled" : ""}">${Number(track.rating_count) ? Number(track.average_score || 0).toFixed(0) : "—"}</span><span class="score-caption">${Number(track.rating_count || 0) ? Number(track.rating_count || 0) + " оценок" : "Пока без оценок"}</span></div>
+          <button class="open-track" data-track="${track.id}">Слушать</button>
           <button class="favorite-toggle ${favoriteTrackIds.has(String(track.id)) ? "active" : ""}" data-favorite="${track.id}" aria-pressed="${favoriteTrackIds.has(String(track.id))}">${favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное"}</button>
         </div>
       </article>`).join("");
