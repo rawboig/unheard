@@ -221,6 +221,8 @@ create table if not exists public.track_ratings (
 );
 create index if not exists track_ratings_track_id_idx on public.track_ratings(track_id);
 alter table public.track_ratings enable row level security;
+grant select on public.track_ratings to anon, authenticated;
+grant insert, update, delete on public.track_ratings to authenticated;
 
 create or replace function public.refresh_track_rating_stats()
 returns trigger language plpgsql security definer set search_path = ''
