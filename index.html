@@ -1564,8 +1564,8 @@
     profileData.name = data.username || profileData.name;
     profileData.bio = data.bio || "";
     profileData.iq = Number(data.iq || 0);
-    if (data.avatar_url && /^https?:\\/\\//i.test(data.avatar_url)) profileData.avatarImage = data.avatar_url;
-    if (data.banner_url && /^https?:\\/\\//i.test(data.banner_url)) profileData.bannerImage = data.banner_url;
+    if (data.avatar_url && (data.avatar_url.startsWith("https://") || data.avatar_url.startsWith("http://"))) profileData.avatarImage = data.avatar_url;
+    if (data.banner_url && (data.banner_url.startsWith("https://") || data.banner_url.startsWith("http://"))) profileData.bannerImage = data.banner_url;
     persistProfile();
     renderProfile();
   }
