@@ -81,3 +81,34 @@ for each row execute function public.refresh_track_rating_stats();
 
 grant select on public.track_ratings to anon, authenticated;
 grant insert, update, delete on public.track_ratings to authenticated;
+
+
+-- Persistent favorites: one row per user and track.
+create table if not exists public.track_favorites (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  track_id uuid not null references public.tracks(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, track_id)
+);
+
+create index if not exists track_favorites_track_id_idx
+  on public.track_favorites(track_id);
+
+alter table public.track_favorites enable row level security;
+
+drop policy if exists "Users view own favorites" on public.track_favorites;
+create policy "Users view own favorites"
+  on public.track_favorites for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users add own favorites" on public.track_favorites;
+create policy "Users add own favorites"
+  on public.track_favorites for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users remove own favorites" on public.track_favorites;
+create policy "Users remove own favorites"
+  on public.track_favorites for delete to authenticated
+  using (auth.uid() = user_id);
+
+grant select, insert, delete on public.track_favorites to authenticated;
