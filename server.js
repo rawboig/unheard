@@ -1,7 +1,7 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path");
 const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
-const BOT=process.env.TELEGRAM_BOT_TOKEN||"",HOOK_SECRET=process.env.TELEGRAM_WEBHOOK_SECRET||"";
+const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim();
 const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
 const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,sessions=new Map();
 function reply(res,status,data){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify(data));}
@@ -32,6 +32,7 @@ else if(s.step==="cover"){if(m.photo?.length){s.coverFileId=m.photo[m.photo.leng
 }
 const server=http.createServer(async(req,res)=>{const u=new URL(req.url||"/","http://"+(req.headers.host||"localhost")),p=u.pathname;res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","SAMEORIGIN");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
 if(p==="/health"||p==="/healthz")return reply(res,200,{status:"ok",service:"unheard",telegramConfigured:!!(BOT&&HOOK_SECRET&&SERVICE)});
+if(p==="/telegram/status"&&req.method==="GET"){if(!BOT)return reply(res,200,{configured:false,error:"TELEGRAM_BOT_TOKEN is empty"});try{const tr=await fetch("https://api.telegram.org/bot"+BOT+"/getMe");const td=await tr.json().catch(()=>({}));return reply(res,200,{configured:true,httpStatus:tr.status,telegramOk:td.ok===true,description:td.description||null,bot:td.result?.username||null,tokenLength:BOT.length,hasWhitespace:/\\s/.test(BOT),hasBotPrefix:/^bot/i.test(BOT)});}catch(e){return reply(res,502,{configured:true,error:"Telegram API request failed",detail:String(e.message||e)});}}
 if(p==="/api/config")return reply(res,200,{supabaseUrl:process.env.SUPABASE_URL||"",supabasePublishableKey:process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||""});
 if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}try{await updateBot(JSON.parse(raw||"{}"));}catch(e){console.error("Telegram webhook:",e);}return reply(res,200,{ok:true});}
 if(p==="/favicon.ico"){res.writeHead(204);return res.end();}if(p!=="/"&&p!=="/index.html"){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8"});return res.end("Not found");}
