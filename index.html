@@ -1693,7 +1693,6 @@ function renderReviews() {
   document.addEventListener("keydown",(event)=>{if(event.key==="Escape"&&!workspaceModal.hidden)closeWorkspacePanel();});
 
   function renderMySubmissions(rows) {
-    $("#my-submissions-panel").hidden = false;
     $("#my-submissions").innerHTML = rows.length ? rows.map((track) => `<article class="submission-item">
       <strong>${escapeHtml(track.title)}</strong>
       <div class="submission-meta">${escapeHtml(track.artist_name || "")} · ${escapeHtml(track.genre || "Жанр не указан")}</div>
@@ -1713,7 +1712,6 @@ function renderReviews() {
 
   function renderModerationQueue(rows) {
     const canModerate=verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role));
-    $("#moderation-panel").hidden=!canModerate;
     $("#open-moderation").hidden=!canModerate;
     $("#moderation-count").textContent=String(rows.length);
     $("#moderation-latest").textContent=rows.length?"Последняя заявка: "+(rows[rows.length-1].title||"Без названия"):"Новых заявок нет";
