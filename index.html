@@ -701,6 +701,27 @@
   .track-summary { display: flex; align-items: center; gap: 12px; margin-top: 15px; }
   .track-summary strong { color: var(--accent); font-size: 23px; }
   .track-summary span { color: #92929c; font-size: 10px; line-height: 1.5; }
+  .uh-player { margin-top:16px; padding:15px; border:1px solid #ffffff16; border-radius:17px; background:linear-gradient(145deg,#222226,#111114 75%); }
+  .uh-player-top { display:flex; align-items:center; gap:11px; min-width:0; }
+  .uh-player-disc { display:grid; flex:0 0 42px; width:42px; height:42px; place-items:center; border:1px solid #c8ff3544; border-radius:50%; background:radial-gradient(circle,#c8ff3530 0 20%,#19191d 22% 100%); color:var(--accent); }
+  .uh-player-disc svg { width:19px; height:19px; }
+  .uh-player-copy { min-width:0; flex:1; }
+  .uh-player-kicker { color:var(--accent); font-size:9px; font-weight:800; letter-spacing:.16em; }
+  .uh-player-title { overflow:hidden; margin-top:4px; color:#fff; font-size:13px; font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
+  .uh-player-artist { overflow:hidden; margin-top:3px; color:#a5a5ae; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+  .uh-player-main { display:flex; align-items:center; gap:12px; margin-top:15px; }
+  .uh-player-play { display:grid; flex:0 0 43px; width:43px; height:43px; place-items:center; border:0; border-radius:50%; background:var(--accent); color:#101010; }
+  .uh-player-play svg { width:19px; height:19px; fill:currentColor; stroke:currentColor; }
+  .uh-player-timeline { min-width:0; flex:1; }
+  .uh-player-seek { display:block; width:100%; height:5px!important; margin:0!important; border:0; border-radius:8px; appearance:none; -webkit-appearance:none; background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--player-progress,0%),#414148 var(--player-progress,0%),#414148 100%)!important; }
+  .uh-player-seek::-webkit-slider-thumb { width:12px; height:12px; border:0; border-radius:50%; appearance:none; -webkit-appearance:none; background:var(--accent); }
+  .uh-player-seek::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--accent); }
+  .uh-player-times { display:flex; justify-content:space-between; margin-top:8px; color:#898992; font-size:9px; font-variant-numeric:tabular-nums; }
+  .uh-player-native { position:absolute!important; width:1px!important; height:1px!important; opacity:0!important; pointer-events:none!important; }
+  .ceo-delete-track { flex:1; border:1px solid #783e43!important; color:#ff9a9f!important; background:#3a1c20!important; }
+  .ceo-delete-track[hidden] { display:none!important; }
+  @media(prefers-reduced-motion:no-preference) { .uh-player-disc.playing { animation:uh-disc-spin 8s linear infinite; } }
+  @keyframes uh-disc-spin { to { transform:rotate(360deg); } }
 
   .notice {
     margin-top: 15px;
@@ -1324,6 +1345,7 @@
           <button class="studio-secondary" id="track-toggle-play" type="button">Воспроизвести</button>
           <button class="studio-secondary" id="track-next" type="button">Следующий трек →</button>
           <button class="studio-secondary" id="track-favorite" type="button">♡ В избранное</button>
+          <button class="studio-secondary ceo-delete-track" id="track-delete" type="button" hidden>Удалить трек</button>
         </div>
         <p class="small-note" id="track-playback-status">Прослушай не менее 30 секунд, чтобы открыть оценку.</p>
       </div>
@@ -1617,10 +1639,77 @@ function renderReviews() {
       : "Аудио не загружено в плеер: " + (track.audio_error || "ссылка на файл не создана. Обнови страницу или сообщи модератору.");
     $("#submit-rating").disabled = true;
     $("#track-favorite").textContent = favoriteTrackIds.has(String(track.id)) ? "♥ В избранном" : "♡ В избранное";
+    if (activeAudio) { activeAudio.pause(); activeAudio.removeAttribute("src"); activeAudio.load(); }
+    const playerRoot = $("#track-player");
+    playerRoot.innerHTML = `
+      <div class="uh-player" aria-label="Плеер UNHEARD">
+        <div class="uh-player-top">
+          <div class="uh-player-disc" id="uh-player-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg></div>
+          <div class="uh-player-copy">
+            <div class="uh-player-kicker">UNHEARD PLAYER</div>
+            <div class="uh-player-title">${escapeHtml(track.title)}</div>
+            <div class="uh-player-artist">${escapeHtml(track.artist || "Неизвестный артист")}</div>
+          </div>
+        </div>
+        <div class="uh-player-main">
+          <button class="uh-player-play" id="uh-player-play" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24" id="uh-player-play-icon"><path d="M8 5v14l11-7z"/></svg></button>
+          <div class="uh-player-timeline">
+            <input class="uh-player-seek" id="uh-player-seek" type="range" min="0" max="1000" value="0" aria-label="Позиция воспроизведения">
+            <div class="uh-player-times"><span id="uh-player-current">0:00</span><span id="uh-player-duration">0:00</span></div>
+          </div>
+        </div>
+      </div>`;
     const audio = document.createElement("audio");
-    audio.controls = true; audio.preload = "metadata";
+    audio.preload = "metadata";
+    audio.className = "uh-player-native";
     audio.src = track.audio_signed_url || "";
-    audio.setAttribute("aria-label", "Аудиоплеер: " + track.title);
+    audio.setAttribute("aria-label", "Аудио: " + track.title);
+    playerRoot.appendChild(audio);
+    const playButton = $("#uh-player-play");
+    const playIcon = $("#uh-player-play-icon");
+    const seek = $("#uh-player-seek");
+    const currentTimeNode = $("#uh-player-current");
+    const durationNode = $("#uh-player-duration");
+    const disc = $("#uh-player-disc");
+    const formatPlayerTime = (seconds) => {
+      if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+      return Math.floor(seconds / 60) + ":" + Math.floor(seconds % 60).toString().padStart(2, "0");
+    };
+    const syncPlayer = () => {
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      const progress = duration ? Math.min(100, audio.currentTime / duration * 100) : 0;
+      seek.value = duration ? Math.round(audio.currentTime / duration * 1000) : 0;
+      seek.style.setProperty("--player-progress", progress + "%");
+      currentTimeNode.textContent = formatPlayerTime(audio.currentTime);
+      durationNode.textContent = formatPlayerTime(duration);
+    };
+    playButton.disabled = !track.audio_signed_url;
+    playButton.addEventListener("click", () => {
+      if (audio.paused) audio.play().catch(() => toast("Не удалось воспроизвести аудио."));
+      else audio.pause();
+    });
+    seek.addEventListener("input", () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = Number(seek.value) / 1000 * audio.duration;
+        syncPlayer();
+      }
+    });
+    audio.addEventListener("loadedmetadata", syncPlayer);
+    audio.addEventListener("durationchange", syncPlayer);
+    audio.addEventListener("timeupdate", syncPlayer);
+    audio.addEventListener("play", () => {
+      playButton.setAttribute("aria-label", "Пауза");
+      playIcon.innerHTML = '<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>';
+      disc.classList.add("playing");
+      $("#track-toggle-play").textContent = "Пауза";
+    });
+    audio.addEventListener("pause", () => {
+      playButton.setAttribute("aria-label", "Продолжить");
+      playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+      disc.classList.remove("playing");
+      $("#track-toggle-play").textContent = "Продолжить";
+    });
+    audio.addEventListener("ended", () => { lastPlaybackPosition = null; syncPlayer(); });
     audio.addEventListener("timeupdate", () => {
       const position = Number(audio.currentTime) || 0;
       if (lastPlaybackPosition !== null) {
@@ -1636,7 +1725,9 @@ function renderReviews() {
     });
     audio.addEventListener("ended", () => { lastPlaybackPosition = null; });
     activeAudio = audio;
-    $("#track-player").replaceChildren(audio);
+    $("#track-delete").hidden = !isCEOAccount();
+    $("#track-delete").disabled = false;
+    $("#track-delete").textContent = "Удалить трек";
     showPage("track");
     renderCriteria([10,10,10,10,10]);
     renderReviews();
@@ -1647,8 +1738,6 @@ function renderReviews() {
       if (!error && data) renderCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);
     }
     $("#track-toggle-play").textContent = "Воспроизвести";
-    activeAudio.addEventListener("play", () => { $("#track-toggle-play").textContent = "Пауза"; });
-    activeAudio.addEventListener("pause", () => { $("#track-toggle-play").textContent = "Продолжить"; });
   }
 
   document.querySelectorAll("nav button").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
@@ -1671,8 +1760,34 @@ function renderReviews() {
   });
   $("#track-toggle-play").addEventListener("click", () => {
     if (!activeAudio) return;
-    if (activeAudio.paused) activeAudio.play().then(() => { $("#track-toggle-play").textContent = "Пауза"; }).catch(() => toast("Не удалось воспроизвести аудио."));
-    else { activeAudio.pause(); $("#track-toggle-play").textContent = "Продолжить"; }
+    if (activeAudio.paused) activeAudio.play().catch(() => toast("Не удалось воспроизвести аудио."));
+    else activeAudio.pause();
+  });
+  $("#track-delete").addEventListener("click", async () => {
+    if (!isCEOAccount() || !currentTrack || !unheardSupabase) { toast("Удаление доступно только CEO."); return; }
+    if (!window.confirm("Удалить трек «" + currentTrack.title + "» без возможности восстановления?")) return;
+    const button = $("#track-delete");
+    button.disabled = true; button.textContent = "Удаляем…";
+    try {
+      const target = currentTrack;
+      const { data, error } = await unheardSupabase.from("tracks").delete().eq("id", target.id).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("База не подтвердила удаление. Проверь CEO-права и SQL-миграцию.");
+      const paths = [target.audio_path, target.cover_path].filter(Boolean);
+      let storageWarning = "";
+      if (paths.length) {
+        const { error: storageError } = await unheardSupabase.storage.from("track-files").remove(paths);
+        if (storageError) storageWarning = " Файлы в хранилище не удалены: " + storageError.message;
+      }
+      if (activeAudio) { activeAudio.pause(); activeAudio.removeAttribute("src"); activeAudio.load(); activeAudio = null; }
+      tracks = tracks.filter(item => String(item.id) !== String(target.id));
+      favoriteTrackIds.delete(String(target.id)); currentTrack = null;
+      await loadPublicTracks(); showPage(returnPage);
+      toast("Трек удалён." + storageWarning);
+    } catch (error) {
+      toast("Не удалось удалить трек: " + error.message);
+      button.disabled = false; button.textContent = "Удалить трек";
+    }
   });
   $("#track-favorite").addEventListener("click", () => {
     if (currentTrack) toggleFavorite(currentTrack.id);
@@ -1752,6 +1867,10 @@ function renderReviews() {
   let unheardRealtimeChannel = null;
   let realtimeRefreshTimer = null;
   const CEO_USER_ID = "d40ea622-937b-4dc5-87de-21cb92811bb7";
+
+  function isCEOAccount() {
+    return !!unheardCurrentUser && unheardCurrentUser.id === CEO_USER_ID && verifiedCloudRoles.includes("ceo");
+  }
 
   function getProfileRoles() {
     const labels = {
