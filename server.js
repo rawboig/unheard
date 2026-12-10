@@ -1,74 +1,39 @@
 "use strict";
-
-const http = require("node:http");
-const fs = require("node:fs");
-const path = require("node:path");
-
-const PORT = Number(process.env.PORT) || 3000;
-const HOST = "0.0.0.0";
-const ROOT = __dirname;
-const INDEX_FILE = path.join(ROOT, "index.html");
-
-const server = http.createServer((req, res) => {
-  const requestUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-  const pathname = requestUrl.pathname;
-
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("X-Frame-Options", "SAMEORIGIN");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  
-  if (pathname === "/health" || pathname === "/healthz") {
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify({ status: "ok", service: "unheard" }));
-    return;
-  }
-
-  if (pathname === "/api/config") {
-    const config = {
-      supabaseUrl: process.env.SUPABASE_URL || "",
-      supabasePublishableKey: process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || ""
-    };
-    res.writeHead(200, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store"
-    });
-    res.end(JSON.stringify(config));
-    return;
-  }
-
-  if (pathname === "/favicon.ico") {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (pathname !== "/" && pathname !== "/index.html") {
-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
-    res.end("Not found");
-    return;
-  }
-
-  fs.readFile(INDEX_FILE, (error, html) => {
-    if (error) {
-      console.error("Failed to read index.html:", error);
-      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("UNHEARD is temporarily unavailable.");
-      return;
-    }
-
-    res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-cache, no-store, must-revalidate"
-    });
-    res.end(html);
-  });
-});
-
-server.listen(PORT, HOST, () => {
-  console.log(`UNHEARD listening on http://${HOST}:${PORT}`);
-});
-
-process.on("SIGTERM", () => {
-  server.close(() => process.exit(0));
-});
+const http=require("node:http"),fs=require("node:fs"),path=require("node:path");
+const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
+const BOT=process.env.TELEGRAM_BOT_TOKEN||"",HOOK_SECRET=process.env.TELEGRAM_WEBHOOK_SECRET||"";
+const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
+const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,sessions=new Map();
+function reply(res,status,data){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});res.end(JSON.stringify(data));}
+function clean(v,n=500){return String(v||"").replace(/[<>]/g,"").trim().slice(0,n);}
+async function tg(method,body){const r=await fetch("https://api.telegram.org/bot"+BOT+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw new Error(d.description||"Telegram API error");return d.result;}
+async function say(chat_id,text){return tg("sendMessage",{chat_id,text});}
+async function db(endpoint,options={}){if(!SB||!SERVICE)throw new Error("На сервере не настроен Supabase service role.");const r=await fetch(SB+endpoint,{...options,headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,...(options.headers||{})}});const raw=await r.text();let d;try{d=raw?JSON.parse(raw):null;}catch{d=raw;}if(!r.ok)throw new Error(d?.message||d?.hint||"Supabase HTTP "+r.status);return d;}
+async function linked(tid){const a=await db("/rest/v1/telegram_accounts?telegram_user_id=eq."+encodeURIComponent(String(tid))+"&select=user_id");return a?.[0]||null;}
+async function profile(uid){const a=await db("/rest/v1/profiles?id=eq."+encodeURIComponent(uid)+"&select=username,handle");if(!a?.[0])throw new Error("Профиль UNHEARD не найден.");return a[0];}
+async function getFile(fid,max){const m=await tg("getFile",{file_id:fid});if(!m.file_path)throw new Error("Telegram не вернул путь к файлу.");const r=await fetch("https://api.telegram.org/file/bot"+BOT+"/"+m.file_path);if(!r.ok)throw new Error("Не удалось скачать файл из Telegram.");if(Number(r.headers.get("content-length")||m.file_size||0)>max)throw new Error("Файл превышает лимит.");const b=Buffer.from(await r.arrayBuffer());if(!b.length||b.length>max)throw new Error("Файл пустой или превышает лимит.");return b;}
+const TYPES={mp3:"audio/mpeg",flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",aac:"audio/aac",ogg:"audio/ogg",opus:"audio/opus"};
+function ext(name,allowed){const e=path.extname(String(name||"")).toLowerCase().slice(1);return allowed.includes(e)?e:null;}
+async function storagePut(objectPath,buffer,type){const r=await fetch(SB+"/storage/v1/object/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":type,"x-upsert":"false","Cache-Control":"3600"},body:buffer});if(!r.ok)throw new Error("Storage: "+(await r.text()).slice(0,400));}
+async function storageRemove(paths){if(paths.length)await fetch(SB+"/storage/v1/object/track-files",{method:"DELETE",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({prefixes:paths})}).catch(()=>{});}
+async function publishSubmission(s){const p=await profile(s.userId),artist=clean(p.username||p.handle||"UNHEARD artist",80);const rows=await db("/rest/v1/tracks?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify([{artist_id:s.userId,title:clean(s.title,100),artist_name:artist,feat:clean(s.feat,120)||null,genre:clean(s.genre,40)||null,description:clean(s.description,1000)||null,file_name:clean(s.audio.fileName,255),file_size:s.audio.fileSize,mime_type:TYPES[s.audio.ext],status:"pending"}])});const id=rows?.[0]?.id;if(!id)throw new Error("Не удалось создать заявку.");const paths=[];try{const ap=id+"/audio."+s.audio.ext;await storagePut(ap,await getFile(s.audio.fileId,MAX_AUDIO),TYPES[s.audio.ext]);paths.push(ap);let cp=null;if(s.coverFileId){const ce=s.coverExt||"jpg";cp=id+"/cover."+ce;await storagePut(cp,await getFile(s.coverFileId,MAX_COVER),"image/"+(ce==="jpg"?"jpeg":ce));paths.push(cp);}await db("/rest/v1/tracks?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({audio_path:ap,cover_path:cp})});return id;}catch(e){await storageRemove(paths);await db("/rest/v1/tracks?id=eq."+encodeURIComponent(id),{method:"DELETE"}).catch(()=>{});throw e;}}
+async function updateBot(u){const m=u.message;if(!m?.chat||!m.from)return;const chat=m.chat.id,tid=m.from.id,text=clean(m.text||m.caption||"",1200);if(m.chat.type!=="private"){await say(chat,"Используй бота в личных сообщениях.");return;}
+if(text.startsWith("/start")){const code=text.split(/\s+/)[1];if(code){const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");sessions.delete(chat);await say(chat,"Аккаунт UNHEARD привязан! Отправь аудиофайл до 20 МБ.");return;}const a=await linked(tid);await say(chat,a?"Ты уже привязан. Отправь аудиофайл.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");return;}
+if(text==="/cancel"){sessions.delete(chat);await say(chat,"Загрузка отменена.");return;}
+const account=await linked(tid);if(!account){await say(chat,"Сначала привяжи аккаунт на сайте UNHEARD.");return;}
+const audio=m.audio||(m.document&&(m.document.mime_type||"").startsWith("audio/")?m.document:null);
+if(audio){const e=ext(audio.file_name||"",Object.keys(TYPES))||Object.entries(TYPES).find(([,v])=>v===audio.mime_type)?.[0];if(!e){await say(chat,"Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG, OPUS.");return;}if(Number(audio.file_size||0)>MAX_AUDIO){await say(chat,"Файл больше 20 МБ.");return;}sessions.set(chat,{userId:account.user_id,audio:{fileId:audio.file_id,fileName:audio.file_name||("audio."+e),fileSize:Number(audio.file_size||0),ext:e},step:"title"});await say(chat,"Аудио принято. Напиши название трека. /cancel — отменить.");return;}
+const s=sessions.get(chat);if(!s||s.userId!==account.user_id){await say(chat,"Отправь аудиофайл, чтобы начать.");return;}
+if(s.step==="title"){s.title=text;s.step="feat";await say(chat,"Feat? Напиши @ID/имя или /skip.");}
+else if(s.step==="feat"){s.feat=text==="/skip"?"":text;s.step="genre";await say(chat,"Жанр или /skip.");}
+else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="description";await say(chat,"Описание релиза или /skip.");}
+else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку фото или /skip.");}
+else if(s.step==="cover"){if(m.photo?.length){s.coverFileId=m.photo[m.photo.length-1].file_id;s.coverExt="jpg";}else if(text!=="/skip"){await say(chat,"Пришли фото обложки или /skip.");return;}s.step="sending";await say(chat,"Загружаю в UNHEARD и отправляю на модерацию…");try{const id=await publishSubmission(s);sessions.delete(chat);await say(chat,"Готово! Заявка отправлена на модерацию. ID: "+id+". После одобрения появится в каталоге и профиле. Отправь следующий аудиофайл.");}catch(e){s.step="cover";await say(chat,"Ошибка загрузки: "+e.message+". Попробуй ещё раз или /cancel.");}}
+}
+const server=http.createServer(async(req,res)=>{const u=new URL(req.url||"/","http://"+(req.headers.host||"localhost")),p=u.pathname;res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","SAMEORIGIN");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+if(p==="/health"||p==="/healthz")return reply(res,200,{status:"ok",service:"unheard",telegramConfigured:!!(BOT&&HOOK_SECRET&&SERVICE)});
+if(p==="/api/config")return reply(res,200,{supabaseUrl:process.env.SUPABASE_URL||"",supabasePublishableKey:process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||""});
+if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}try{await updateBot(JSON.parse(raw||"{}"));}catch(e){console.error("Telegram webhook:",e);}return reply(res,200,{ok:true});}
+if(p==="/favicon.ico"){res.writeHead(204);return res.end();}if(p!=="/"&&p!=="/index.html"){res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8"});return res.end("Not found");}
+fs.readFile(INDEX_FILE,(e,html)=>{if(e){console.error(e);res.writeHead(500);return res.end("UNHEARD is temporarily unavailable.");}res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache, no-store, must-revalidate"});res.end(html);});});
+server.listen(PORT,HOST,()=>console.log("UNHEARD listening on "+PORT));process.on("SIGTERM",()=>server.close(()=>process.exit(0)));
