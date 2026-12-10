@@ -2471,7 +2471,8 @@ function renderReviews() {
     if (profileContent) profileContent.hidden = false;
     if (authFields) authFields.hidden = true;
     if (signout) signout.hidden = false;
-    if (uploadPanel) uploadPanel.hidden = false;
+    // Upload form is shown only inside the workspace modal after an explicit button press.
+    if (uploadPanel) uploadPanel.hidden = true;
     setAccountMessage("Выполнен вход: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
     try {
       await loadCloudProfile(unheardCurrentUser);
