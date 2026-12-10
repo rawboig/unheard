@@ -2344,30 +2344,58 @@ function renderReviews() {
     renderMySubmissions(await signedTrackRows(data||[]));
   }
 
-  function renderModerationQueue(rows) {
+  function renderModerationQueue(payload) {
     const canModerate=verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role));
     $("#open-moderation").hidden=!canModerate;
-    $("#moderation-count").textContent=String(rows.length);
-    $("#moderation-latest").textContent=rows.length?"Последняя заявка: "+(rows[rows.length-1].title||"Без названия"):"Новых заявок нет";
-    $("#moderation-queue").innerHTML = rows.length ? rows.map((track)=>`<article class="moderation-item">
-      <strong>${escapeHtml(track.title)}</strong>
-      <div class="submission-meta">${escapeHtml(track.artist_name||"")} · ${escapeHtml(track.genre||"Без жанра")} · ${(Number(track.file_size||0)/1048576).toFixed(1)} МБ</div>
-      <div class="submission-meta">${escapeHtml(track.file_name||"")}</div>
-      ${track.audio_signed_url ? `<audio controls preload="none" style="width:100%;margin-top:10px" src="${escapeHtml(track.audio_signed_url)}"></audio>` : ""}
+    const albumRows=payload.albums||[],trackRows=payload.tracks||[],total=albumRows.length+trackRows.length;
+    $("#moderation-count").textContent=String(total);
+    $("#moderation-latest").textContent=total?"Последняя заявка: "+(albumRows[albumRows.length-1]?.title||trackRows[trackRows.length-1]?.title||"Без названия"):"Новых заявок нет";
+    const albumHtml=albumRows.map(album=>{const list=(album.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean);
+      return `<article class="moderation-item"><strong>АЛЬБОМ · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · ${list.length} треков</div>
+       ${album.description?`<p class="small-note">${escapeHtml(album.description)}</p>`:""}
+       ${list.map((track,i)=>`<div class="submission-meta">${i+1}. ${escapeHtml(track.title)} · ${escapeHtml(track.file_name||"")}</div>${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:7px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}`).join("")}
+       <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-album-note="${album.id}"></textarea>
+       <div class="moderation-actions"><button class="primary" type="button" data-moderate-album="approve" data-album-id="${album.id}">Одобрить весь альбом</button><button class="studio-secondary" type="button" data-moderate-album="reject" data-album-id="${album.id}">Отклонить весь альбом</button></div></article>`;
+    }).join("");
+    const trackHtml=trackRows.map(track=>`<article class="moderation-item"><strong>${escapeHtml(track.title)}</strong><div class="submission-meta">${escapeHtml(track.artist_name||"")} · ${escapeHtml(track.genre||"Без жанра")} · ${(Number(track.file_size||0)/1048576).toFixed(1)} МБ</div><div class="submission-meta">${escapeHtml(track.file_name||"")}</div>
+      ${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:10px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}
       <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-moderation-note="${track.id}"></textarea>
-      <div class="moderation-actions">
-        <button class="primary" type="button" data-moderate="approve" data-track-id="${track.id}">Одобрить</button>
-        <button class="studio-secondary" type="button" data-moderate="reject" data-track-id="${track.id}">Отклонить</button>
-      </div></article>`).join("") : `<p class="small-note">Очередь модерации пуста.</p>`;
+      <div class="moderation-actions"><button class="primary" type="button" data-moderate="approve" data-track-id="${track.id}">Одобрить</button><button class="studio-secondary" type="button" data-moderate="reject" data-track-id="${track.id}">Отклонить</button></div></article>`).join("");
+    $("#moderation-queue").innerHTML=total?albumHtml+trackHtml:`<p class="small-note">Очередь модерации пуста.</p>`;
   }
 
   async function loadModerationQueue() {
     if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
-    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,feat,genre,file_name,file_size,audio_path,created_at")
-      .eq("status","pending").order("created_at",{ascending:true});
-    if(error) throw error;
-    moderationLatestSeen=data?.length?data[data.length-1].id:null;
-    renderModerationQueue(await signedTrackRows(data||[]));
+    const [{data:albumsData,error:albumsError},{data:tracksData,error:tracksError}]=await Promise.all([
+      unheardSupabase.from("albums").select("id,title,artist_name,description,created_at,album_tracks(position,tracks(id,title,file_name,file_size,audio_path,cover_path,mime_type))").eq("status","pending").order("created_at",{ascending:true}),
+      unheardSupabase.from("tracks").select("id,title,artist_name,feat,genre,file_name,file_size,audio_path,created_at").eq("status","pending").order("created_at",{ascending:true})
+    ]);
+    if(albumsError)throw albumsError;if(tracksError)throw tracksError;
+    const albumTrackIds=new Set((albumsData||[]).flatMap(album=>(album.album_tracks||[]).map(row=>String(row.tracks?.id||""))));
+    const standalone=(tracksData||[]).filter(track=>!albumTrackIds.has(String(track.id)));
+    const signedAlbums=await Promise.all((albumsData||[]).map(async album=>{
+      const ordered=(album.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(row=>row.tracks).filter(Boolean);
+      const signed=await signedTrackRows(ordered);
+      return {...album,album_tracks:ordered.map((track,i)=>({position:i+1,tracks:signed[i]}))};
+    }));
+    moderationLatestSeen=standalone.length?standalone[standalone.length-1].id:(albumsData||[]).at(-1)?.id||null;
+    renderModerationQueue({albums:signedAlbums,tracks:await signedTrackRows(standalone)});
+  }
+
+  async function moderateAlbum(id,decision) {
+    const noteNode=document.querySelector('[data-album-note="'+id+'"]');
+    const {error}=await unheardSupabase.rpc("review_album_submission",{p_album_id:id,p_decision:decision,p_note:(noteNode?.value||"").trim()||null});
+    if(error){toast("Не удалось изменить статус альбома: "+error.message);return;}
+    await Promise.all([loadPublicTracks(),loadPublicAlbums(),loadMySubmissions(),loadModerationQueue()]);
+    toast(decision==="approve"?"Альбом и все его треки опубликованы.":"Альбом и все его треки отклонены.");
+  }
+
+  async function moderateTrack(id,decision) {
+    const noteNode=document.querySelector('[data-moderation-note="'+id+'"]');
+    const {error}=await unheardSupabase.from("tracks").update({status:decision==="approve"?"approved":"rejected",moderation_note:decision==="approve"?null:((noteNode?.value||"").trim()||"Не соответствует правилам публикации."),reviewed_at:new Date().toISOString(),reviewed_by:unheardCurrentUser.id}).eq("id",id).eq("status","pending");
+    if(error){toast("Не удалось изменить статус: "+error.message);return;}
+    await Promise.all([loadPublicTracks(),loadMySubmissions(),loadModerationQueue()]);
+    toast(decision==="approve"?"Трек опубликован.":"Трек отклонён.");
   }
 
   function startModerationFallback() {
@@ -2683,6 +2711,8 @@ function renderReviews() {
     } finally { telegramLinkButton.disabled = false; }
   });
   $("#moderation-queue").addEventListener("click",(event)=>{
+    const albumButton=event.target.closest("[data-moderate-album]");
+    if(albumButton){moderateAlbum(albumButton.dataset.albumId,albumButton.dataset.moderateAlbum);return;}
     const button=event.target.closest("[data-moderate]");
     if(button) moderateTrack(button.dataset.trackId,button.dataset.moderate);
   });
