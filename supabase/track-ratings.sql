@@ -112,3 +112,48 @@ create policy "Users remove own favorites"
   using (auth.uid() = user_id);
 
 grant select, insert, delete on public.track_favorites to authenticated;
+
+
+-- Rating totals are maintained only by the trigger, never by artist-side edits.
+create or replace function public.protect_track_rating_stats()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    new.average_score := old.average_score;
+    new.rating_count := old.rating_count;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_track_rating_stats_before_update on public.tracks;
+create trigger protect_track_rating_stats_before_update
+before update on public.tracks
+for each row execute function public.protect_track_rating_stats();
+
+-- A rating may only be submitted for a publicly published track.
+drop policy if exists "Users add own track rating" on public.track_ratings;
+create policy "Users add own track rating"
+  on public.track_ratings for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.tracks t
+      where t.id = track_id and t.status = 'published'
+    )
+  );
+
+drop policy if exists "Users update own track rating" on public.track_ratings;
+create policy "Users update own track rating"
+  on public.track_ratings for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.tracks t
+      where t.id = track_id and t.status = 'published'
+    )
+  );
