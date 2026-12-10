@@ -2492,7 +2492,9 @@ function renderReviews() {
       renderReleases();
       renderPortfolio();
       verifiedCloudRoles = [];
-      if (accountPanel) accountPanel.hidden = false;\n      const telegramPanel = $("#telegram-link-panel");\n      if (telegramPanel) telegramPanel.hidden = true;
+      if (accountPanel) accountPanel.hidden = false;
+      const telegramPanel = $("#telegram-link-panel");
+      if (telegramPanel) telegramPanel.hidden = true;
       if (profileContent) profileContent.hidden = true;
       if (uploadPanel) uploadPanel.hidden = true;
       if (authFields) authFields.hidden = false;
@@ -2500,7 +2502,9 @@ function renderReviews() {
       setAccountMessage("Создай аккаунт или войди, чтобы сохранять профиль в общей базе.", "НЕ ВОЙДЕН");
       return;
     }
-    if (accountPanel) accountPanel.hidden = true;\n    const telegramPanel = $("#telegram-link-panel");\n    if (telegramPanel) telegramPanel.hidden = false;
+    if (accountPanel) accountPanel.hidden = true;
+    const telegramPanel = $("#telegram-link-panel");
+    if (telegramPanel) telegramPanel.hidden = false;
     $("#open-upload").hidden = false;
     $("#open-submissions").hidden = false;
     if (profileContent) profileContent.hidden = false;
