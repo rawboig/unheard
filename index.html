@@ -425,6 +425,19 @@
   .portfolio-demo { margin-top:7px; color:#81818b; font-size:9px; }
   .profile-edit-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
   .profile-edit-grid .studio-control { min-width:0; }
+  .soundcloud-tools { margin:16px 0; padding:15px; border:1px solid var(--border); border-radius:var(--card-radius); background:var(--card); }
+  .soundcloud-tools h3 { margin-bottom:7px; }
+  .soundcloud-form { display:flex; gap:8px; margin-top:12px; }
+  .soundcloud-form input { min-width:0; flex:1; }
+  .soundcloud-status { min-height:18px; margin-top:9px; color:var(--muted); font-size:11px; line-height:1.5; }
+  .soundcloud-list { display:grid; gap:12px; margin-top:12px; }
+  .soundcloud-track { overflow:hidden; padding:10px; border:1px solid var(--border); border-radius:14px; background:var(--inner); }
+  .soundcloud-track-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
+  .soundcloud-track-title { min-width:0; overflow-wrap:anywhere; font-size:13px; font-weight:700; }
+  .soundcloud-track iframe { display:block; width:100%; height:166px; border:0; border-radius:10px; background:#17171a; }
+  .soundcloud-remove { flex:0 0 auto; padding:6px 9px; border:1px solid #494950; border-radius:18px; background:#242427; color:#c8c8cf; font-size:10px; }
+  @media(max-width:390px) { .soundcloud-form { flex-direction:column; } .soundcloud-form button { width:100%; } }
+
   @media(max-width:390px) { .profile-banner{height:125px}.profile-identity{padding-right:12px;padding-left:12px}.profile-avatar-wrap,.profile-avatar-large{width:78px;height:78px;flex-basis:78px}.profile-identity-row{margin-top:-38px}.profile-name-block h2{font-size:18px}.portfolio-grid{gap:8px} }
 
   .review { padding: 6px; }
@@ -827,6 +840,17 @@
           </div>
           <p class="small-note" style="margin:10px 0 0;font-size:10px">IQ — это репутация за полезный вклад, а не показатель интеллекта. Прослушивания и обычные оценки не дают IQ; снижение возможно только за подтверждённые нарушения.</p>
         </div>
+      </div>
+
+      <div class="soundcloud-tools" id="soundcloud-add-panel" hidden>
+        <h3>Добавить музыку из SoundCloud</h3>
+        <p class="small-note" style="margin:5px 0 0">Вставь ссылку на трек — он сохранится в твоём профиле и появится здесь с плеером.</p>
+        <form class="soundcloud-form" id="soundcloud-form">
+          <input class="field" id="soundcloud-url" type="url" inputmode="url" placeholder="https://soundcloud.com/..." autocomplete="url" required>
+          <button class="primary" id="soundcloud-submit" type="submit">Добавить трек</button>
+        </form>
+        <p class="soundcloud-status" id="soundcloud-status" aria-live="polite"></p>
+        <div class="soundcloud-list" id="soundcloud-track-list"></div>
       </div>
 
       <div class="portfolio-head">
@@ -1540,6 +1564,113 @@
   // Облачный аккаунт UNHEARD: Supabase Auth + синхронизация безопасных полей профиля.
   let unheardSupabase = null;
   let unheardCurrentUser = null;
+  let unheardSoundCloudTracks = [];
+
+  function soundCloudEmbedUrl(rawUrl) {
+    let parsed;
+    try { parsed = new URL(String(rawUrl || "").trim()); } catch (_) { return null; }
+    const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+    if (parsed.protocol !== "https:" || !["soundcloud.com", "on.soundcloud.com"].includes(host)) return null;
+    return "https://w.soundcloud.com/player/?" + new URLSearchParams({
+      url: parsed.href, color: "%23c8ff35", auto_play: "false", hide_related: "true",
+      show_comments: "false", show_user: "true", show_reposts: "false", visual: "true"
+    }).toString();
+  }
+
+  function renderSoundCloudTracks() {
+    const list = $("#soundcloud-track-list");
+    if (!list) return;
+    list.replaceChildren();
+    unheardSoundCloudTracks.forEach((track) => {
+      const embedUrl = soundCloudEmbedUrl(track.audio_url);
+      if (!embedUrl) return;
+      const card = document.createElement("article");
+      card.className = "soundcloud-track";
+      const head = document.createElement("div");
+      head.className = "soundcloud-track-head";
+      const title = document.createElement("div");
+      title.className = "soundcloud-track-title";
+      title.textContent = track.title || "SoundCloud-трек";
+      const remove = document.createElement("button");
+      remove.className = "soundcloud-remove";
+      remove.type = "button";
+      remove.textContent = "Удалить";
+      remove.addEventListener("click", () => removeSoundCloudTrack(track.id));
+      head.append(title, remove);
+      const frame = document.createElement("iframe");
+      frame.src = embedUrl;
+      frame.title = "SoundCloud player: " + (track.title || "трек");
+      frame.loading = "lazy";
+      frame.allow = "autoplay";
+      card.append(head, frame);
+      list.append(card);
+    });
+  }
+
+  async function loadSoundCloudTracks() {
+    if (!unheardSupabase || !unheardCurrentUser) return;
+    const { data, error } = await unheardSupabase.from("tracks")
+      .select("id,title,audio_url,created_at")
+      .eq("artist_id", unheardCurrentUser.id)
+      .eq("status", "published")
+      .not("audio_url", "is", null)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    unheardSoundCloudTracks = (data || []).filter((track) => soundCloudEmbedUrl(track.audio_url));
+    renderSoundCloudTracks();
+  }
+
+  async function removeSoundCloudTrack(trackId) {
+    if (!unheardSupabase || !unheardCurrentUser) return;
+    const { error } = await unheardSupabase.from("tracks").delete()
+      .eq("id", trackId).eq("artist_id", unheardCurrentUser.id);
+    if (error) {
+      $("#soundcloud-status").textContent = "Не удалось удалить трек: " + error.message;
+      return;
+    }
+    unheardSoundCloudTracks = unheardSoundCloudTracks.filter((track) => track.id !== trackId);
+    renderSoundCloudTracks();
+    $("#soundcloud-status").textContent = "Трек удалён из портфолио.";
+  }
+
+  async function addSoundCloudTrack(event) {
+    event.preventDefault();
+    const input = $("#soundcloud-url");
+    const button = $("#soundcloud-submit");
+    const status = $("#soundcloud-status");
+    const rawUrl = input.value.trim();
+    if (!soundCloudEmbedUrl(rawUrl)) {
+      status.textContent = "Нужна HTTPS-ссылка на soundcloud.com или on.soundcloud.com.";
+      return;
+    }
+    if (!unheardSupabase || !unheardCurrentUser) {
+      status.textContent = "Сначала войди в аккаунт UNHEARD.";
+      return;
+    }
+    button.disabled = true;
+    status.textContent = "Сохраняем трек…";
+    try {
+      const pathPart = new URL(rawUrl).pathname.split("/").filter(Boolean).pop() || "";
+      const guessedTitle = decodeURIComponent(pathPart).replace(/[-_]+/g, " ").slice(0, 100) || "SoundCloud-трек";
+      const { data, error } = await unheardSupabase.from("tracks").insert({
+        artist_id: unheardCurrentUser.id,
+        title: guessedTitle,
+        genre: "SoundCloud",
+        audio_url: rawUrl,
+        status: "published"
+      }).select("id,title,audio_url,created_at").single();
+      if (error) throw error;
+      unheardSoundCloudTracks = [data, ...unheardSoundCloudTracks];
+      renderSoundCloudTracks();
+      input.value = "";
+      status.textContent = "Готово — трек добавлен в твоё портфолио.";
+    } catch (error) {
+      status.textContent = "Не удалось добавить трек: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
 
   function setAccountMessage(message, status) {
     const messageNode = $("#account-message");
@@ -1592,7 +1723,11 @@
     unheardCurrentUser = session && session.user ? session.user : null;
     const authFields = $("#account-auth-fields");
     const signout = $("#account-signout");
+    const soundCloudPanel = $("#soundcloud-add-panel");
     if (!unheardCurrentUser) {
+      unheardSoundCloudTracks = [];
+      renderSoundCloudTracks();
+      if (soundCloudPanel) soundCloudPanel.hidden = true;
       if (authFields) authFields.hidden = false;
       if (signout) signout.hidden = true;
       setAccountMessage("Создай аккаунт или войди, чтобы сохранять профиль в общей базе.", "НЕ ВОЙДЕН");
@@ -1600,14 +1735,18 @@
     }
     if (authFields) authFields.hidden = true;
     if (signout) signout.hidden = false;
+    if (soundCloudPanel) soundCloudPanel.hidden = false;
     setAccountMessage("Выполнен вход: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
     try {
       await loadCloudProfile(unheardCurrentUser);
+      await loadSoundCloudTracks();
       setAccountMessage("Профиль синхронизирован: " + unheardCurrentUser.email, "ВЫ ВОШЛИ");
     } catch (error) {
       setAccountMessage("Вход выполнен, но профиль не загрузился: " + error.message, "ОШИБКА ПРОФИЛЯ");
     }
   }
+
+  $("#soundcloud-form").addEventListener("submit", addSoundCloudTrack);
 
   async function startCloudAccount() {
     const signup = $("#account-signup");
