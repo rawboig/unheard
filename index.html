@@ -1176,6 +1176,11 @@
             <input class="field" id="track-upload-title" maxlength="100" placeholder="Название трека" required>
             <input class="field" id="track-upload-artist" maxlength="80" placeholder="Исполнитель" required>
           </div>
+          <label class="studio-control" style="display:block">
+            <span>Feat. · совместный исполнитель</span>
+            <input class="field" id="track-upload-feat" maxlength="120" placeholder="@username или любой текст (необязательно)">
+            <span class="small-note">Укажи ID через @ или напиши имя в свободной форме. Например: @rawboyg, имя артиста или несколько имён.</span>
+          </label>
           <input class="field" id="track-upload-genre" maxlength="40" placeholder="Жанр">
           <textarea class="field" id="track-upload-description" maxlength="1000" rows="3" placeholder="Описание релиза (необязательно)"></textarea>
           <label class="upload-file">Обложка · JPG, PNG или WebP · до 5 МБ
@@ -1475,7 +1480,7 @@
       audio_error: includeAudio && row.audio_path && !audioMap.get(row.audio_path) ? (audioBatch.error?.message || "Signed URL missing") : null,
       cover_url: row.cover_path ? coverMap.get(row.cover_path) || null : null,
       cover_error: row.cover_path && !coverMap.get(row.cover_path) ? (coverBatch.error?.message || "Signed URL missing") : null,
-      artist: row.artist_name || row.profiles?.username || "UNHEARD artist",
+      artist: (row.artist_name || row.profiles?.username || "UNHEARD artist") + (row.feat ? " feat. " + row.feat : ""),
       score: Number(row.average_score || 0)
     }));
   }
@@ -1483,7 +1488,7 @@
   async function loadPublicTracks() {
     if (!unheardSupabase) return;
     const { data, error } = await unheardSupabase.from("tracks")
-      .select("id,artist_id,title,artist_name,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
+      .select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
       .eq("status", "approved").not("audio_path", "is", null)
       .order("created_at", { ascending: false });
     if (error) throw error;
@@ -2116,7 +2121,7 @@ function renderReviews() {
     document.body.style.overflow = "hidden";
     try {
       const { data, error } = await unheardSupabase.from("tracks")
-        .select("id,artist_id,title,artist_name,genre,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
+        .select("id,artist_id,title,artist_name,feat,genre,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
         .eq("artist_id", profile.id).eq("status", "approved").not("audio_path", "is", null)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -2230,7 +2235,7 @@ function renderReviews() {
   function renderMySubmissions(rows) {
     $("#my-submissions").innerHTML = rows.length ? rows.map((track) => `<article class="submission-item">
       <strong>${escapeHtml(track.title)}</strong>
-      <div class="submission-meta">${escapeHtml(track.artist_name || "")} · ${escapeHtml(track.genre || "Жанр не указан")}</div>
+      <div class="submission-meta">${escapeHtml(track.artist_name || "")}${track.feat ? " feat. " + escapeHtml(track.feat) : ""} · ${escapeHtml(track.genre || "Жанр не указан")}</div>
       <span class="submission-status">${track.status === "pending" ? "На проверке" : "Отклонён"}</span>
       ${track.moderation_note ? `<div class="submission-meta">Причина: ${escapeHtml(track.moderation_note)}</div>` : ""}
       ${track.audio_signed_url ? `<audio controls preload="none" style="width:100%;margin-top:10px" src="${escapeHtml(track.audio_signed_url)}"></audio>` : ""}
@@ -2239,7 +2244,7 @@ function renderReviews() {
 
   async function loadMySubmissions() {
     if (!unheardSupabase || !unheardCurrentUser) return;
-    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,status,moderation_note,audio_path,created_at")
+    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,feat,genre,status,moderation_note,audio_path,created_at")
       .eq("artist_id",unheardCurrentUser.id).in("status",["pending","rejected"]).order("created_at",{ascending:false});
     if(error) throw error;
     renderMySubmissions(await signedTrackRows(data||[]));
@@ -2264,7 +2269,7 @@ function renderReviews() {
 
   async function loadModerationQueue() {
     if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
-    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,genre,file_name,file_size,audio_path,created_at")
+    const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,feat,genre,file_name,file_size,audio_path,created_at")
       .eq("status","pending").order("created_at",{ascending:true});
     if(error) throw error;
     moderationLatestSeen=data?.length?data[data.length-1].id:null;
@@ -2276,7 +2281,7 @@ function renderReviews() {
     moderationPollTimer=setInterval(async()=>{
       if(document.hidden||!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
       try {
-        const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,created_at")
+        const {data,error}=await unheardSupabase.from("tracks").select("id,title,artist_name,feat,created_at")
           .eq("status","pending").order("created_at",{ascending:false}).limit(1).maybeSingle();
         if(error) throw error;
         if(data?.id && data.id!==moderationLatestSeen) {
@@ -2325,6 +2330,7 @@ function renderReviews() {
     const status=$("#track-upload-status"), button=$("#track-upload-submit");
     const audioFile=$("#track-audio-file").files[0], coverFile=$("#track-cover-file").files[0]||null;
     const title=$("#track-upload-title").value.trim(), artistName=$("#track-upload-artist").value.trim();
+    const feat=$("#track-upload-feat").value.trim();
     const genre=$("#track-upload-genre").value.trim(), description=$("#track-upload-description").value.trim();
     if(!unheardSupabase||!unheardCurrentUser){status.textContent="Сначала войди в аккаунт.";return;}
     const {data:verifiedAuth,error:verifiedAuthError}=await unheardSupabase.auth.getUser();
@@ -2342,7 +2348,7 @@ function renderReviews() {
     status.textContent="Создаём заявку…";
     try{
       const {data:created,error:createError}=await unheardSupabase.from("tracks").insert({
-        artist_id:unheardCurrentUser.id,title,artist_name:artistName,genre:genre||null,description:description||null,
+        artist_id:unheardCurrentUser.id,title,artist_name:artistName,feat:feat||null,genre:genre||null,description:description||null,
         file_name:audioFile.name,file_size:audioFile.size,mime_type:AUDIO_MIME[ext],status:"pending"
       }).select("id").single();
       if(createError) throw new Error(createError.message+" (проверенный user.id: "+unheardCurrentUser.id+"; artist_id отправлен тот же; status: pending)");
