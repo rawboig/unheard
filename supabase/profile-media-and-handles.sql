@@ -8,8 +8,7 @@ alter table public.profiles
 -- Give existing accounts stable, unique handles before enforcing uniqueness.
 update public.profiles
 set handle = coalesce(
-  nullif(regexp_replace(lower(username), '[^a-z0-9_]', '', 'g'), ''),
-  'artist'
+  left(coalesce(nullif(regexp_replace(lower(username), '[^a-z0-9_]', '', 'g'), ''), 'artist'), 13)
 ) || '_' || substr(replace(id::text, '-', ''), 1, 6)
 where handle is null or btrim(handle) = '';
 
@@ -35,7 +34,7 @@ begin
   values (
     new.id,
     coalesce(nullif(left(split_part(coalesce(new.email, ''), '@', 1), 24), ''), 'unheard_user'),
-    left(base_handle, 18) || '_' || substr(replace(new.id::text, '-', ''), 1, 6)
+    left(base_handle, 13) || '_' || substr(replace(new.id::text, '-', ''), 1, 6)
   )
   on conflict (id) do nothing;
   return new;
