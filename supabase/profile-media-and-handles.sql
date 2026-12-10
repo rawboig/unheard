@@ -7,9 +7,8 @@ alter table public.profiles
 
 -- Give existing accounts stable, unique handles before enforcing uniqueness.
 update public.profiles
-set handle = coalesce(
-  left(coalesce(nullif(regexp_replace(lower(username), '[^a-z0-9_]', '', 'g'), ''), 'artist'), 13)
-) || '_' || substr(replace(id::text, '-', ''), 1, 6)
+set handle = left(coalesce(nullif(regexp_replace(lower(username), '[^a-z0-9_]', '', 'g'), ''), 'artist'), 13)
+  || '_' || substr(replace(id::text, '-', ''), 1, 6)
 where handle is null or btrim(handle) = '';
 
 alter table public.profiles alter column handle set not null;
