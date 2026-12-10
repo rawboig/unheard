@@ -122,9 +122,8 @@ with check (
   )
 );
 
-create policy "Owners delete own tracks"
-on public.tracks for delete to authenticated
-using (auth.uid() = artist_id);
+-- Track deletion is intentionally reserved for the configured CEO account.
+-- The CEO-only policy is installed by ceo-track-deletion.sql.
 
 -- Do not allow the artist to approve their own track or forge moderation fields.
 create or replace function public.guard_track_moderation_fields()
