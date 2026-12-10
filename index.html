@@ -1395,7 +1395,7 @@
     activeGenre = genre;
     const filtered = tracks.filter((track) => (genre === "Все" || track.genre === genre) && (!homeSearchQuery || [track.title, track.artist, track.genre].join(" ").toLocaleLowerCase().includes(homeSearchQuery)));
     $("#releases").innerHTML = filtered.map((track) => `
-      <article class="release">
+      <article class="release" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
         ${cover(track)}
         <div class="release-body">
           <div class="release-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</div>
@@ -1699,6 +1699,15 @@ function renderReviews() {
     if (favoriteButton) { toggleFavorite(favoriteButton.dataset.favorite); return; }
     const trackButton = event.target.closest("[data-track]");
     if (trackButton) { openTrack(trackButton.dataset.track); return; }
+  });
+
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const card = event.target.closest('[data-track][role="button"]');
+    if (!card || event.target !== card) return;
+    event.preventDefault();
+    openTrack(card.dataset.track);
   });
 
   $("#criteria").addEventListener("input", updateTotal);
@@ -2107,7 +2116,7 @@ function renderReviews() {
       const publicTracks = await signedTrackRows(data || [], { includeAudio: false });
       const target = $("#public-profile-tracks");
       if (target) target.innerHTML = publicTracks.length ? publicTracks.map(track =>
-        '<article class="portfolio-card">' + cover(track, "portfolio-art") +
+        '<article class="portfolio-card" data-track="' + escapeHtml(track.id) + '" role="button" tabindex="0" aria-label="Открыть трек ' + escapeHtml(track.title) + '">' + cover(track, "portfolio-art") +
         '<div class="portfolio-card-overlay"><div class="portfolio-card-title">' + escapeHtml(track.title) +
         '</div><div class="portfolio-card-artist">' + escapeHtml(track.artist || profile.username) +
         '</div><div class="portfolio-card-rating"><strong>' +
