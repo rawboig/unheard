@@ -13,7 +13,7 @@ create table if not exists public.telegram_link_codes (
 alter table public.telegram_link_codes enable row level security;
 revoke all on public.telegram_link_codes from anon, authenticated;
 create or replace function public.create_telegram_link_code()
-returns text language plpgsql security definer set search_path = ''
+returns text language plpgsql security definer set search_path = public, extensions
 as $$
 declare plain_code text;
 begin
@@ -27,7 +27,7 @@ end; $$;
 revoke all on function public.create_telegram_link_code() from public;
 grant execute on function public.create_telegram_link_code() to authenticated;
 create or replace function public.redeem_telegram_link_code(p_code text,p_telegram_user_id bigint,p_telegram_chat_id bigint)
-returns uuid language plpgsql security definer set search_path = ''
+returns uuid language plpgsql security definer set search_path = public, extensions
 as $$
 declare target_user uuid; code_digest text;
 begin
