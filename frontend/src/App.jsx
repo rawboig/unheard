@@ -1,11 +1,45 @@
-import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
-import { MusicPlayer } from "@/components/ui/dither-music-player";
+import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+const MusicPlayer = lazy(() => import("@/components/ui/dither-music-player").then((module) => ({ default: module.MusicPlayer })));
 import { GlowCard } from "@/components/ui/spotlight-card";
 import EffortSlider from "@/components/ui/effort-slider";
 import MeshDriftBackground from "@/components/ui/mesh-drift-background";
 
 
 const DEFAULT_MESH_COLORS = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
+const CATALOG_CACHE_KEY = "unheard-catalog-cache-v2";
+
+function readCatalogCache() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(CATALOG_CACHE_KEY) || "null");
+    if (!cached || !Array.isArray(cached.tracks) || !Array.isArray(cached.albums)) return null;
+    const decorateTrack = (track) => ({
+      ...track, cover_url: null, audio_signed_url: null, audio_signed_expires_at: 0,
+      artist: (track.artist_name || "UNHEARD artist") + (track.feat ? " feat. " + track.feat : "")
+    });
+    return {
+      tracks: cached.tracks.map(decorateTrack),
+      albums: cached.albums.map((album) => ({
+        ...album, tracks: (album.tracks || []).map(decorateTrack), cover_url: null
+      }))
+    };
+  } catch { return null; }
+}
+
+function persistCatalogCache(tracks, albums) {
+  try {
+    const stripMedia = (track) => {
+      const { cover_url, audio_signed_url, audio_signed_expires_at, ...stored } = track;
+      return stored;
+    };
+    localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      tracks: tracks.slice(0, 300).map(stripMedia),
+      albums: albums.slice(0, 100).map((album) => ({
+        ...stripMedia(album), tracks: (album.tracks || []).map(stripMedia)
+      }))
+    }));
+  } catch (error) { console.warn("UNHEARD catalog cache could not be saved:", error); }
+}
 
 const EN_UI = {
   "Профиль":"Profile","Выйти":"Sign out","Фон включён":"Background on","Фон выключен":"Background off",
@@ -77,6 +111,11 @@ const EN_UI = {
 
 
 Object.assign(EN_UI, {
+  "ПОДПИСКИ":"FOLLOWING","ПОДПИСЧИКИ":"FOLLOWERS","ПОДПИСАТЬСЯ":"FOLLOW",
+  "ПОДПИСКА":"FOLLOWING","ПОДПИСЧИК":"FOLLOWER","ПОДПИСЧИКОВ":"FOLLOWERS",
+  "ПОДПИСОК":"FOLLOWING","РЕЛИЗЫ":"RELEASES","РЕЙТИНГ":"RATING","ТОП":"TOP",
+  "Подписка":"Following","Подписчики":"Followers","Подписок":"Following",
+  "Подписчиков":"Followers","Подписаться":"Follow","Топ.":"Top.",
   "Все":"All","Артист":"Artist","Закрыть":"Close","Период рейтинга":"Rating period","Тип рейтинга":"Rating type",
   "Очистить поиск":"Clear search","♡ В избранное":"♡ Add to favorites","♥ В избранном":"♥ In favorites",
   "Неизвестная ошибка":"Unknown error","Трек удалён.":"Track deleted.","Альбом удалён.":"Album deleted.",
@@ -151,6 +190,15 @@ function translateUiText(value, language) {
     if (value.startsWith(prefix)) return translated + value.slice(prefix.length);
   }
   if (value.startsWith("Не удалось обновить избранное: ")) return "Could not update favorites: " + value.slice("Не удалось обновить избранное: ".length);
+  const trimmed = value.trim();
+  if (trimmed) {
+    const normalized = trimmed.toLocaleLowerCase("ru-RU");
+    const entry = Object.entries(EN_UI).find(([key]) => key.toLocaleLowerCase("ru-RU") === normalized);
+    if (entry) {
+      const start = value.indexOf(trimmed);
+      return value.slice(0, start) + entry[1] + value.slice(start + trimmed.length);
+    }
+  }
   return value;
 }
 
@@ -294,6 +342,12 @@ export default function App() {
   const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
 
   useEffect(() => {
+    void import("@/components/ui/dither-music-player").catch((error) => {
+      console.warn("UNHEARD player chunk preload failed:", error);
+    });
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = language;
     try { localStorage.setItem("unheard-language", language); } catch {}
   }, [language]);
@@ -305,14 +359,15 @@ export default function App() {
     } catch {}
   }, [backgroundEnabled, backgroundColors, backgroundAutoColors]);
 
-  const [tracks, setTracks] = useState([]);
-  const [albums, setAlbums] = useState([]);
+  const [cachedCatalog] = useState(readCatalogCache);
+  const [tracks, setTracks] = useState(() => cachedCatalog?.tracks || []);
+  const [albums, setAlbums] = useState(() => cachedCatalog?.albums || []);
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("Все");
   const [activeView, setActiveView] = useState("discover");
   const [topType, setTopType] = useState("tracks");
   const [topPeriod, setTopPeriod] = useState("week");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedCatalog);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [playerTrack, setPlayerTrack] = useState(null);
