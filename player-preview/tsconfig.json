@@ -20,6 +20,6 @@
     "checkJs": false
   },
   "include": [
-    "player-preview/src"
+    "src"
   ]
 }
