@@ -530,6 +530,13 @@ export default function App() {
   const rankedAlbums = useMemo(() => [...albums].filter((album) => Number(album.rating_count) > 0 && (!topCutoff || new Date(album.created_at).getTime() >= topCutoff)).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [albums, topCutoff]);
   const viewTracks = activeView === "favorites" ? tracks.filter((track) => favoriteIds.includes(String(track.id))) : activeView === "top" ? (topType === "tracks" ? rankedTracks : []) : visibleTracks;
   const viewAlbums = activeView === "top" ? (topType === "albums" ? rankedAlbums : []) : activeView === "favorites" ? [] : visibleAlbums;
+  const iqValue = Math.max(0, Number(viewedProfile?.iq || 0));
+  const iqThresholds = [0, 100, 300, 600, 1000, 2000, 4000, 7000, 12000, 20000];
+  const iqLevel = iqThresholds.reduce((level, threshold, index) => iqValue >= threshold ? index + 1 : level, 1);
+  const iqFloor = iqThresholds[iqLevel - 1];
+  const iqCeiling = iqThresholds[iqLevel] || iqFloor;
+  const iqProgress = iqLevel >= 10 ? 100 : Math.max(0, Math.min(100, (iqValue - iqFloor) / (iqCeiling - iqFloor) * 100));
+  const roleLabels = { ceo: "CEO", moderator: "Модератор", artist: "Артист", curator: "Куратор", reviewer: "Рецензент", critic: "Критик", listener: "Слушатель" };
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -667,7 +674,10 @@ export default function App() {
           {currentUser?.id===viewedProfile.id?<button className="profile-edit-button" onClick={()=>{setEditName(profile?.username||"");setEditHandle(profile?.handle||"");setEditBio(profile?.bio||"");setEditOpen(true);}}>Редактировать</button>:<button className="profile-edit-button" disabled={!currentUser||followBusy} onClick={toggleFollow}>{socialCounts.isFollowing?"Вы подписаны ✓":"Подписаться"}</button>}
         </div>
         <div className="artist-stats"><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
-        {Number(viewedProfile.iq || 0) > 0 && <div className="artist-iq"><span>UNHEARD IQ</span><strong>{Number(viewedProfile.iq).toLocaleString("ru-RU")} IQ</strong></div>}
+        {(viewedProfile.roles?.length > 0 || iqValue > 0) && <div className="artist-status-panel">
+          {viewedProfile.roles?.length > 0 && <div className="artist-role-list">{viewedProfile.roles.map(role => <span className={role === "ceo" ? "artist-role ceo" : "artist-role"} key={role}>{roleLabels[role] || role}</span>)}</div>}
+          {iqValue > 0 && <div className="artist-iq"><div className="artist-iq-head"><span>UNHEARD IQ · УРОВЕНЬ {iqLevel}</span><strong>{iqValue.toLocaleString("ru-RU")} IQ</strong></div><div className="artist-iq-track"><span style={{width: iqProgress + "%"}} /></div><small>{iqLevel >= 10 ? "Максимальный уровень" : "До уровня " + (iqLevel + 1) + " · " + Math.max(0, iqCeiling - iqValue).toLocaleString("ru-RU") + " IQ"}</small></div>}
+        </div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
         {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
       </section>}
