@@ -1969,3 +1969,15 @@ button, input, textarea, select { font-family: inherit; }
   border-radius: 7px;
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.2);
 }
+
+
+/* Portfolio cards: keep one surface gradient, remove overlapping glow/reflection fills. */
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card.spotlight-card-glass::before {
+  content: none !important;
+  display: none !important;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d::before {
+  content: none !important;
+  display: none !important;
+}
