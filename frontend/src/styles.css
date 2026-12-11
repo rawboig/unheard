@@ -909,3 +909,34 @@ button, input, textarea, select { font-family: inherit; }
   inset: -10px;
   border-width: 10px;
 }
+
+
+/* Keep the cursor-following spotlight above the opaque release button surface. */
+.spotlight-release-card {
+  position: relative !important;
+  isolation: isolate;
+  overflow: visible !important;
+}
+.spotlight-release-card > .release-card {
+  position: relative;
+  z-index: 1;
+}
+.spotlight-release-card[data-glow]::before,
+.spotlight-release-card[data-glow]::after {
+  z-index: 4;
+  opacity: 1;
+  transition: opacity .12s ease;
+}
+.spotlight-release-card[data-glow]::before {
+  filter: brightness(2.4) drop-shadow(0 0 7px hsl(var(--hue, 220) 100% 70% / .65));
+}
+.spotlight-release-card[data-glow]::after {
+  filter: drop-shadow(0 0 4px rgba(255,255,255,.35));
+}
+.spotlight-release-card > [data-glow] {
+  z-index: 2;
+}
+.spotlight-release-card > .release-card,
+.spotlight-release-card > .release-card:hover {
+  background-clip: padding-box;
+}
