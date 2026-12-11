@@ -1,13 +1,16 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
+const projectRoot = fileURLToPath(new URL(".", import.meta.url));
+
 export default defineConfig({
-  root: resolve(__dirname, "player-preview"),
+  root: resolve(projectRoot, "player-preview"),
   plugins: [react(), tailwindcss()],
   build: {
-    outDir: resolve(__dirname, "dist/player-preview"),
+    outDir: resolve(projectRoot, "dist/player-preview"),
     emptyOutDir: true,
   },
   server: {
