@@ -6,6 +6,13 @@ import MeshDriftBackground from "@/components/ui/mesh-drift-background";
 import ReleaseDetailPage from "@/components/release-detail";
 
 
+const DOM_TRANSLATION_STATE = {
+  textOriginal: new WeakMap(),
+  textApplied: new WeakMap(),
+  attributeOriginal: new WeakMap(),
+  attributeApplied: new WeakMap()
+};
+
 const DEFAULT_MESH_COLORS = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
 const CATALOG_CACHE_KEY = "unheard-catalog-cache-v2";
 
@@ -308,6 +315,17 @@ Object.assign(EN_UI, {
   "Уровень":"Level"
 });
 
+Object.assign(EN_UI, {
+  "Удалить альбом «":"Delete album “",
+  "» и все его треки? Это действие нельзя отменить.":"” and all its tracks? This action cannot be undone.",
+  "Удалить трек «":"Delete track “",
+  "» без возможности восстановления?":"” permanently? This action cannot be undone.",
+  "Рецензия · ":"Review · ",
+  "Профиль артиста ":"Artist profile ",
+  "Открыть профиль артиста ":"Open artist profile ",
+  "Удалить альбом ":"Delete album ",
+  "Удалить трек ":"Delete track "
+});
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
 );
@@ -329,6 +347,11 @@ function translateUiText(value, language) {
   if (match) return `Cover: ${match[1]}`;
   if (value.startsWith("Не удалось сохранить оценку: ")) return "Could not save rating: " + value.slice("Не удалось сохранить оценку: ".length);
   const prefixes = [
+    ["Не удалось опубликовать рецензию: ", "Could not publish the review: "],
+    ["Не удалось присвоить ценность: ", "Could not assign album value: "],
+    ["Не удалось обновить предпочтения: ", "Could not update preferences: "],
+    ["Не удалось загрузить рецензии: ", "Could not load reviews: "],
+    ["Не удалось сохранить реакцию: ", "Could not save reaction: "],
     ["Не удалось удалить альбом: ", "Could not delete album: "],
     ["Не удалось удалить трек: ", "Could not delete track: "],
     ["Не удалось изменить статус альбома: ", "Could not update album status: "],
@@ -355,6 +378,12 @@ function translateUiText(value, language) {
       return value.slice(0, start) + translated + value.slice(start + trimmed.length);
     }
   }
+  if (value.startsWith("Удалить альбом «")) return value.replace(/^Удалить альбом «/, "Delete album “").replace(/» и все его треки\? Это действие нельзя отменить\.$/, "” and all its tracks? This action cannot be undone.");
+  if (value.startsWith("Удалить трек «")) return value.replace(/^Удалить трек «/, "Delete track “").replace(/» без возможности восстановления\?$/, "” permanently? This action cannot be undone.");
+  if (value.startsWith("Открыть профиль артиста ")) return "Open artist profile " + value.slice("Открыть профиль артиста ".length);
+  if (value.startsWith("Удалить альбом ")) return "Delete album " + value.slice("Удалить альбом ".length);
+  if (value.startsWith("Удалить трек ")) return "Delete track " + value.slice("Удалить трек ".length);
+  if (value.startsWith("Рецензия · ")) return "Review · " + value.slice("Рецензия · ".length);
   return value;
 }
 
@@ -600,6 +629,89 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = language;
     try { localStorage.setItem("unheard-language", language); } catch {}
+
+    const root = document.body;
+    if (!root) return undefined;
+    const translatableAttributes = ["aria-label", "aria-description", "title", "placeholder", "alt", "data-tooltip"];
+
+    const translateTextNode = (node) => {
+      if (!node || node.nodeType !== Node.TEXT_NODE) return;
+      const parent = node.parentElement;
+      if (!parent || parent.closest('script,style,textarea,input,[contenteditable="true"],.rd-crumbs-artist,.rd-crumbs > b,.rd-hero h1,.rd-artist-link b,.rd-track-row b,.rd-description,.rd-review-body,.rd-review-author,.card-text-stack h2,.card-artist,.artist-main h1,.artist-main p,.artist-bio,.rd-meta-chip,.rd-art-tag')) return;
+
+      const current = node.nodeValue || "";
+      let source = DOM_TRANSLATION_STATE.textOriginal.get(node);
+      if (source === undefined || DOM_TRANSLATION_STATE.textApplied.get(node) !== current) {
+        source = current;
+        DOM_TRANSLATION_STATE.textOriginal.set(node, source);
+      }
+      const translated = translateUiText(source, language);
+      if (translated !== current) {
+        DOM_TRANSLATION_STATE.textApplied.set(node, translated);
+        node.nodeValue = translated;
+      } else {
+        DOM_TRANSLATION_STATE.textApplied.set(node, current);
+      }
+    };
+
+    const translateElement = (element) => {
+      if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
+      let originals = DOM_TRANSLATION_STATE.attributeOriginal.get(element);
+      let applied = DOM_TRANSLATION_STATE.attributeApplied.get(element);
+      if (!originals) {
+        originals = new Map();
+        DOM_TRANSLATION_STATE.attributeOriginal.set(element, originals);
+      }
+      if (!applied) {
+        applied = new Map();
+        DOM_TRANSLATION_STATE.attributeApplied.set(element, applied);
+      }
+      translatableAttributes.forEach((attribute) => {
+        if (!element.hasAttribute(attribute)) return;
+        const current = element.getAttribute(attribute) || "";
+        let source = originals.get(attribute);
+        if (source === undefined || applied.get(attribute) !== current) {
+          source = current;
+          originals.set(attribute, source);
+        }
+        const translated = translateUiText(source, language);
+        if (translated !== current) element.setAttribute(attribute, translated);
+        applied.set(attribute, translated);
+      });
+    };
+
+    const translateSubtree = (node) => {
+      if (!node) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        translateTextNode(node);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+      if (node.nodeType === Node.ELEMENT_NODE) translateElement(node);
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_ALL);
+      let current;
+      while ((current = walker.nextNode())) {
+        if (current.nodeType === Node.TEXT_NODE) translateTextNode(current);
+        else if (current.nodeType === Node.ELEMENT_NODE) translateElement(current);
+      }
+    };
+
+    translateSubtree(root);
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        if (mutation.type === "characterData") translateTextNode(mutation.target);
+        else if (mutation.type === "attributes") translateElement(mutation.target);
+        else mutation.addedNodes.forEach(translateSubtree);
+      });
+    });
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: translatableAttributes
+    });
+    return () => observer.disconnect();
   }, [language]);
   useEffect(() => {
     try {
@@ -1861,7 +1973,7 @@ export default function App() {
   return (
     <>
       <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundAutoColors && (selected?.cover_url || playerTrack?.cover_url) ? artworkColors : backgroundColors} />
-      {localizeTree(page, language)}
+      {page}
     </>
   );
 }
