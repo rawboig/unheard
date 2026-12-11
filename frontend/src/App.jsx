@@ -1167,7 +1167,7 @@ export default function App() {
         <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => setActiveView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
         <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => setActiveView("top")}>Топ</button>
       </nav>
-      <section className="account-strip">
+      {!viewedProfile && <section className="account-strip">
         {currentUser && profile ? <div className="mini-profile">
           <div className="mini-avatar">{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : (profile.username || "U").slice(0,1).toUpperCase()}</div>
           <div className="mini-profile-copy"><strong>{profile.username || "UNHEARD user"}</strong><span>{profile.handle ? "@"+profile.handle : "Профиль UNHEARD"}</span></div>
@@ -1182,7 +1182,7 @@ export default function App() {
           <button type="button" className="auth-secondary" onClick={()=>submitAuth("signup")} disabled={authBusy}>Регистрация</button>
         </div>}
         {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
-      </section>
+      </section>}
       {socialList && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSocialList(null);}}>
         <section className="social-dialog glass3d" role="dialog" aria-modal="true" aria-label={socialList.kind==="followers"?"Подписчики":"Подписки"}>
           <button className="social-close" type="button" onClick={()=>setSocialList(null)} aria-label="Закрыть">×</button>
