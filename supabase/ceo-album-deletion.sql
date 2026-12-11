@@ -1,5 +1,7 @@
 -- UNHEARD: CEO-only deletion of a release and all tracks attached to it.
--- Run in Supabase SQL Editor after ceo-track-deletion.sql.
+-- Run this entire file in Supabase SQL Editor.
+-- The matching browser call is:
+-- supabase.rpc('delete_album_as_ceo', { p_album_id: releaseId })
 
 create or replace function public.delete_album_as_ceo(p_album_id uuid)
 returns void
@@ -20,8 +22,8 @@ begin
     raise exception 'Релиз не найден или уже удалён.';
   end if;
 
-  -- Tracks are removed together with the release; their ratings and favorites
-  -- are removed by the existing foreign-key cascades.
+  -- Remove attached tracks; dependent ratings/favorites are handled by
+  -- the existing foreign-key cascades.
   delete from public.tracks t
   where t.id in (
     select at.track_id from public.album_tracks at where at.album_id = p_album_id
@@ -34,8 +36,8 @@ $$;
 revoke all on function public.delete_album_as_ceo(uuid) from public;
 grant execute on function public.delete_album_as_ceo(uuid) to authenticated;
 
--- Let the verified CEO clean up storage objects after their database rows
--- have been deleted by the function above.
+-- Allow the configured CEO account to remove the release's audio and cover
+-- objects from the track-files bucket after the database rows are deleted.
 drop policy if exists "CEO can delete track files" on storage.objects;
 create policy "CEO can delete track files"
 on storage.objects
@@ -49,3 +51,6 @@ using (
     where p.id = auth.uid() and p.roles @> array['ceo']::text[]
   )
 );
+
+-- Make PostgREST pick up the new RPC immediately.
+notify pgrst, 'reload schema';
