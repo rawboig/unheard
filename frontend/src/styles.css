@@ -1981,3 +1981,16 @@ button, input, textarea, select { font-family: inherit; }
   content: none !important;
   display: none !important;
 }
+
+
+/* Small owner crown beside the account name; the CEO role stays internal. */
+.owner-crown {
+  display: inline-block;
+  width: .62em;
+  height: .52em;
+  margin-left: .32em;
+  color: #e7c779;
+  vertical-align: .16em;
+  filter: drop-shadow(0 1px 3px rgba(231, 199, 121, .24));
+  flex: none;
+}
