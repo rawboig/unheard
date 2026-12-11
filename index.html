@@ -1645,7 +1645,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
     <section id="top" class="page">
       <div class="section-head"><h1>Топ</h1></div>
-      <div class="filters" id="top-types"><button class="filter active" data-top-type="tracks">Треки</button><button class="filter" data-top-type="albums">Альбомы</button></div>
+      <div class="filters" id="top-types"><button class="filter active" data-top-type="tracks">Треки</button><button class="filter" data-top-type="albums">Синглы</button></div>
       <div class="filters" id="top-periods">
         <button class="filter active" data-period="week">Неделя</button>
         <button class="filter" data-period="month">Месяц</button>
@@ -2445,7 +2445,7 @@ function renderReviews() {
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
   $("#album-review-form").addEventListener("submit",async event=>{
-    event.preventDefault();if(!currentAlbum||!unheardCurrentUser||!unheardSupabase){$("#album-form-message").textContent="Войди в аккаунт, чтобы оценить альбом.";return;}
+    event.preventDefault();if(!currentAlbum||!unheardCurrentUser||!unheardSupabase){$("#album-form-message").textContent="Войди в аккаунт, чтобы оценить сингл.";return;}
     const values=[...document.querySelectorAll("[data-album-criterion]")].map(input=>Number(input.value));$("#album-submit-rating").disabled=true;$("#album-form-message").textContent="Сохраняем оценку…";
     const {error}=await unheardSupabase.from("album_ratings").upsert({album_id:currentAlbum.id,user_id:unheardCurrentUser.id,rhymes:values[0],structure:values[1],style:values[2],charisma:values[3],atmosphere:values[4]},{onConflict:"album_id,user_id"});
     $("#album-submit-rating").disabled=false;if(error){$("#album-form-message").textContent="Не удалось сохранить: "+error.message;return;}
@@ -2614,7 +2614,7 @@ function renderReviews() {
         <div class="portfolio-card-overlay">
           <div class="portfolio-card-title">${escapeHtml(album.title)}</div>
           <div class="portfolio-card-artist">${escapeHtml(album.artist_name || "UNHEARD artist")}</div>
-          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>${"СИНГЛ"} · ${(album.tracks || []).length} ТРЕК(А/ОВ)</span></div>
+          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>${"СИНГЛ"} · ${1 ТРЕК</span></div>
         </div>
       </article>`;
   }
@@ -3154,7 +3154,7 @@ function renderReviews() {
     $("#moderation-latest").textContent=total?"Последняя заявка: "+(albumRows[albumRows.length-1]?.title||trackRows[trackRows.length-1]?.title||"Без названия"):"Новых заявок нет";
     const albumHtml=albumRows.map(album=>{const list=(album.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean);
       const releaseLabel="СИНГЛ";
-      return `<article class="moderation-item"><strong>${releaseLabel} · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · ${list.length} треков</div>
+      return `<article class="moderation-item"><strong>${releaseLabel} · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · 1 трек</div>
        ${album.description?`<p class="small-note">${escapeHtml(album.description)}</p>`:""}
        ${list.map((track,i)=>`<div class="submission-meta">${i+1}. ${escapeHtml(track.title)} · ${escapeHtml(track.file_name||"")}</div>${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:7px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}`).join("")}
        <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-album-note="${album.id}"></textarea>
