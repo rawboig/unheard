@@ -109,9 +109,10 @@ if(p==="/telegram/setup"&&req.method==="GET"){if(!BOT||!HOOK_SECRET)return reply
 if(p==="/api/config")return reply(res,200,{supabaseUrl:process.env.SUPABASE_URL||"",supabasePublishableKey:process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||""});
 if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}let update;try{update=JSON.parse(raw||"{}");}catch(e){return reply(res,400,{ok:false,error:"Invalid JSON"});}reply(res,200,{ok:true});setImmediate(()=>{updateBot(update).catch(async e=>{console.error("Telegram update:",e);const chat=update?.message?.chat?.id;if(chat)await say(chat,"Ошибка обработки: "+String(e.message||e).slice(0,300)).catch(err=>console.error("Telegram error reply:",err));});});return;}
 if(p==="/app"){res.writeHead(302,{Location:"/","Cache-Control":"no-store"});return res.end();}
-if(p==="/"||p==="/index.html"||p.startsWith("/assets/")||p==="/app/"||p.startsWith("/app/assets/")){
+const isReleaseRoute=p==="/album"||p.startsWith("/album/")||p==="/track"||p.startsWith("/track/");
+if(p==="/"||p==="/index.html"||p.startsWith("/assets/")||p==="/app/"||p.startsWith("/app/assets/")||isReleaseRoute){
  const dist=path.join(__dirname,"frontend","dist");
- const relative=(p==="/"||p==="/index.html"||p==="/app/")?"index.html":p.startsWith("/app/")?p.slice("/app/".length):p.slice(1);
+ const relative=(p==="/"||p==="/index.html"||p==="/app/"||isReleaseRoute)?"index.html":p.startsWith("/app/")?p.slice("/app/".length):p.slice(1);
  const target=path.resolve(dist,relative);
  if(!target.startsWith(path.resolve(dist)+path.sep)){res.writeHead(400);return res.end("Bad path");}
  const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".ico":"image/x-icon",".woff":"font/woff",".woff2":"font/woff2"};
