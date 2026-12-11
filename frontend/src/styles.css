@@ -1952,3 +1952,20 @@ button, input, textarea, select { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .mesh-drift-canvas { opacity: .8; }
 }
+
+
+/* Artwork-reactive palette preview */
+.background-auto-toggle {
+  margin-top: 12px;
+}
+.background-palette-preview .background-color-row {
+  grid-template-columns: 1fr 38px 78px;
+}
+.background-color-swatch {
+  display: block;
+  width: 34px;
+  height: 28px;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.2);
+}
