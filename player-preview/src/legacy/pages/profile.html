@@ -1,0 +1,183 @@
+<section id="profile" class="page">
+      <div class="section-head">
+        <h1>Профиль</h1>
+        
+      </div>
+
+      <div class="panel" id="account-panel">
+        <div class="section-head"><h2>Аккаунт UNHEARD</h2><span class="demo-badge" id="account-status">НЕ ВОЙДЕН</span></div>
+        <p class="small-note" id="account-message">Создай аккаунт или войди, чтобы сохранять профиль в общей базе.</p>
+        <div id="account-auth-fields">
+          <div class="studio-control"><label for="account-email">Электронная почта</label><input class="field" id="account-email" type="email" autocomplete="email" placeholder="name@example.com"></div>
+          <div class="studio-control"><label for="account-password">Пароль</label><input class="field" id="account-password" type="password" autocomplete="current-password" minlength="8" placeholder="Не менее 8 символов"></div>
+          <div class="profile-edit-actions"><button class="primary" id="account-signin">Войти</button><button class="studio-secondary" id="account-signup">Создать аккаунт</button></div>
+        </div>
+      </div>
+
+      <div class="panel" id="telegram-link-panel" hidden style="margin-top:12px">
+        <div class="section-head"><h2>Telegram-загрузка</h2><span class="demo-badge">UNHEARD BOT</span></div>
+        <p class="small-note">Привяжи Telegram к аккаунту. Код одноразовый и действует 10 минут.</p>
+        <button class="studio-secondary" id="telegram-link-generate" type="button">Создать код привязки</button>
+        <div id="telegram-link-result" class="small-note" aria-live="polite" style="margin-top:10px"></div>
+      </div>
+      <div id="profile-content" hidden>
+      <div class="profile-shell">
+        <div class="profile-account-actions"><button class="studio-secondary" id="profile-share-button" type="button">Поделиться</button><button class="studio-secondary" id="open-profile-settings" type="button">Настроить профиль</button><button class="studio-secondary" id="account-signout" hidden>Выйти</button></div>
+        <div class="profile-banner" id="profile-banner">
+          <div class="profile-banner-tools">
+            <label class="profile-upload">Обложка
+              <input id="profile-banner-input" type="file" accept="image/*,video/mp4,video/quicktime,video/webm">
+            </label>
+          </div>
+        </div>
+        <div class="profile-identity">
+          <div class="profile-identity-row">
+            <div class="profile-avatar-wrap">
+              <div class="profile-avatar-large" id="profile-avatar-view">U</div>
+            </div>
+            <div class="profile-name-block">
+              <h2 id="profile-name-view">unheard_user</h2>
+              <div class="profile-handle" id="profile-handle-view">@unheard_user</div>
+            </div>
+            <label class="profile-upload">Аватар
+              <input id="profile-avatar-file" type="file" accept="image/*">
+            </label>
+          </div>
+          <p class="profile-bio" id="profile-bio-view">Пока здесь ничего не написано.</p>
+          <div class="profile-role-list" id="profile-roles"></div>
+          <div class="profile-social">
+            <span><strong id="profile-followers">0</strong>подписчики</span>
+            <span><strong id="profile-following">0</strong>подписки</span>
+          </div>
+          <div class="profile-iq">
+            <div class="profile-iq-top">
+              <div>
+                <div class="profile-iq-label">UNHEARD IQ · репутация</div>
+                <div class="profile-iq-value" id="profile-iq">0 IQ</div>
+              </div>
+              <span class="profile-level" id="profile-level">Уровень 1</span>
+            </div>
+            <div class="profile-iq-track"><div class="profile-iq-fill" id="profile-iq-fill"></div></div>
+            <div class="profile-iq-foot"><span id="profile-iq-next">До следующего уровня: 100 IQ</span><span id="profile-iq-progress">0%</span></div>
+          </div>
+          <p class="small-note" style="margin:10px 0 0;font-size:10px">IQ — это репутация за полезный вклад, а не показатель интеллекта. Прослушивания и обычные оценки не дают IQ; снижение возможно только за подтверждённые нарушения.</p>
+          <div class="profile-search panel" style="margin-top:16px">
+            <h3>Найти пользователя</h3>
+            <div class="profile-edit-actions">
+              <input class="field" id="profile-search-handle" maxlength="21" placeholder="@username" autocomplete="off">
+              <button class="studio-secondary" id="profile-search-button" type="button">Найти</button>
+            </div>
+            <div id="profile-search-result" class="small-note" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="profile-image-editor" hidden style="margin-top:12px">
+        <h3 id="profile-image-editor-title">Предпросмотр изображения</h3>
+        <div id="profile-image-preview-frame" style="width:100%;height:180px;overflow:hidden;border-radius:14px;background:#111;margin:10px 0">
+          <img id="profile-image-preview-img" alt="Предпросмотр" style="width:100%;height:100%;object-fit:cover;object-position:center">
+        </div>
+        <p class="small-note">Аватар будет обрезан по центру в квадрат. Шапка сохраняет пропорции и подгоняется под профиль.</p>
+        <div class="profile-edit-actions">
+          <button class="primary" id="profile-image-confirm" type="button">Сохранить изображение</button>
+          <button class="studio-secondary" id="profile-image-cancel" type="button">Отмена</button>
+        </div>
+      </div>
+
+      <div class="workspace-actions">
+        <button class="workspace-action accent" id="open-upload" type="button"><strong>＋ Загрузить трек</strong><span>Открыть форму нового релиза</span></button>
+        <button class="workspace-action" id="open-submissions" type="button"><strong>Мои заявки</strong><span>Статусы отправленных треков</span></button>
+        <button class="workspace-action" id="open-moderation" type="button" hidden><strong>Модерация · <span id="moderation-count">0</span></strong><span id="moderation-latest" class="moderation-latest">Очередь проверок</span></button>
+      </div>
+      <div class="panel" id="track-upload-panel" hidden>
+        <h2>Загрузить трек</h2>
+        <p class="small-note" style="margin:6px 0 0">Загрузи аудиофайл до 20 МБ, оформи релиз и отправь его на модерацию. До одобрения он виден только тебе.</p>
+        <form id="track-upload-form" class="upload-form">
+          <label class="upload-file">Аудиофайл · до 20 МБ
+            <input id="track-audio-file" type="file" accept=".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,audio/mpeg,audio/flac,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/opus" required>
+            <div class="upload-file-name" id="upload-audio-name">Файл ещё не выбран</div>
+          </label>
+          <div class="upload-grid">
+            <input class="field" id="track-upload-title" maxlength="100" placeholder="Название трека" required>
+            <input class="field" id="track-upload-artist" maxlength="80" placeholder="Исполнитель" required>
+          </div>
+          <label class="studio-control" style="display:block">
+            <span>Feat. · совместный исполнитель</span>
+            <input class="field" id="track-upload-feat" maxlength="120" placeholder="@username или любой текст (необязательно)">
+            <span class="small-note">Укажи ID через @ или напиши имя в свободной форме. Например: @rawboyg, имя артиста или несколько имён.</span>
+          </label>
+          <input class="field" id="track-upload-genre" maxlength="40" placeholder="Жанр">
+          <textarea class="field" id="track-upload-description" maxlength="1000" rows="3" placeholder="Описание релиза (необязательно)"></textarea>
+          <label class="upload-file">Обложка · JPG, PNG или WebP · до 5 МБ
+            <input id="track-cover-file" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif">
+            <div class="upload-file-name" id="upload-cover-name">Можно оставить без обложки</div>
+          </label>
+          <div class="upload-preview" id="upload-preview">
+            <div class="upload-preview-top">
+              <div class="upload-preview-art" id="upload-preview-art">UH</div>
+              <div class="upload-preview-copy">
+                <div class="upload-preview-kicker">UNHEARD · NEW RELEASE</div>
+                <div class="upload-preview-title" id="upload-preview-title">Название трека</div>
+                <div class="upload-preview-artist" id="upload-preview-artist">Имя исполнителя</div>
+                <span class="upload-preview-genre" id="upload-preview-genre">Жанр</span>
+              </div>
+            </div>
+            <div class="upload-preview-player" id="upload-preview-player">
+              <div class="upload-preview-placeholder" id="upload-preview-placeholder">Выбери аудиофайл — здесь появится плеер, чтобы проверить звук до отправки.</div>
+            </div>
+          </div>
+          <button class="primary" id="track-upload-submit" type="submit">Отправить на модерацию</button>
+        </form>
+        <p class="upload-status" id="track-upload-status" aria-live="polite"></p>
+      </div>
+      <div class="panel" id="my-submissions-panel" hidden>
+        <h2>Мои отправки</h2>
+        <div class="submission-list" id="my-submissions"></div>
+      </div>
+      <div class="panel" id="moderation-panel" hidden>
+        <h2>Очередь модерации</h2>
+        <div class="moderation-list" id="moderation-queue"></div>
+      </div>
+
+      <div class="portfolio-head">
+        <h2>Портфолио</h2>
+        <span class="muted" style="font-size:10px" id="portfolio-count">0 работ</span>
+      </div>
+      <div class="portfolio-grid" id="profile-portfolio"></div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="section-head"><h2>Редактировать профиль</h2></div>
+        <div class="studio-control">
+          <label for="profile-name-input">Псевдоним</label>
+          <input class="field" id="profile-name-input" maxlength="24" placeholder="Например, unheard_user">
+        </div>
+        <div class="studio-control">
+          <label for="profile-handle-input">Уникальный ID · @</label>
+          <input class="field" id="profile-handle-input" maxlength="20" placeholder="your_id" autocomplete="off">
+          <p class="small-note" id="profile-handle-help">ID уникален. Менять его можно один раз в 7 дней.</p>
+          <button class="studio-secondary" id="change-profile-handle" type="button">Изменить ID</button>
+        </div>
+        <div class="studio-control">
+          <label for="profile-bio-input">Описание</label>
+          <textarea class="field" id="profile-bio-input" maxlength="180" rows="3" placeholder="Расскажи о себе и своей музыке..."></textarea>
+        </div>
+        <div class="profile-edit-grid">
+          <div class="studio-control">
+            <label for="profile-avatar-input">Символ аватара</label>
+            <input class="field" id="profile-avatar-input" maxlength="2" placeholder="U">
+          </div>
+          
+        </div>
+        <div class="profile-edit-actions">
+          <button class="primary" id="save-profile">Сохранить</button>
+          <button class="studio-secondary" id="reset-profile">Сбросить</button>
+        </div>
+        <p class="message" id="profile-message" aria-live="polite"></p>
+      </div>
+
+      <div class="panel">
+        <h2>Мои рецензии</h2>
+        <div id="profile-reviews" class="profile-list"></div>
+      </div>
+      
+      </div>
+    </section>
