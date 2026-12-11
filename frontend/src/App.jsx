@@ -44,6 +44,15 @@ export default function App() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [playing, setPlaying] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+  const [socialList, setSocialList] = useState(null);
+  const [socialBusy, setSocialBusy] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -59,6 +68,22 @@ export default function App() {
         });
         if (!alive) return;
         setSupabase(client);
+        const { data: sessionData } = await client.auth.getSession();
+        if (sessionData?.session?.user) {
+          setCurrentUser(sessionData.session.user);
+          const { data: ownProfile } = await client.from("profiles")
+            .select("id,username,handle,bio,avatar_url,banner_url,iq,roles")
+            .eq("id", sessionData.session.user.id).maybeSingle();
+          if (ownProfile) setProfile(ownProfile);
+        }
+        const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
+          const user = session?.user || null;
+          setCurrentUser(user);
+          if (!user) setProfile(null);
+          else client.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles")
+            .eq("id", user.id).maybeSingle().then(({data}) => { if(data) setProfile(data); });
+        });
+        if (!alive) { authListener.subscription.unsubscribe(); return; }
 
         const [trackResult, albumResult] = await Promise.all([
           client.from("tracks")
@@ -107,6 +132,85 @@ export default function App() {
     return () => { alive = false; };
   }, []);
 
+  async function submitAuth(mode) {
+    if (!supabase) return;
+    if (!authEmail.trim() || authPassword.length < 8) { setAuthMessage("Укажи почту и пароль не короче 8 символов."); return; }
+    setAuthBusy(true); setAuthMessage("");
+    try {
+      const result = mode === "signup"
+        ? await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword })
+        : await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
+      if (result.error) throw result.error;
+      if (mode === "signup" && !result.data.session) setAuthMessage("Аккаунт создан. Подтверди почту, затем войди.");
+      else setAuthMessage("Вход выполнен.");
+    } catch (e) { setAuthMessage(e.message || "Ошибка авторизации."); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function signOut() {
+    if (!supabase) return;
+    setAuthBusy(true);
+    const { error } = await supabase.auth.signOut();
+    setAuthBusy(false);
+    if (error) setAuthMessage(error.message);
+    else { setCurrentUser(null); setProfile(null); setAuthMessage("Ты вышел из аккаунта."); }
+  }
+
+  async function showSocialList(kind) {
+    if (!supabase || !profile?.id) return;
+    setSocialBusy(true); setSocialList({ kind, users: [], error: "" });
+    try {
+      const field = kind === "followers" ? "follower_id" : "followed_id";
+      const targetField = kind === "followers" ? "followed_id" : "follower_id";
+      const { data: links, error } = await supabase.from("follows").select(field).eq(targetField, profile.id).limit(500);
+      if (error) throw error;
+      const ids = [...new Set((links || []).map(row => row[field]).filter(Boolean))];
+      if (!ids.length) { setSocialList({ kind, users: [], error: "" }); return; }
+      const { data: users, error: usersError } = await supabase.from("profiles")
+        .select("id,username,handle,avatar_url,bio").in("id", ids);
+      if (usersError) throw usersError;
+      const order = new Map(ids.map((id, index) => [id, index]));
+      setSocialList({ kind, users: (users || []).sort((a,b) => order.get(a.id)-order.get(b.id)), error: "" });
+    } catch (e) { setSocialList({ kind, users: [], error: e.message || "Не удалось загрузить список." }); }
+    finally { setSocialBusy(false); }
+  }
+
+  async function toggleFollow() {
+    if (!supabase || !currentUser || !profile || currentUser.id === profile.id) return;
+    setFollowBusy(true);
+    try {
+      const { data: existing, error: checkError } = await supabase.from("follows").select("follower_id")
+        .eq("follower_id", currentUser.id).eq("followed_id", profile.id).maybeSingle();
+      if (checkError) throw checkError;
+      const result = existing
+        ? await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("followed_id", profile.id)
+        : await supabase.from("follows").insert({ follower_id: currentUser.id, followed_id: profile.id });
+      if (result.error) throw result.error;
+      const { data: updated } = await supabase.from("profiles")
+        .select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("id", profile.id).maybeSingle();
+      if (updated) setProfile(updated);
+    } catch (e) { setAuthMessage(e.message || "Не удалось изменить подписку."); }
+    finally { setFollowBusy(false); }
+  }
+
+  const [socialCounts, setSocialCounts] = useState({ followers: 0, following: 0, isFollowing: false });
+  useEffect(() => {
+    let active = true;
+    async function refreshSocial() {
+      if (!supabase || !profile?.id) { setSocialCounts({followers:0,following:0,isFollowing:false}); return; }
+      const [followers, following, mine] = await Promise.all([
+        supabase.from("follows").select("follower_id", {count:"exact",head:true}).eq("followed_id",profile.id),
+        supabase.from("follows").select("followed_id", {count:"exact",head:true}).eq("follower_id",profile.id),
+        currentUser && currentUser.id !== profile.id
+          ? supabase.from("follows").select("follower_id").eq("follower_id",currentUser.id).eq("followed_id",profile.id).maybeSingle()
+          : Promise.resolve({data:null,error:null})
+      ]);
+      if(active) setSocialCounts({followers:followers.count||0,following:following.count||0,isFollowing:!!mine.data});
+    }
+    refreshSocial();
+    return () => { active=false; };
+  }, [supabase, profile?.id, currentUser?.id, profile?.followers]);
+
   const genres = useMemo(() => ["Все", ...new Set(tracks.map((track) => track.genre).filter(Boolean))], [tracks]);
   const visibleTracks = useMemo(() => tracks.filter((track) =>
     (genre === "Все" || track.genre === genre) &&
@@ -135,8 +239,36 @@ export default function App() {
     <main className="catalog-shell">
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
-        <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>
+        <div className="header-account">
+          {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
+        </div>
       </header>
+      <section className="account-strip">
+        {currentUser && profile ? <div className="mini-profile">
+          <div className="mini-avatar">{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : (profile.username || "U").slice(0,1).toUpperCase()}</div>
+          <div className="mini-profile-copy"><strong>{profile.username || "UNHEARD user"}</strong><span>{profile.handle ? "@"+profile.handle : "Профиль UNHEARD"}</span></div>
+          <div className="mini-social-counts">
+            <button type="button" onClick={() => showSocialList("followers")}><strong>{socialCounts.followers}</strong><span>подписчиков</span></button>
+            <button type="button" onClick={() => showSocialList("following")}><strong>{socialCounts.following}</strong><span>подписок</span></button>
+          </div>
+        </div> : <div className="auth-inline">
+          <input type="email" autoComplete="email" placeholder="Почта" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} />
+          <input type="password" autoComplete="current-password" placeholder="Пароль (от 8 символов)" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} />
+          <button type="button" onClick={()=>submitAuth("signin")} disabled={authBusy}>Войти</button>
+          <button type="button" className="auth-secondary" onClick={()=>submitAuth("signup")} disabled={authBusy}>Регистрация</button>
+        </div>}
+        {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
+      </section>
+      {socialList && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSocialList(null);}}>
+        <section className="social-dialog" role="dialog" aria-modal="true" aria-label={socialList.kind==="followers"?"Подписчики":"Подписки"}>
+          <button className="social-close" type="button" onClick={()=>setSocialList(null)} aria-label="Закрыть">×</button>
+          <p className="eyebrow">UNHEARD COMMUNITY</p><h2>{socialList.kind==="followers"?"Подписчики":"Подписки"}</h2>
+          {socialBusy ? <p className="state-message">Загружаем список…</p> : socialList.error ? <p className="state-message error-state">{socialList.error}</p> : socialList.users.length ? <div className="social-user-list">{socialList.users.map(user=><div className="social-user" key={user.id}>
+            <div className="social-user-avatar">{user.avatar_url?<img src={user.avatar_url} alt=""/>:(user.username||"U").slice(0,1).toUpperCase()}</div>
+            <div><strong>{user.username||"UNHEARD user"}</strong><span>{user.handle?"@"+user.handle:"Участник UNHEARD"}</span></div>
+          </div>)}</div> : <p className="state-message">Пока здесь никого нет.</p>}
+        </section>
+      </div>}
 
       <section className="catalog-heading">
         <div>
