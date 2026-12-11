@@ -716,7 +716,7 @@ export function useAudioEngine(
   React.useEffect(() => {
     if (typeof window === "undefined") return;
     const audio = new window.Audio();
-    audio.preload = "metadata";
+    audio.preload = "auto";
     audio.crossOrigin = "anonymous";
     audioRef.current = audio;
 
