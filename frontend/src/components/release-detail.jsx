@@ -23,13 +23,20 @@ const VALUE_LEVELS = [
 const REVIEW_MIN = 300;
 const REVIEW_MAX = 8500;
 
-function seasonLabel(value) {
-  const date = value ? new Date(value) : new Date();
-  const month = Number.isNaN(date.getTime()) ? 11 : date.getMonth();
-  if (month === 11 || month <= 1) return "Зима " + (month === 11 ? date.getFullYear() + 1 : date.getFullYear());
-  if (month <= 4) return "Весна " + date.getFullYear();
-  if (month <= 7) return "Лето " + date.getFullYear();
-  return "Осень " + date.getFullYear();
+function getReleaseFormat(item, isAlbum, tracks) {
+  if (!isAlbum) return "Трек";
+  const count = tracks.length;
+  if (count === 1) return "Сингл";
+  if (count === 2) return "Двойной сингл";
+  if (count >= 3 && count <= 4) return "EP";
+  if (count >= 5) return "Альбом";
+  const labels = {
+    single: "Сингл",
+    multi_single: "Двойной сингл",
+    ep: "EP",
+    album: "Альбом",
+  };
+  return labels[item?.release_type] || "Релиз";
 }
 
 function formatDate(value) {
@@ -147,6 +154,7 @@ export default function ReleaseDetailPage({
   listenUnlocked = true,
   onBack,
   onOpenTrack,
+  onOpenArtist,
   onPlayRelease,
   onToggleFavorite,
   isCeo = false,
@@ -501,6 +509,7 @@ export default function ReleaseDetailPage({
   const shownRatingsAvg = Math.round(stats.ratingsAvg || (myRatingValue ? myRatingValue * 0.9 : 0));
   const isFavorite = favoriteIds.includes(String(item?.id));
   const dateValue = formatDate(item?.created_at);
+  const releaseFormat = getReleaseFormat(item, isAlbum, tracks);
 
   return (
     <section className="release-detail-page rd-page" aria-label={isAlbum ? "Страница альбома" : "Страница трека"}>
@@ -520,23 +529,31 @@ export default function ReleaseDetailPage({
 
         <div className="rd-hero-body">
           <div className="rd-hero-meta">
-            <i className="rd-meta-dot" aria-hidden="true" />
-            <span>{isAlbum ? "Альбом" : "Трек"}</span>
-            <span>·</span>
-            <span>{dateValue}</span>
-            <span>·</span>
-            <span>Участник сезона</span>
-            <span className="rd-season-badge">{seasonLabel(item?.created_at)}</span>
+            <span className="rd-format-pill">{releaseFormat}</span>
+            {item?.genre && <span className="rd-meta-chip">{item.genre}</span>}
+            <span className="rd-meta-date">{dateValue}</span>
+            {isAlbum && tracks.length > 0 && (
+              <span className="rd-meta-count">{tracks.length} {scoreLabel(tracks.length, "трек", "трека", "треков")}</span>
+            )}
           </div>
 
           <h1>{item?.title}</h1>
 
           <div className="rd-artist-row">
             <span className="rd-avatar">{(artist || "U").slice(0, 1).toUpperCase()}</span>
-            <b>{artist}</b>
-            <VerifiedIcon />
+            <button
+              type="button"
+              className="rd-artist-link"
+              onClick={() => item?.artist_id && onOpenArtist?.(item.artist_id)}
+              disabled={!item?.artist_id || !onOpenArtist}
+              aria-label={"Открыть профиль артиста " + artist}
+            >
+              <b>{artist}</b>
+              <span>Профиль артиста <i aria-hidden="true">↗</i></span>
+            </button>
           </div>
 
+          {item?.description && <p className="rd-description">{item.description}</p>}
           {isAlbum && <p className="rd-prefs">{prefCount} в предпочтениях</p>}
 
           <div className="rd-hero-actions">
@@ -601,7 +618,13 @@ export default function ReleaseDetailPage({
         </div>
       )}
 
-      <h2 className="rd-workspace-title">Оценить работу</h2>
+      <div className="rd-section-heading">
+        <div>
+          <p className="rd-section-eyebrow">COMMUNITY SCORE</p>
+          <h2 className="rd-workspace-title">Оценка и рецензии</h2>
+        </div>
+        <span className="rd-scale-badge">90 POINT SCALE</span>
+      </div>
 
       <div className="rd-workspace">
         <aside className="rd-aside">
@@ -619,8 +642,8 @@ export default function ReleaseDetailPage({
           <div className="rd-player">
             <div className="rd-player-brand">
               <span className="rd-player-dot" aria-hidden="true" />
-              <b>Яндекс Музыка</b>
-              <span className="rd-player-note" aria-hidden="true">♪</span>
+              <b>UNHEARD PLAYER</b>
+              <span className="rd-player-note" aria-hidden="true">ORIGINAL AUDIO</span>
             </div>
             <div className="rd-player-release">
               <div className="rd-player-release-copy">
@@ -646,7 +669,7 @@ export default function ReleaseDetailPage({
                     <i aria-hidden="true"><InfoIcon /></i>
                   </button>
                 </li>
-              )) : <li className="rd-player-empty">Треклист пока пуст</li>}
+              )) : <li className="rd-player-empty">{isAlbum ? "Треклист пока пуст" : "Отдельный релиз без треклиста"}</li>}
             </ol>
             <button type="button" className="rd-player-open" onClick={playRelease}><PlayIcon />Открыть в моём плеере</button>
           </div>
@@ -663,8 +686,8 @@ export default function ReleaseDetailPage({
             <div className="rd-login">
               <span className="rd-login-icon"><PencilIcon /></span>
               <div className="rd-login-copy">
-                <b>Оценить работу могут участники РЗТ</b>
-                <p>Чтобы просмотреть данные и отправить рецензию, нужно войти в аккаунт.</p>
+                <b>Оценивать и рецензировать могут участники UNHEARD</b>
+                <p>Войдите в аккаунт, чтобы оставить оценку, опубликовать рецензию и участвовать в жизни релиза.</p>
               </div>
               <button type="button" className="rd-login-btn" onClick={() => { setAuthMessage(""); setAuthOpen(true); }}>Войти</button>
             </div>
