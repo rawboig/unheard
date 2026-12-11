@@ -298,8 +298,11 @@ function slugifyRelease(value) {
     .replace(/^-+|-+$/g, "") || "release";
 }
 
-function getReleasePath(item, kind) {
-  return "/" + kind + "/" + slugifyRelease(item?.title) + "--" + String(item?.id || "").slice(0, 8).toLowerCase();
+function getReleasePath(item, kind, collection = []) {
+  const slug = slugifyRelease(item?.title);
+  const duplicates = collection.filter((release) => slugifyRelease(release.title) === slug);
+  const suffix = duplicates.length > 1 ? "--" + String(item?.id || "").slice(0, 8).toLowerCase() : "";
+  return "/" + kind + "/" + slug + suffix;
 }
 
 function OwnerCrown() {
@@ -387,10 +390,12 @@ export default function App() {
       return;
     }
     const kind = match[1].toLowerCase();
-    const idSuffix = match[2].match(/--([a-f0-9]{8})$/i)?.[1];
-    if (!idSuffix) return;
     const source = kind === "album" ? albums : tracks;
-    const item = source.find((release) => String(release.id).toLowerCase().startsWith(idSuffix.toLowerCase()));
+    const idSuffix = match[2].match(/--([a-f0-9]{8})$/i)?.[1];
+    const routeSlug = match[2].replace(/--[a-f0-9]{8}$/i, "").toLowerCase();
+    const item = (idSuffix
+      ? source.find((release) => String(release.id).toLowerCase().startsWith(idSuffix.toLowerCase()))
+      : null) || source.find((release) => slugifyRelease(release.title) === routeSlug);
     if (!item) return;
     setSelected((current) => {
       if (!current || current.kind !== kind || String(current.id) !== String(item.id)) {
@@ -401,7 +406,8 @@ export default function App() {
   }, [routePath, albums, tracks]);
 
   function navigateRelease(item, kind) {
-    const nextPath = getReleasePath(item, kind);
+    const collection = kind === "album" ? albums : tracks;
+    const nextPath = getReleasePath(item, kind, collection);
     if (window.location.pathname !== nextPath) {
       window.history.pushState({ unheardRelease: true }, "", nextPath);
     }
