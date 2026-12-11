@@ -614,7 +614,7 @@ export default function App() {
   })), [playerQueue]);
 
   useEffect(() => {
-    const source = selected?.cover_url || playerTrack?.cover_url;
+    const source = playerDockOpen && playerTrack?.cover_url ? playerTrack.cover_url : (selected?.cover_url || playerTrack?.cover_url);
     let active = true;
     if (!source) {
       setArtworkColors(DEFAULT_MESH_COLORS);
@@ -646,7 +646,7 @@ export default function App() {
       image.onload = null;
       image.onerror = null;
     };
-  }, [selected?.cover_url, playerTrack?.cover_url]);
+  }, [selected?.cover_url, playerTrack?.cover_url, playerDockOpen]);
 
   useEffect(() => {
     if (!playerDockOpen || !playerDockAnchorElement) {
