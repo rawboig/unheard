@@ -116,7 +116,7 @@ function VerifiedIcon() {
 
 function Criterion({ label, value, onChange, disabled }) {
   return (
-    <div className={"rd-criterion" + (Number(value) === 10 ? " is-max" : "")} data-disabled={disabled ? "true" : "false"}>
+    <div className={"rd-criterion glass3d" + (Number(value) === 10 ? " is-max" : "")} data-disabled={disabled ? "true" : "false"}>
       <div className="rd-criterion-head">
         <span>{label}</span>
         <span className="rd-criterion-value">
@@ -147,6 +147,8 @@ function Criterion({ label, value, onChange, disabled }) {
 export default function ReleaseDetailPage({
   item,
   kind = "album",
+  artworkColors = [],
+  isPlayerOpen = false,
   supabase,
   currentUser,
   profile,
@@ -474,8 +476,8 @@ export default function ReleaseDetailPage({
     try { localStorage.removeItem(draftKey); } catch {}
   }
 
-  function playRelease() {
-    if (onPlayRelease) { onPlayRelease(); return; }
+  function playRelease(event) {
+    if (onPlayRelease) { onPlayRelease(event?.currentTarget || null); return; }
     if (tracks[0] && onOpenTrack) onOpenTrack(tracks[0]);
   }
 
@@ -510,10 +512,12 @@ export default function ReleaseDetailPage({
   const isFavorite = favoriteIds.includes(String(item?.id));
   const dateValue = formatDate(item?.created_at);
   const releaseFormat = getReleaseFormat(item, isAlbum, tracks);
+  const palette = Array.isArray(artworkColors) && artworkColors.length >= 4 ? artworkColors : ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
+  const paletteStyle = { "--rd-art-dark": palette[0], "--rd-art-mid": palette[1], "--rd-art-accent": palette[2], "--rd-art-light": palette[3] };
 
   return (
-    <section className="release-detail-page rd-page" aria-label={isAlbum ? "Страница альбома" : "Страница трека"}>
-      <nav className="rd-crumbs" aria-label="Хлебные крошки">
+    <section className="release-detail-page rd-page" style={paletteStyle} aria-label={isAlbum ? "Страница альбома" : "Страница трека"}>
+      <nav className="rd-crumbs glass3d" aria-label="Хлебные крошки">
         <button type="button" onClick={onBack}>Главная</button>
         <span>·</span>
         <span className="rd-crumbs-artist">{artist}</span>
@@ -521,7 +525,7 @@ export default function ReleaseDetailPage({
         <b>{item?.title}</b>
       </nav>
 
-      <div className="rd-hero">
+      <div className="rd-hero glass3d">
         <div className="rd-hero-art">
           {cover ? <img src={cover} alt={"Обложка: " + (item?.title || "")} /> : <span>{(item?.title || "UH").slice(0, 2).toUpperCase()}</span>}
           {item?.genre && <em className="rd-art-tag">{item.genre}</em>}
@@ -567,7 +571,7 @@ export default function ReleaseDetailPage({
                 {isFavorite ? "♥ В избранном" : "♡ В избранное"}
               </button>
             )}
-            <button type="button" className="rd-btn rd-btn-light" onClick={playRelease}>
+            <button type="button" className={"rd-btn rd-btn-light" + (isPlayerOpen ? " is-open" : "")} onClick={playRelease} aria-expanded={isPlayerOpen} aria-controls="unheard-player-dock">
               <PlayIcon />
               Слушать
             </button>
@@ -596,7 +600,7 @@ export default function ReleaseDetailPage({
       </div>
 
       {isAlbum && (
-        <div className="rd-value-strip">
+        <div className="rd-value-strip glass3d">
           <span className="rd-value-icon" aria-hidden="true">◎</span>
           <div className="rd-value-copy">
             <b>{winner ? "Ценность альбома: " + winner.label : "Ценность альбому ещё не присвоена"}</b>
@@ -628,7 +632,7 @@ export default function ReleaseDetailPage({
 
       <div className="rd-workspace">
         <aside className="rd-aside">
-          <div className="rd-rules">
+          <div className="rd-rules glass3d">
             <div className="rd-rules-head"><WarningIcon /><b>Правила написания рецензий</b></div>
             <ul>
               <li>без мата</li>
@@ -639,43 +643,35 @@ export default function ReleaseDetailPage({
             </ul>
           </div>
 
-          <div className="rd-player">
-            <div className="rd-player-brand">
-              <span className="rd-player-dot" aria-hidden="true" />
-              <b>UNHEARD PLAYER</b>
-              <span className="rd-player-note" aria-hidden="true">ORIGINAL AUDIO</span>
-            </div>
-            <div className="rd-player-release">
-              <div className="rd-player-release-copy">
-                <b>{item?.title}</b>
-                <span>{artist}</span>
-                <span className="rd-player-about" aria-hidden="true"><InfoIcon /></span>
+          {isAlbum && (
+            <div className="rd-tracklist-card glass3d">
+              <div className="rd-tracklist-head">
+                <div>
+                  <p>RELEASE TRACKLIST</p>
+                  <h3>Треклист</h3>
+                </div>
+                <span>{String(tracks.length).padStart(2, "0")} TRACKS</span>
               </div>
-              <div className="rd-player-cover">
-                {cover ? <img src={cover} alt="" /> : <span>UH</span>}
-              </div>
+              {tracks.length ? (
+                <ol className="rd-tracklist">
+                  {tracks.map((track, index) => (
+                    <li key={track.id || index}>
+                      <button type="button" className="rd-track-row" onClick={() => onOpenTrack?.(track)}>
+                        <span className="rd-track-index">{String(index + 1).padStart(2, "0")}</span>
+                        <b>{track.title || "Без названия"}</b>
+                        <span className="rd-track-arrow" aria-hidden="true">↗</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="rd-tracklist-empty">В этом релизе пока нет опубликованных треков.</p>
+              )}
             </div>
-            <div className="rd-player-controls">
-              <button type="button" className="rd-player-play" onClick={playRelease} aria-label="Слушать"><PlayIcon /></button>
-              <button type="button" className="rd-player-icon" onClick={() => onToggleFavorite?.(item)} aria-label="В избранное">{isFavorite ? "♥" : "♡"}</button>
-              <button type="button" className="rd-player-icon" aria-label="Поделиться" onClick={() => { if (navigator.share) navigator.share({ title: item?.title, url: location.href }).catch(() => {}); else navigator.clipboard?.writeText(location.href).catch(() => {}); }}>⤴</button>
-            </div>
-            <ol className="rd-player-tracks">
-              {tracks.length ? tracks.slice(0, 12).map((track, index) => (
-                <li key={track.id || index}>
-                  <button type="button" onClick={() => onOpenTrack?.(track)}>
-                    <span>{index + 1}</span>
-                    <b>{track.title}</b>
-                    <i aria-hidden="true"><InfoIcon /></i>
-                  </button>
-                </li>
-              )) : <li className="rd-player-empty">{isAlbum ? "Треклист пока пуст" : "Отдельный релиз без треклиста"}</li>}
-            </ol>
-            <button type="button" className="rd-player-open" onClick={playRelease}><PlayIcon />Открыть в моём плеере</button>
-          </div>
+          )}
         </aside>
 
-        <div className="rd-main">
+        <div className="rd-main glass3d">
           <div className="rd-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "reviews"} className={tab === "reviews" ? "active" : ""} onClick={() => setTab("reviews")}>Рецензии</button>
             <button type="button" role="tab" aria-selected={tab === "score"} className={tab === "score" ? "active" : ""} onClick={() => setTab("score")}>Оценка без рецензии</button>
@@ -683,7 +679,7 @@ export default function ReleaseDetailPage({
           </div>
 
           {!currentUser && (
-            <div className="rd-login">
+            <div className="rd-login glass3d">
               <span className="rd-login-icon"><PencilIcon /></span>
               <div className="rd-login-copy">
                 <b>Оценивать и рецензировать могут участники UNHEARD</b>
@@ -694,7 +690,7 @@ export default function ReleaseDetailPage({
           )}
 
           {tab === "reviews" && (
-            <div className="rd-editor">
+            <div className="rd-editor glass3d">
               <div className="rd-criteria">
                 {CRITERIA.map((criterion) => (
                   <Criterion
@@ -809,7 +805,7 @@ export default function ReleaseDetailPage({
               {loading && <p className="rd-empty">Загружаем рецензии…</p>}
               {!loading && !reviews.length && <p className="rd-empty">Пока нет рецензий. Станьте первым, кто оценит этот релиз.</p>}
               {reviews.map((review) => (
-                <article className="rd-review" key={review.id}>
+                <article className="rd-review glass3d" key={review.id}>
                   <header>
                     <span className="rd-review-ava">
                       {review.author?.avatar_url ? <img src={review.author.avatar_url} alt="" /> : (review.author?.username || "U").slice(0, 1).toUpperCase()}
