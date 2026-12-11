@@ -1,7 +1,112 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
 import { MusicPlayer } from "@/components/ui/dither-music-player";
 import { GlowCard } from "@/components/ui/spotlight-card";
 import EffortSlider from "@/components/ui/effort-slider";
+import MeshDriftBackground from "@/components/ui/mesh-drift-background";
+
+
+const DEFAULT_MESH_COLORS = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
+
+const EN_UI = {
+  "Профиль":"Profile","Выйти":"Sign out","Фон включён":"Background on","Фон выключен":"Background off",
+  "Настройки фона":"Background settings","Показывать фон":"Show background","Цвета фона":"Background colors",
+  "Глубокая тьма":"Deep base","Розовый":"Rose","Коралловый":"Coral","Светлый":"Highlight",
+  "Сбросить цвета":"Reset colors","Слушать":"Discover","Избранное":"Favorites","Топ":"Top",
+  "подписчиков":"followers","подписок":"following","Профиль UNHEARD":"UNHEARD profile",
+  "Почта":"Email","Пароль (от 8 символов)":"Password (8+ characters)","Войти":"Sign in",
+  "Регистрация":"Create account","Подписчики":"Followers","Подписки":"Following",
+  "Загружаем список…":"Loading list…","Участник UNHEARD":"UNHEARD member","Пока здесь никого нет.":"No one here yet.",
+  "Студия артиста":"Artist studio","Загрузка":"Upload","Мои заявки":"My submissions","Модерация":"Moderation",
+  "Аудиофайл · до 20 МБ":"Audio file · up to 20 MB","Название трека":"Track title","Исполнитель":"Artist",
+  "Имя артиста":"Artist name","Feat. · совместный исполнитель":"Feat. · featured artist","Жанр":"Genre",
+  "Например, Hip-hop":"For example, Hip-hop","Описание":"Description","Обложка · до 5 МБ":"Artwork · up to 5 MB",
+  "Загружаем…":"Uploading…","Отправить на модерацию":"Submit for moderation",
+  "Загрузка через Telegram":"Upload via Telegram","Привяжи Telegram и отправляй альбомы боту. Код действует 10 минут.":"Link Telegram and send albums to the bot. The code is valid for 10 minutes.",
+  "Создаём код…":"Generating code…","Создать код привязки":"Create link code","Открыть бота →":"Open bot →",
+  "Жанр не указан":"Genre not specified","На проверке":"Pending","Отклонён":"Rejected","Причина:":"Reason:",
+  "Пока нет заявок на проверке или отклонённых заявок.":"No pending or rejected submissions yet.",
+  "Причина отклонения":"Reason for rejection","Одобрить альбом":"Approve album","Отклонить альбом":"Reject album",
+  "Без жанра":"No genre","Одобрить":"Approve","Отклонить":"Reject","Очередь модерации пуста.":"Moderation queue is empty.",
+  "Назад к каталогу":"Back to catalog","Пока здесь ничего не написано.":"Nothing here yet.",
+  "Редактировать профиль":"Edit profile","Подписаться":"Follow","Вы подписаны ✓":"Following ✓","релизов":"releases",
+  "Максимальный уровень":"Maximum level","Портфолио":"Portfolio","Имя":"Name","Уникальный ID":"Unique ID",
+  "О себе":"About","Аватар":"Avatar","Шапка":"Banner","Сохраняем…":"Saving…","Сохранить изменения":"Save changes",
+  "Релизы с лучшими оценками сообщества.":"Community's highest-rated releases.",
+  "Сохранённые тобой треки.":"Tracks you've saved.","Новые релизы независимых артистов.":"New releases from independent artists.",
+  "РЕЛИЗОВ":"RELEASES","Треки":"Tracks","Альбомы":"Albums","Неделя":"Week","Месяц":"Month","Всё время":"All time",
+  "Поиск треков, альбомов и артистов…":"Search tracks, albums and artists…","Фильтр по жанру":"Filter by genre",
+  "Лучшие релизы":"Top releases","Твои треки":"Your tracks","Последние релизы":"Latest releases","РЕЗУЛЬТАТОВ":"RESULTS",
+  "Загружаем музыку сообщества…":"Loading community music…","Ты ещё не добавил треки в избранное.":"You haven't added any tracks to favorites yet.",
+  "Рейтинг появится после первых оценок сообщества.":"The ranking will appear after the community's first ratings.",
+  "По этому запросу ничего не найдено.":"No results found for this search.","Пока нет опубликованных релизов.":"No published releases yet.",
+  "АЛЬБОМ":"ALBUM","ТРЕК":"TRACK","В избранном":"In favorites","В избранное":"Add to favorites",
+  "Удалить альбом":"Delete album","Удалить трек":"Delete track",
+  "Прослушивание подтверждено — оценка открыта.":"Listening verified — rating unlocked.",
+  "Аудиофайл пока недоступен.":"Audio file is not available yet.","МОЯ ОЦЕНКА":"MY RATING",
+  "Оценить альбом целиком":"Rate the full album","Оценить трек":"Rate track",
+  "Пять критериев · до 20 баллов за каждый.":"Five criteria · up to 20 points each.",
+  "Текст":"Lyrics","Ритм":"Rhythm","Подача":"Delivery","Харизма":"Charisma","Атмосфера":"Atmosphere",
+  "Твоя оценка":"Your score","Оценка откроется после 30 секунд реального прослушивания.":"Ratings unlock after 30 seconds of actual playback.",
+  "Сохранить оценку":"Save rating","Сохраняем оценку…":"Saving rating…",
+  "Оценка сохранена. Повторная отправка обновит её.":"Rating saved. Submitting again will update it.",
+  "Войди в аккаунт, чтобы сохранить оценку.":"Sign in to save your rating.",
+  "Сначала прослушай не менее 30 секунд трека.":"Listen to at least 30 seconds of the track first.",
+  "Не удалось сохранить оценку: ":"Could not save rating: ","Войди в аккаунт, чтобы сохранять избранное.":"Sign in to save favorites.",
+  "Не удалось обновить избранное: ":"Could not update favorites: ",
+  "Укажи почту и пароль.":"Enter your email and password.",
+  "Для регистрации пароль должен содержать не менее 8 символов.":"Your password must be at least 8 characters long.",
+  "Аккаунт создан. Подтверди почту, затем войди.":"Account created. Confirm your email, then sign in.",
+  "Вход выполнен.":"Signed in.","Ошибка авторизации.":"Authentication error.","Ты вышел из аккаунта.":"You have signed out.",
+  "Профиль сохранён.":"Profile saved.","Выбери файл изображения.":"Choose an image file.",
+  "Изображение должно быть не больше 8 МБ.":"Image must be no larger than 8 MB.",
+  "Не удалось обработать изображение.":"Could not process the image.","Изображение профиля обновлено.":"Profile image updated.",
+  "Не удалось загрузить изображение.":"Could not upload the image.","Сессия не подтверждена. Войди снова.":"Session not verified. Please sign in again.",
+  "Сначала войди в аккаунт.":"Sign in first.","Сначала войди в аккаунт.":"Sign in first.",
+  "Выбери аудиофайл.":"Choose an audio file.","Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG и OPUS.":"Supported formats: MP3, FLAC, WAV, M4A, AAC, OGG and OPUS.",
+  "Аудиофайл больше 20 МБ.":"Audio file exceeds 20 MB.","Обложка должна быть изображением до 5 МБ.":"Artwork must be an image up to 5 MB.",
+  "Заполни название и исполнителя.":"Enter a track title and artist.","Проверяем сессию…":"Verifying session…",
+  "Загружаем аудио…":"Uploading audio…","Обрабатываем обложку…":"Processing artwork…",
+  "Отправляем на модерацию…":"Submitting for moderation…",
+  "Заявка отправлена. После одобрения трек появится в каталоге.":"Submission sent. The track will appear in the catalog after approval.",
+  "Трек опубликован.":"Track published.","Трек отклонён.":"Track rejected.",
+  "Альбом опубликован.":"Album published.","Альбом отклонён.":"Album rejected.",
+  "Не удалось сохранить профиль.":"Could not save profile.","Загружаем портфолио…":"Loading portfolio…",
+  "РЕЛИЗОВ":"RELEASES","оценок":"ratings","Пока без оценок":"Not rated yet","Оценки":"Ratings",
+  "Музыка, которую ещё не услышали.":"Music that hasn't been heard yet."
+};
+
+function translateUiText(value, language) {
+  if (language !== "en" || typeof value !== "string") return value;
+  if (Object.prototype.hasOwnProperty.call(EN_UI, value)) return EN_UI[value];
+  let match = value.match(/^(\\d+) оценок$/);
+  if (match) return `${match[1]} ${Number(match[1]) === 1 ? "rating" : "ratings"}`;
+  match = value.match(/^(\\d+) РЕЗУЛЬТАТОВ$/);
+  if (match) return `${match[1]} RESULTS`;
+  match = value.match(/^(\\d+) РЕЛИЗОВ$/);
+  if (match) return `${match[1]} RELEASES`;
+  match = value.match(/^Прослушано (\\d+) из 30 секунд\\.$/);
+  if (match) return `Listened: ${match[1]} of 30 seconds.`;
+  match = value.match(/^До уровня (\\d+) · ([\\d,]+) IQ$/);
+  if (match) return `To level ${match[1]} · ${match[2]} IQ`;
+  match = value.match(/^Обложка: (.+)$/);
+  if (match) return `Cover: ${match[1]}`;
+  if (value.startsWith("Не удалось сохранить оценку: ")) return "Could not save rating: " + value.slice("Не удалось сохранить оценку: ".length);
+  if (value.startsWith("Не удалось обновить избранное: ")) return "Could not update favorites: " + value.slice("Не удалось обновить избранное: ".length);
+  return value;
+}
+
+function localizeTree(node, language) {
+  if (typeof node === "string") return translateUiText(node, language);
+  if (Array.isArray(node)) return node.map((child) => localizeTree(child, language));
+  if (isValidElement(node)) {
+    const nextProps = { ...node.props };
+    ["placeholder", "aria-label", "title", "alt", "label"].forEach((key) => {
+      if (typeof nextProps[key] === "string") nextProps[key] = translateUiText(nextProps[key], language);
+    });
+    return cloneElement(node, nextProps, localizeTree(node.props.children, language));
+  }
+  return node;
+}
 
 function Cover({ src, title, className = "" }) {
   return (
@@ -11,7 +116,7 @@ function Cover({ src, title, className = "" }) {
   );
 }
 
-function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
+function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete, language = "ru" }) {
   const score = Number(item.average_score || 0);
   const count = Number(item.rating_count || 0);
   return (
@@ -26,7 +131,7 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
           <div className="card-art-wrap">
             {album && <><span className="album-back album-back-one" /><span className="album-back album-back-two" /></>}
             <Cover src={item.cover_url} title={item.title} />
-            {album && <span className="album-stamp">ALBUM · {item.tracks?.length || 0} TRACKS</span>}
+            {album && <span className="album-stamp">{language === "en" ? "ALBUM" : "АЛЬБОМ"} · {item.tracks?.length || 0} {language === "en" ? "TRACKS" : "ТРЕКОВ"}</span>}
           </div>
           <div className="card-copy">
             <div className="card-info-row">
@@ -39,8 +144,8 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
               </div>
             </div>
             <div className="card-meta">
-              <span>{album ? "АЛЬБОМ" : item.genre || "ТРЕК"}</span>
-              <span>{count ? `${count} оценок` : "Пока без оценок"}</span>
+              <span>{album ? (language === "en" ? "ALBUM" : "АЛЬБОМ") : item.genre || (language === "en" ? "TRACK" : "ТРЕК")}</span>
+              <span>{count ? `${count} ${language === "en" ? (count === 1 ? "rating" : "ratings") : "оценок"}` : (language === "en" ? "Not rated yet" : "Пока без оценок")}</span>
             </div>
           </div>
         </button>
@@ -52,6 +157,34 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
 
 export default function App() {
   const [supabase, setSupabase] = useState(null);
+  const [language, setLanguage] = useState(() => {
+    try { return localStorage.getItem("unheard-language") === "en" ? "en" : "ru"; }
+    catch { return "ru"; }
+  });
+  const [backgroundEnabled, setBackgroundEnabled] = useState(() => {
+    try { return localStorage.getItem("unheard-mesh-enabled") !== "false"; }
+    catch { return true; }
+  });
+  const [backgroundColors, setBackgroundColors] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("unheard-mesh-colors") || "null");
+      return Array.isArray(saved) && saved.length === 4 && saved.every((color) => /^#[0-9a-f]{6}$/i.test(color))
+        ? saved : DEFAULT_MESH_COLORS;
+    } catch { return DEFAULT_MESH_COLORS; }
+  });
+  const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    try { localStorage.setItem("unheard-language", language); } catch {}
+  }, [language]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("unheard-mesh-enabled", String(backgroundEnabled));
+      localStorage.setItem("unheard-mesh-colors", JSON.stringify(backgroundColors));
+    } catch {}
+  }, [backgroundEnabled, backgroundColors]);
+
   const [tracks, setTracks] = useState([]);
   const [albums, setAlbums] = useState([]);
   const [query, setQuery] = useState("");
@@ -556,7 +689,7 @@ export default function App() {
   const iqFloor = iqThresholds[iqLevel - 1];
   const iqCeiling = iqThresholds[iqLevel] || iqFloor;
   const iqProgress = iqLevel >= 10 ? 100 : Math.max(0, Math.min(100, (iqValue - iqFloor) / (iqCeiling - iqFloor) * 100));
-  const roleLabels = { ceo: "CEO", moderator: "Модератор", artist: "Артист", curator: "Куратор", reviewer: "Рецензент", critic: "Критик", listener: "Слушатель" };
+  const roleLabels = language === "en" ? { ceo: "CEO", moderator: "Moderator", artist: "Artist", curator: "Curator", reviewer: "Reviewer", critic: "Critic", listener: "Listener" } : { ceo: "CEO", moderator: "Модератор", artist: "Артист", curator: "Куратор", reviewer: "Рецензент", critic: "Критик", listener: "Слушатель" };
 
   async function openItem(item, isAlbum = false) {
     setPlaying(false);
@@ -605,16 +738,46 @@ export default function App() {
     }
   }
 
-  return (
-    <main className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""}`}>
+  const page = (
+    <main lang={language} className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""}`}>
       {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
         <button className="header-profile-link" type="button" onClick={()=>profile?.handle&&navigateProfile(profile.handle)}>Профиль</button>
+        <div className="header-tools">
+          <button className="header-tool-button" type="button" onClick={() => setBackgroundSettingsOpen((open) => !open)} aria-expanded={backgroundSettingsOpen} aria-label="Настройки фона">
+            {backgroundEnabled ? "Фон включён" : "Фон выключен"}
+          </button>
+          <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label="Switch language">
+            {language === "ru" ? "EN" : "RU"}
+          </button>
+        </div>
         <div className="header-account">
           {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
         </div>
       </header>
+      {backgroundSettingsOpen && <aside className="background-settings glass3d" aria-label="Настройки фона">
+        <div className="background-settings-head">
+          <div><p className="eyebrow">UNHEARD VISUALS</p><h2>Настройки фона</h2></div>
+          <button type="button" className="background-settings-close" onClick={() => setBackgroundSettingsOpen(false)} aria-label="Закрыть">×</button>
+        </div>
+        <label className="background-toggle">
+          <input type="checkbox" checked={backgroundEnabled} onChange={(event) => setBackgroundEnabled(event.target.checked)} />
+          <span>Показывать фон</span>
+          <strong>{backgroundEnabled ? "ON" : "OFF"}</strong>
+        </label>
+        <p className="background-colors-title">Цвета фона</p>
+        <div className="background-color-list">
+          {["Глубокая тьма", "Розовый", "Коралловый", "Светлый"].map((label, index) => (
+            <label className="background-color-row" key={label}>
+              <span>{label}</span>
+              <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color))} />
+              <code>{backgroundColors[index].toUpperCase()}</code>
+            </label>
+          ))}
+        </div>
+        <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить цвета</button>
+      </aside>}
       <nav className="catalog-nav" aria-label="Разделы UNHEARD">
         <button type="button" className={activeView === "discover" ? "active" : ""} onClick={() => setActiveView("discover")}>Слушать</button>
         <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => setActiveView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
@@ -687,7 +850,7 @@ export default function App() {
           {iqValue > 0 && <div className="artist-iq"><div className="artist-iq-head"><span>UNHEARD IQ · УРОВЕНЬ {iqLevel}</span><strong>{iqValue.toLocaleString("ru-RU")} IQ</strong></div><div className="artist-iq-track"><span style={{width: iqProgress + "%"}} /></div><small>{iqLevel >= 10 ? "Максимальный уровень" : "До уровня " + (iqLevel + 1) + " · " + Math.max(0, iqCeiling - iqValue).toLocaleString("ru-RU") + " IQ"}</small></div>}
         </div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
-        {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
+        {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={x=>openItem(x,true)} language={language}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))} language={language}/>)}</div>}
       </section>}
       {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog glass3d" role="dialog" aria-modal="true">
         <button className="social-close" onClick={()=>setEditOpen(false)}>×</button><p className="eyebrow">YOUR IDENTITY</p><h2>Редактировать профиль</h2>
@@ -734,8 +897,8 @@ export default function App() {
         {!loading && error && <div className="state-message error-state">{error}</div>}
         {!loading && !error && viewAlbums.length + viewTracks.length === 0 && <div className="state-message">{activeView === "favorites" ? "Ты ещё не добавил треки в избранное." : activeView === "top" ? "Рейтинг появится после первых оценок сообщества." : query ? "По этому запросу ничего не найдено." : "Пока нет опубликованных релизов."}</div>}
         <div className="release-grid">
-          {viewAlbums.map((album) => <ReleaseCard key={`album-${album.id}`} item={album} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={(item) => openItem(item, true)} />)}
-          {viewTracks.map((track) => <ReleaseCard key={`track-${track.id}`} item={track} onOpen={(item) => openItem(item).catch((e) => setError(e.message))} />)}
+          {viewAlbums.map((album) => <ReleaseCard key={`album-${album.id}`} item={album} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={(item) => openItem(item, true)} language={language} />)}
+          {viewTracks.map((track) => <ReleaseCard key={`track-${track.id}`} item={track} onOpen={(item) => openItem(item).catch((e) => setError(e.message))} language={language} />)}
         </div>
       </section>
 
@@ -765,7 +928,8 @@ export default function App() {
             {["Текст", "Ритм", "Подача", "Харизма", "Атмосфера"].map((name, index) => (
               <EffortSlider
                 key={name}
-                label={name}
+                label={translateUiText(name, language)}
+                lang={language}
                 min={0}
                 max={20}
                 value={ratingValues[index]}
@@ -817,5 +981,11 @@ export default function App() {
       </div>}
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
+  );
+  return (
+    <>
+      <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundColors} />
+      {localizeTree(page, language)}
+    </>
   );
 }
