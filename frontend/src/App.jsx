@@ -698,7 +698,7 @@ export default function App() {
             .eq("status", "approved").not("audio_path", "is", null)
             .order("created_at", { ascending: false }),
           client.from("albums")
-            .select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
+            .select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
             .eq("status", "approved").order("created_at", { ascending: false })
         ]);
 
@@ -1029,7 +1029,7 @@ export default function App() {
       setViewedProfile(artist);
       const [tr,ar]=await Promise.all([
         supabase.from("tracks").select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count").eq("artist_id",artist.id).eq("status","approved").not("audio_path","is",null).order("created_at",{ascending:false}),
-        supabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("artist_id",artist.id).eq("status","approved").order("created_at",{ascending:false})
+        supabase.from("albums").select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("artist_id",artist.id).eq("status","approved").order("created_at",{ascending:false})
       ]);
       if(tr.error) throw tr.error; if(ar.error) throw ar.error;
       const rawA=(ar.data||[]).map(a=>({...a,tracks:(a.album_tracks||[]).sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean)}));
@@ -1531,7 +1531,8 @@ export default function App() {
         listenUnlocked={listenUnlocked}
         onBack={returnToCatalog}
         onOpenTrack={(track) => openItem(track).catch((e) => setError(e.message))}
-        onPlayRelease={() => {
+        onOpenArtist={(artistId) => navigateProfile("", artistId)}
+        onPlayRelease={() => {}
           if (selected.kind === "album") {
             const first = selected.tracks?.[0];
             if (first) openItem(first).catch((e) => setError(e.message));
