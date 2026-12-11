@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
 
 function formatPlayerTime(value) {
   const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
@@ -112,6 +111,7 @@ export default function App() {
     let alive = true;
     async function boot() {
       try {
+        const { createClient } = await import("@supabase/supabase-js");
         const response = await fetch("/api/config", { cache: "no-store" });
         if (!response.ok) throw new Error(`Не удалось получить настройки сервера (HTTP ${response.status}).`);
         const config = await response.json();
