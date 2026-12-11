@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-
-function formatPlayerTime(value) {
-  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-}
+import { MusicPlayer } from "@/components/ui/dither-music-player";
 
 function Cover({ src, title, className = "" }) {
   return (
@@ -53,13 +49,11 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
-  const audioRef = useRef(null);
   const [playerTrack, setPlayerTrack] = useState(null);
   const [playerQueue, setPlayerQueue] = useState([]);
   const [playerIndex, setPlayerIndex] = useState(0);
   const [playerPlaying, setPlayerPlaying] = useState(false);
-  const [playerTime, setPlayerTime] = useState(0);
-  const [playerDuration, setPlayerDuration] = useState(0);
+  const [playerMountKey, setPlayerMountKey] = useState(0);
   const lastPlaybackPosition = useRef(null);
   const listenedMilliseconds = useRef(0);
   const [listenedSeconds, setListenedSeconds] = useState(0);
@@ -106,6 +100,14 @@ export default function App() {
   const [telegramCode,setTelegramCode]=useState("");
   const [telegramBusy,setTelegramBusy]=useState(false);
   const canModerate=!!profile?.roles?.some(role=>["moderator","ceo"].includes(role));
+
+  const ditherTracks = useMemo(() => playerQueue.map((track) => ({
+    src: track.audio_signed_url || "",
+    title: track.title || "Untitled",
+    artist: track.artist_name || track.artist || "UNHEARD artist",
+    artwork: track.cover_url || ""
+  })), [playerQueue]);
+
 
   useEffect(() => {
     let alive = true;
@@ -223,7 +225,6 @@ export default function App() {
       }
       const removed = new Set((target.tracks || []).map((track) => String(track.id)));
       if (removed.has(String(playerTrack?.id))) {
-        if (audioRef.current) { audioRef.current.pause(); audioRef.current.removeAttribute("src"); audioRef.current.load(); }
         setPlayerTrack(null); setPlayerPlaying(false);
       }
       setPlayerQueue((rows) => rows.filter((row) => !removed.has(String(row.id))));
@@ -252,7 +253,6 @@ export default function App() {
         if (storageError) warning = " Файлы в хранилище не удалены: " + storageError.message;
       }
       if (String(playerTrack?.id) === String(target.id)) {
-        if (audioRef.current) { audioRef.current.pause(); audioRef.current.removeAttribute("src"); audioRef.current.load(); }
         setPlayerTrack(null); setPlayerPlaying(false);
       }
       setTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
@@ -545,51 +545,39 @@ export default function App() {
   const iqProgress = iqLevel >= 10 ? 100 : Math.max(0, Math.min(100, (iqValue - iqFloor) / (iqCeiling - iqFloor) * 100));
   const roleLabels = { ceo: "CEO", moderator: "Модератор", artist: "Артист", curator: "Куратор", reviewer: "Рецензент", critic: "Критик", listener: "Слушатель" };
 
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !playerTrack?.audioUrl) return;
-    if (playerPlaying) audio.play().catch(() => setPlayerPlaying(false));
-    else audio.pause();
-  }, [playerTrack?.audioUrl, playerPlaying]);
-
-  async function playQueueIndex(index) {
-    const item = playerQueue[index];
-    if (!item) return;
-    let audioUrl = item.audio_signed_url;
-    if (!audioUrl && item.audio_path && supabase) {
-      const { data, error: signedError } = await supabase.storage.from("track-files").createSignedUrl(item.audio_path, 3600);
-      if (signedError) throw signedError;
-      audioUrl = data?.signedUrl;
-    }
-    setPlayerIndex(index);
-    setPlayerTime(0);
-    setPlayerTrack({ ...item, audioUrl });
-    setPlayerPlaying(true);
-  }
-
   async function openItem(item, isAlbum = false) {
     setPlaying(false);
     if (!isAlbum) {
-      let audioUrl = item.audio_signed_url;
-      if (!audioUrl && item.audio_path && supabase) {
-        const { data, error: signedError } = await supabase.storage.from("track-files").createSignedUrl(item.audio_path, 3600);
-        if (signedError) throw signedError;
-        audioUrl = data?.signedUrl;
-      }
       const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
       const nextQueue = queue.length ? queue : [item];
       const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
-      setPlayerQueue(nextQueue);
+
+      // Supabase catalogue rows carry storage paths; sign the whole queue before mounting the player.
+      const audioPaths = [...new Set(nextQueue.map((track) => track.audio_path).filter(Boolean))];
+      let signedAudio = new Map();
+      if (supabase && audioPaths.length) {
+        const { data: signedRows, error: signedError } = await supabase.storage.from("track-files").createSignedUrls(audioPaths, 3600);
+        if (signedError) throw signedError;
+        signedAudio = new Map((signedRows || []).map((row) => [row.path, row.signedUrl]));
+      }
+      const preparedQueue = nextQueue.map((track) => ({
+        ...track,
+        audio_signed_url: signedAudio.get(track.audio_path) || track.audio_signed_url || null
+      }));
+      const activeTrack = preparedQueue[index] || { ...item, audio_signed_url: item.audio_signed_url || null };
+      const audioUrl = activeTrack.audio_signed_url;
+
+      setPlayerQueue(preparedQueue);
       setPlayerIndex(index);
-      setPlayerTime(0);
+      setPlayerMountKey((key) => key + 1);
       lastPlaybackPosition.current = null;
       listenedMilliseconds.current = 0;
       setListenedSeconds(0);
       setListenUnlocked(false);
       setRatingMessage("");
-      setPlayerTrack({ ...item, audioUrl });
+      setPlayerTrack({ ...activeTrack, audioUrl });
       setPlayerPlaying(true);
-      setSelected({ ...item, kind: "track", audioUrl });
+      setSelected({ ...activeTrack, kind: "track", audioUrl });
       if (supabase && currentUser) {
         const { data } = await supabase.from("track_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle();
         setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
@@ -605,7 +593,7 @@ export default function App() {
   }
 
   return (
-    <main className={`catalog-shell ${viewedProfile ? "profile-open" : ""}`}>
+    <main className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""}`}>
       {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
@@ -772,38 +760,41 @@ export default function App() {
           </section>
         </section>
       </div>}
-      {playerTrack && <section className="persistent-player" aria-label="Музыкальный плеер">
-        <audio ref={audioRef} src={playerTrack.audioUrl || ""} preload="metadata"
-          onTimeUpdate={(event) => {
-            const current = event.currentTarget.currentTime || 0;
-            setPlayerTime(current);
+      {playerTrack && playerQueue.length > 0 && <div className="unheard-player-dock">
+        <MusicPlayer
+          key={playerMountKey}
+          tracks={ditherTracks}
+          defaultTrackIndex={playerIndex}
+          autoPlay
+          autoAdvance
+          color="#ffffff"
+          grain={2.5}
+          onTrackChange={(index) => {
+            const active = playerQueue[index];
+            if (!active) return;
+            setPlayerIndex(index);
+            setPlayerTrack({ ...active, audioUrl: active.audio_signed_url || "" });
+            lastPlaybackPosition.current = null;
+            listenedMilliseconds.current = 0;
+            setListenedSeconds(0);
+            setListenUnlocked(false);
+          }}
+          onPlaybackStateChange={(isPlaying) => setPlayerPlaying(isPlaying)}
+          onProgress={(seconds) => {
             const previous = lastPlaybackPosition.current;
             if (previous !== null) {
-              const delta = current - previous;
+              const delta = seconds - previous;
               if (delta > 0 && delta <= 2.5) {
                 listenedMilliseconds.current += delta * 1000;
-                const seconds = Math.floor(listenedMilliseconds.current / 1000);
-                setListenedSeconds(seconds);
-                if (seconds >= 30) setListenUnlocked(true);
+                const listened = Math.floor(listenedMilliseconds.current / 1000);
+                setListenedSeconds(listened);
+                if (listened >= 30) setListenUnlocked(true);
               }
             }
-            lastPlaybackPosition.current = current;
+            lastPlaybackPosition.current = seconds;
           }}
-          onLoadedMetadata={(event) => setPlayerDuration(event.currentTarget.duration || 0)}
-          onEnded={() => { lastPlaybackPosition.current = null; if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
-          onPause={() => setPlayerPlaying(false)} onPlay={() => setPlayerPlaying(true)} />
-        <div className="persistent-player-main">
-          <Cover src={playerTrack.cover_url} title={playerTrack.title} className="persistent-player-cover" />
-          <div className="persistent-player-copy"><strong>{playerTrack.title}</strong><span>{playerTrack.artist_name || playerTrack.artist || "UNHEARD artist"}</span></div>
-          <button type="button" className="player-control" aria-label={playerPlaying ? "Пауза" : "Воспроизвести"} onClick={() => setPlayerPlaying((value) => !value)}>{playerPlaying ? "Ⅱ" : "▶"}</button>
-          <button type="button" className="player-control" aria-label="Следующий трек" disabled={playerIndex + 1 >= playerQueue.length} onClick={() => playQueueIndex(playerIndex + 1).catch((e) => setError(e.message))}>↠</button>
-        </div>
-        <div className="persistent-player-timeline">
-          <span>{formatPlayerTime(playerTime)}</span>
-          <input aria-label="Позиция воспроизведения" type="range" min="0" max={playerDuration || 0} step="0.1" value={Math.min(playerTime, playerDuration || 0)} onChange={(event) => { const value = Number(event.target.value); setPlayerTime(value); if (audioRef.current) audioRef.current.currentTime = value; }} />
-          <span>{formatPlayerTime(playerDuration)}</span>
-        </div>
-      </section>}
+        />
+      </div>}
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
   );
