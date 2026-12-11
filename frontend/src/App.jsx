@@ -283,6 +283,15 @@ function Cover({ src, title, className = "" }) {
   );
 }
 
+function OwnerCrown() {
+  return (
+    <svg className="owner-crown" viewBox="0 0 20 16" aria-hidden="true" focusable="false">
+      <path d="M2 4.2 5.6 7.1 9.9 1.5l4.4 5.6L18 4.2l-1.6 9.3H3.6L2 4.2Z" fill="currentColor" />
+      <path d="M4.2 15h11.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete, language = "ru" }) {
   const score = Number(item.average_score || 0);
   const count = Number(item.rating_count || 0);
@@ -1120,7 +1129,7 @@ export default function App() {
           </button>
         </div>
         <div className="header-account">
-          {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
+          {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}{profile?.roles?.includes("ceo") && <OwnerCrown />}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
         </div>
       </header>
       {backgroundSettingsOpen && <aside className="background-settings glass3d" aria-label="Настройки фона">
@@ -1170,7 +1179,7 @@ export default function App() {
       {!viewedProfile && <section className="account-strip">
         {currentUser && profile ? <div className="mini-profile">
           <div className="mini-avatar">{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : (profile.username || "U").slice(0,1).toUpperCase()}</div>
-          <div className="mini-profile-copy"><strong>{profile.username || "UNHEARD user"}</strong><span>{profile.handle ? "@"+profile.handle : "Профиль UNHEARD"}</span></div>
+          <div className="mini-profile-copy"><strong>{profile.username || "UNHEARD user"}{profile.roles?.includes("ceo") && <OwnerCrown />}</strong><span>{profile.handle ? "@"+profile.handle : "Профиль UNHEARD"}</span></div>
           <div className="mini-social-counts">
             <button type="button" onClick={() => showSocialList("followers")}><strong>{socialCounts.followers}</strong><span>подписчиков</span></button>
             <button type="button" onClick={() => showSocialList("following")}><strong>{socialCounts.following}</strong><span>подписок</span></button>
@@ -1225,12 +1234,12 @@ export default function App() {
         <button className="profile-back" type="button" onClick={()=>{history.pushState(null,"",location.pathname);setViewedProfile(null);}}>← Назад к каталогу</button>
         <div className="artist-banner" style={viewedProfile.banner_url?{backgroundImage:"linear-gradient(180deg,transparent,#09090c),url("+JSON.stringify(viewedProfile.banner_url)+")"}:{}} />
         <div className="artist-identity"><div className="artist-avatar">{viewedProfile.avatar_url?<img src={viewedProfile.avatar_url} alt=""/>:(viewedProfile.username||"U").slice(0,1).toUpperCase()}</div>
-          <div className="artist-main"><h1>{viewedProfile.username}</h1><p>@{viewedProfile.handle}</p><div className="artist-bio">{viewedProfile.bio||"Пока здесь ничего не написано."}</div></div>
+          <div className="artist-main"><h1>{viewedProfile.username}{viewedProfile.roles?.includes("ceo") && <OwnerCrown />}</h1><p>@{viewedProfile.handle}</p><div className="artist-bio">{viewedProfile.bio||"Пока здесь ничего не написано."}</div></div>
           {currentUser?.id===viewedProfile.id?<div className="profile-actions"><button className="profile-edit-button" onClick={()=>{setEditName(profile?.username||"");setEditHandle(profile?.handle||"");setEditBio(profile?.bio||"");setEditOpen(true);}}>Редактировать профиль</button><button className="profile-dashboard-button" type="button" onClick={()=>openStudio("upload")}>Студия артиста</button></div>:<button className="profile-edit-button" disabled={!currentUser||followBusy} onClick={toggleFollow}>{socialCounts.isFollowing?"Вы подписаны ✓":"Подписаться"}</button>}
         </div>
         <div className="artist-stats"><div className="artist-stat-static"><strong>{profileTracks.length+profileAlbums.length}</strong><span>релизов</span></div><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
-        {(viewedProfile.roles?.length > 0 || iqValue > 0) && <div className="artist-status-panel">
-          {viewedProfile.roles?.length > 0 && <div className="artist-role-list">{viewedProfile.roles.map(role => <span className={role === "ceo" ? "artist-role ceo" : "artist-role"} key={role}>{roleLabels[role] || role}</span>)}</div>}
+        {(viewedProfile.roles?.some((role) => role !== "ceo") || iqValue > 0) && <div className="artist-status-panel">
+          {viewedProfile.roles?.some((role) => role !== "ceo") && <div className="artist-role-list">{viewedProfile.roles.filter((role) => role !== "ceo").map(role => <span className="artist-role" key={role}>{roleLabels[role] || role}</span>)}</div>}
           {iqValue > 0 && <div className="artist-iq"><div className="artist-iq-head"><span>UNHEARD IQ · УРОВЕНЬ {iqLevel}</span><strong>{iqValue.toLocaleString(language === "en" ? "en-US" : "ru-RU")} IQ</strong></div><div className="artist-iq-track"><span style={{width: iqProgress + "%"}} /></div><small>{iqLevel >= 10 ? "Максимальный уровень" : "До уровня " + (iqLevel + 1) + " · " + Math.max(0, iqCeiling - iqValue).toLocaleString(language === "en" ? "en-US" : "ru-RU") + " IQ"}</small></div>}
         </div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
