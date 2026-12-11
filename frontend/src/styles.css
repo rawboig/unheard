@@ -106,3 +106,63 @@ button:focus-visible, input:focus-visible { outline: 2px solid #a99acb; outline-
   .detail-panel { padding:18px; }
   .site-footer { flex-direction:column; }
 }
+
+
+/* Reference-led cards: restrained surfaces, square artwork, quiet metadata. */
+.release-card {
+  position: relative;
+  gap: 0;
+  padding: 9px;
+  overflow: visible;
+  border: 1px solid rgba(160, 143, 190, .26);
+  border-radius: 15px;
+  background: #0b0b0e;
+  box-shadow: 0 8px 26px rgba(0,0,0,.24);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.release-card:hover {
+  transform: none;
+  border-color: rgba(178, 157, 211, .58);
+  background: #0d0c10;
+  box-shadow: 0 10px 30px rgba(0,0,0,.32), 0 0 18px rgba(135,111,170,.07);
+}
+.release-card:nth-child(3n) { border-color: rgba(148, 77, 93, .34); }
+.release-card:nth-child(3n):hover { border-color: rgba(185, 98, 119, .62); }
+.card-art-wrap {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: visible;
+  border-radius: 9px;
+}
+.artwork {
+  border-radius: 8px;
+  background: #151419;
+  color: #b7acc7;
+}
+.artwork img { object-fit: cover; }
+.card-copy { padding: 14px 3px 4px; }
+.card-title-row h2 {
+  color: #f3f0f5;
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -.025em;
+}
+.card-score { color: #9b91aa; font-size: 12px; }
+.card-score.has-score { color: #bca7dc; }
+.card-artist { margin-top: 5px; color: #a19ba8; font-size: 11px; }
+.card-meta {
+  margin-top: 13px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255,255,255,.075);
+  color: #77717f;
+  font-size: 8px;
+  letter-spacing: .1em;
+}
+.album-back { border-color: rgba(176, 151, 204, .34); }
+.album-back-two { border-color: rgba(255,255,255,.1); }
+.album-stamp { border-radius: 4px; background: rgba(7,7,9,.84); }
+@media(max-width:760px) {
+  .release-card { padding: 7px; border-radius: 12px; }
+  .card-copy { padding: 11px 2px 3px; }
+}
