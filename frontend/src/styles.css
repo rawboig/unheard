@@ -3802,7 +3802,7 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
   right: auto !important;
   bottom: auto !important;
   width: min(380px, calc(100vw - 24px)) !important;
-  transform: none !important;
+  transform: none;
   opacity: 1;
   pointer-events: auto;
   animation: unheard-player-slide-right .42s cubic-bezier(.2,.8,.2,1) both;
@@ -3870,3 +3870,12 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
   .unheard-player-dock.is-release-popout { animation: none !important; }
   .rd-track-row, .unheard-player-dismiss { transition: none !important; }
 }
+
+
+/* Collapse the release-page player without stopping the current audio. */
+.catalog-shell.release-page-open .unheard-player-dock.is-release-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.unheard-player-dismiss { pointer-events: auto; }
