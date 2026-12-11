@@ -1191,6 +1191,206 @@
     #profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong { font-size:18px!important; }
   }
 
+
+/* ===== UNHEARD visual system v2: reference-led responsive redesign ===== */
+:root{
+ --bg:#050506;--card:#111114;--inner:#0b0b0e;--border:#29292f;--text:#f4f4f6;
+ --muted:#96969f;--accent:#d7d7dc;--button-radius:28px;--card-radius:22px;
+}
+html{background:#050506;scroll-behavior:smooth}
+body{background:radial-gradient(ellipse at 50% -18%,#28282d 0%,#101013 30%,#050506 68%);color:var(--text);min-height:100vh}
+.app{width:min(100% - 40px,1180px);max-width:1180px;margin:0 auto}
+header{margin:0;padding:16px 0;border:0;border-bottom:1px solid #ffffff12;border-radius:0;background:#080809eF;backdrop-filter:blur(22px)}
+.brand{font-size:23px;letter-spacing:-1.1px}
+.brand span{color:#aaa}
+.header-right{gap:16px}
+main{padding:34px 0 calc(110px + env(safe-area-inset-bottom))}
+.page>.section-head{margin:8px 0 22px}
+h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1.2px;font-weight:800}
+h2{font-weight:750;letter-spacing:-.7px}
+.panel{padding:20px;border:1px solid #ffffff12;border-radius:20px;background:linear-gradient(145deg,#151518,#0c0c0f 78%);box-shadow:0 12px 35px #0005}
+.field,select,textarea{border:1px solid #303036!important;border-radius:13px!important;background:#111114!important;color:#f5f5f6!important}
+.field:focus,select:focus,textarea:focus{border-color:#777780!important;box-shadow:0 0 0 3px #ffffff0d}
+.primary{border:1px solid #eee!important;border-radius:28px!important;background:#eee!important;color:#101012!important;font-weight:750;box-shadow:0 5px 18px #ffffff12}
+.studio-secondary,.pill,.filter{border:1px solid #ffffff18!important;border-radius:24px!important;background:#151518!important;color:#e5e5e8!important}
+.filter.active{background:#eee!important;color:#111!important;border-color:#eee!important}
+.small-note,.muted{color:#92929b}
+.section-head{align-items:center}
+.home-search{margin-bottom:18px}
+.home-search .field{min-height:48px;padding-inline:17px}
+.release-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.release{
+ display:flex!important;flex-direction:column!important;aspect-ratio:auto!important;min-height:0!important;
+ padding:7px!important;overflow:hidden!important;border:1px solid #7770a044!important;border-radius:21px!important;
+ background:linear-gradient(145deg,#19191f,#0e0e11 78%)!important;
+ box-shadow:0 12px 34px #0008,0 0 22px #8f7bc214!important;isolation:isolate
+}
+.release:nth-child(3n){border-color:#9c4c5a66!important;box-shadow:0 12px 34px #0008,0 0 24px #a33b4b1b!important}
+.release .cover{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;aspect-ratio:1/1!important;flex:none!important;border:1px solid #ffffff12!important;border-radius:14px!important;overflow:hidden!important}
+.release .cover img,.release .cover span{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important}
+.release .cover span{display:grid!important;place-items:center!important}
+.release::after{display:none!important}
+.release-body{position:relative!important;inset:auto!important;display:flex!important;gap:6px!important;padding:12px 7px 8px!important;background:none!important;backdrop-filter:none!important}
+.release-title{font-size:clamp(14px,1.7vw,17px)!important;font-weight:750!important;white-space:nowrap}
+.release .artist{font-size:12px!important;color:#a6a6af!important}
+.release .scores{margin-top:5px}
+.release .score{border:0!important;background:transparent!important;color:#b9a2ff!important;font-size:clamp(19px,2.4vw,25px)!important;font-weight:850!important;padding:0!important;height:auto!important}
+.release .score.filled{background:transparent!important;color:#b9a2ff!important}
+.release:nth-child(3n) .score{color:#ed687e!important}
+.release .score-caption{font-size:10px!important;color:#9b9ba3!important}
+.release .open-track{margin-top:7px;border-radius:20px!important;background:#eeeeef!important;color:#111!important;border:0!important;padding:10px}
+.release .favorite-toggle{border-top:1px solid #ffffff12;margin-top:3px;padding-top:9px}
+.profile-shell{overflow:visible!important;border:0!important;border-radius:0!important;background:transparent!important}
+.profile-account-actions{padding:0 0 13px!important;gap:9px!important}
+.profile-account-actions .studio-secondary{min-height:40px;padding:10px 17px!important}
+.profile-banner{height:170px!important;border:1px solid #ffffff12!important;border-radius:22px!important;background-color:#111115!important}
+.profile-banner::after{background:linear-gradient(180deg,#05050608 12%,#050506a8 100%)!important}
+.profile-identity{padding:0 24px 20px!important}
+.profile-identity-row{gap:18px!important;margin-top:-66px!important}
+.profile-avatar-wrap,.profile-avatar-large{width:136px!important;height:136px!important;flex-basis:136px!important}
+.profile-avatar-large{border-radius:26px!important;border:4px solid #09090b!important;box-shadow:0 0 0 1px #ffffff3d,0 12px 34px #000b!important;background:#1a1a1e!important;color:#eee!important}
+.profile-name-block{padding-bottom:9px!important}
+.profile-name-block h2{font-size:clamp(28px,4vw,42px)!important;letter-spacing:-1.5px!important;font-weight:850!important}
+.profile-handle{font-size:13px!important}
+.profile-bio{margin-top:14px!important;font-size:13px!important}
+.profile-social{gap:26px!important;margin-top:19px!important;font-size:12px!important}
+.profile-social strong{font-size:19px!important;margin-right:5px!important}
+.profile-iq{max-width:560px;margin-top:20px!important;border:1px solid #ffffff16!important;border-radius:16px!important;background:linear-gradient(110deg,#ffffff08,transparent 70%),#0b0b0e!important}
+.profile-iq-value,.profile-level,.profile-iq-fill{color:#eee!important}
+.profile-iq-fill{background:#e5e5e8!important}
+.profile-iq-track{background:#303036!important}
+.profile-search{max-width:620px}
+.portfolio-head{margin:38px 2px 17px!important}
+.portfolio-head h2{font-size:clamp(25px,3vw,32px)!important;letter-spacing:-1.1px!important}
+.portfolio-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+#profile-portfolio .portfolio-card,#public-profile-tracks .portfolio-card{
+ display:flex!important;flex-direction:column!important;position:relative!important;min-width:0!important;
+ padding:7px!important;overflow:hidden!important;border:1px solid #7770a044!important;border-radius:21px!important;
+ background:linear-gradient(145deg,#19191f,#0e0e11 78%)!important;box-shadow:0 12px 34px #0008,0 0 22px #8f7bc214!important
+}
+#profile-portfolio .portfolio-card:nth-child(3n),#public-profile-tracks .portfolio-card:nth-child(3n){
+ border-color:#9c4c5a66!important;box-shadow:0 12px 34px #0008,0 0 24px #a33b4b1b!important
+}
+#profile-portfolio .portfolio-card::after,#public-profile-tracks .portfolio-card::after{display:none!important}
+#profile-portfolio .portfolio-card>.cover,#public-profile-tracks .portfolio-card>.cover{
+ position:relative!important;inset:auto!important;display:block!important;width:100%!important;height:auto!important;
+ aspect-ratio:1/1!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;
+ border:1px solid #ffffff12!important;border-radius:14px!important;flex:none!important
+}
+#profile-portfolio .portfolio-card>.cover img,#public-profile-tracks .portfolio-card>.cover img,
+#profile-portfolio .portfolio-card>.cover span,#public-profile-tracks .portfolio-card>.cover span{
+ position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;object-fit:cover!important
+}
+#profile-portfolio .portfolio-card>.cover span,#public-profile-tracks .portfolio-card>.cover span{display:grid!important;place-items:center!important}
+#profile-portfolio .portfolio-card-overlay,#public-profile-tracks .portfolio-card-overlay{
+ position:relative!important;inset:auto!important;z-index:3!important;display:flex!important;flex-direction:column!important;
+ align-items:flex-start!important;gap:5px!important;width:100%!important;padding:12px 7px 9px!important;
+ background:none!important;opacity:1!important;backdrop-filter:none!important
+}
+#profile-portfolio .portfolio-card-title,#public-profile-tracks .portfolio-card-title{width:100%!important;color:#f7f7f8!important;font-size:clamp(14px,1.7vw,17px)!important;line-height:1.2!important;font-weight:750!important}
+#profile-portfolio .portfolio-card-artist,#public-profile-tracks .portfolio-card-artist{margin:0!important;color:#a6a6af!important;font-size:12px!important}
+#profile-portfolio .portfolio-card-rating,#public-profile-tracks .portfolio-card-rating{display:flex!important;align-items:baseline!important;gap:7px!important;margin-top:9px!important}
+#profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong{color:#b9a2ff!important;font-size:clamp(20px,2.5vw,27px)!important;font-weight:850!important;letter-spacing:-.7px!important}
+#profile-portfolio .portfolio-card:nth-child(3n) .portfolio-card-rating strong,#public-profile-tracks .portfolio-card:nth-child(3n) .portfolio-card-rating strong{color:#ed687e!important}
+#profile-portfolio .portfolio-card-rating span,#public-profile-tracks .portfolio-card-rating span{color:#9b9ba3!important;font-size:10px!important}
+.portfolio-album-stack{position:relative!important;inset:auto!important;width:100%!important;aspect-ratio:1/1!important;overflow:visible!important;flex:none!important}
+.portfolio-album-back,.portfolio-album-front{border-radius:14px!important}
+.portfolio-album-front{position:absolute!important;inset:0!important;overflow:hidden!important}
+.portfolio-album-front img,.portfolio-album-back img{width:100%!important;height:100%!important;object-fit:cover!important}
+.portfolio-album-card .portfolio-card-overlay{position:relative!important}
+.workspace-actions{gap:10px!important}
+.workspace-action{border:1px solid #ffffff18!important;border-radius:18px!important;background:linear-gradient(145deg,#19191d,#101013)!important}
+.workspace-action.accent{background:linear-gradient(120deg,#f0f0f2,#cfcfd3)!important;color:#111!important}
+.ranking{border:1px solid #ffffff12!important;background:linear-gradient(120deg,#17171b,#0d0d10)!important;border-radius:16px!important}
+.album-detail-art{border-radius:18px!important;overflow:hidden}
+.track-intro{gap:18px}
+.track-info h1{font-size:clamp(25px,4vw,38px)}
+.review,.submission-item,.moderation-item{border:1px solid #ffffff12!important;border-radius:16px!important;background:linear-gradient(145deg,#17171b,#0d0d10)!important}
+nav[aria-label="Основные разделы"]{z-index:30}
+.toast{border:1px solid #ffffff22!important;border-radius:18px!important;background:#17171bf2!important;backdrop-filter:blur(18px)}
+@media(min-width:760px){
+ .app{width:min(100% - 64px,1180px)}
+ header{padding:17px 0}
+ main{padding:36px 0 90px}
+ nav[aria-label="Основные разделы"]{
+  position:fixed!important;top:0!important;right:max(32px,calc((100vw - 1180px)/2))!important;bottom:auto!important;
+  width:auto!important;height:65px!important;padding:0!important;display:flex!important;align-items:center!important;
+  justify-content:flex-end!important;gap:28px!important;border:0!important;background:transparent!important;box-shadow:none!important
+ }
+ nav[aria-label="Основные разделы"] button{min-width:auto!important;padding:10px 0!important;background:transparent!important;border:0!important;border-radius:0!important;color:#999!important;font-size:13px!important}
+ nav[aria-label="Основные разделы"] button svg{display:none!important}
+ nav[aria-label="Основные разделы"] button.active{color:#fff!important;box-shadow:0 2px 0 #eee!important}
+ .release-grid,.portfolio-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important}
+ .release,#profile-portfolio .portfolio-card,#public-profile-tracks .portfolio-card{padding:8px!important;border-radius:22px!important}
+ .release .cover,#profile-portfolio .portfolio-card>.cover,#public-profile-tracks .portfolio-card>.cover{border-radius:15px!important}
+ .profile-banner{height:190px!important}
+ .profile-identity{padding-inline:26px!important}
+ .profile-avatar-wrap,.profile-avatar-large{width:150px!important;height:150px!important;flex-basis:150px!important}
+ .profile-identity-row{margin-top:-72px!important}
+}
+@media(max-width:759px){
+ .app{width:min(100% - 24px,620px)}
+ header{margin:0 -12px;padding:13px 15px;border-radius:0}
+ main{padding:24px 0 calc(100px + env(safe-area-inset-bottom))}
+ nav[aria-label="Основные разделы"]{border:1px solid #ffffff18!important;background:#111114ed!important;backdrop-filter:blur(22px)!important;box-shadow:0 -8px 28px #0006!important}
+ .profile-banner{height:145px!important}
+ .profile-identity{padding-inline:14px!important}
+ .profile-avatar-wrap,.profile-avatar-large{width:104px!important;height:104px!important;flex-basis:104px!important}
+ .profile-identity-row{margin-top:-49px!important;gap:12px!important}
+ .profile-name-block h2{font-size:clamp(22px,6vw,30px)!important}
+ .profile-social{gap:17px!important;flex-wrap:wrap}
+}
+@media(max-width:420px){
+ .app{width:calc(100% - 20px)}
+ .release-grid,.portfolio-grid{gap:9px!important}
+ .release,#profile-portfolio .portfolio-card,#public-profile-tracks .portfolio-card{padding:5px!important;border-radius:16px!important}
+ .release .cover,#profile-portfolio .portfolio-card>.cover,#public-profile-tracks .portfolio-card>.cover{border-radius:11px!important}
+ .release-body,#profile-portfolio .portfolio-card-overlay,#public-profile-tracks .portfolio-card-overlay{padding:9px 5px 6px!important}
+ .release .score,#profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong{font-size:18px!important}
+ .profile-avatar-wrap,.profile-avatar-large{width:84px!important;height:84px!important;flex-basis:84px!important}
+ .profile-identity-row{margin-top:-40px!important}
+ .profile-name-block h2{font-size:20px!important}
+ .profile-account-actions{flex-wrap:wrap}
+}
+
+
+.credits-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:22px;background:#000b;backdrop-filter:blur(15px)}
+.credits-backdrop[hidden]{display:none!important}
+.credits-dialog{width:min(100%,920px);max-height:min(88dvh,900px);overflow:auto;padding:24px;border:1px solid #ffffff20;border-radius:26px;background:linear-gradient(145deg,#1b1b1e,#0b0b0d 72%);box-shadow:0 30px 100px #000c}
+.credits-dialog-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.credits-dialog-head h2{font-size:26px;letter-spacing:-1px}
+.credits-close{width:34px;height:34px;border:0;border-radius:50%;background:#ffffff0b;color:#eee;font-size:24px}
+.credits-layout{display:grid;grid-template-columns:minmax(230px,1fr) minmax(260px,1fr);gap:24px;align-items:start}
+.credits-preview-column{width:min(100%,300px);margin:auto}
+.credits-preview-wrap{width:100%;max-height:62vh;overflow:hidden;border:1px solid #ffffff1a;border-radius:20px;background:#08080a;box-shadow:0 12px 40px #0008}
+.credits-preview-wrap canvas{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain}
+.credits-carousel-controls{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.credits-carousel-controls button{width:36px;height:36px;border:1px solid #ffffff1a;border-radius:50%;background:#141417;color:#eee;font-size:24px}
+.credits-dots{display:flex;gap:10px}.credits-dots span{width:7px;height:7px;border-radius:50%;background:#555}.credits-dots span.active{width:20px;border-radius:8px;background:#eee}
+.credits-slide-label{text-align:center;margin-top:9px;color:#c5c5ca;font-size:12px}
+.credits-actions-column{display:grid;gap:10px;padding-top:4px}
+.credits-options{display:flex;justify-content:space-between;gap:8px;margin-bottom:2px}
+.credits-segment{display:flex;padding:3px;border:1px solid #ffffff16;border-radius:22px;background:#111114}
+.credits-segment button{padding:8px 13px;border:0;border-radius:18px;background:transparent;color:#92929b;font-size:12px}
+.credits-segment button.active{background:linear-gradient(#55555b,#303035);color:#fff;box-shadow:inset 0 1px #ffffff40,0 2px 8px #0008}
+.credits-share-primary,.credits-action{min-height:46px;border:1px solid #ffffff13;border-radius:26px;background:#111114;color:#eee;font-size:13px;font-weight:650}
+.credits-share-primary{background:#eee;color:#111;border-color:#eee}
+.credits-help{margin-top:12px;color:#92929b;font-size:11px;line-height:1.65}
+@media(max-width:620px){
+ .credits-backdrop{padding:10px;align-items:end}
+ .credits-dialog{width:100%;max-height:92dvh;padding:17px;border-radius:24px 24px 15px 15px}
+ .credits-dialog-head{margin-bottom:14px}.credits-dialog-head h2{font-size:21px}
+ .credits-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+ .credits-preview-column{width:100%}.credits-preview-wrap{max-height:48vh}
+ .credits-preview-wrap canvas{max-height:48vh}
+ .credits-options{flex-direction:column}
+ .credits-segment{justify-content:center}
+ .credits-segment button{flex:1;padding:8px 6px}
+ .credits-share-primary,.credits-action{min-height:42px;font-size:11px}
+ .credits-help{font-size:10px;margin-top:4px}
+}
+@media(max-width:380px){.credits-layout{grid-template-columns:1fr}.credits-preview-column{width:min(100%,190px)}.credits-preview-wrap,.credits-preview-wrap canvas{max-height:38vh}.credits-actions-column{grid-template-columns:1fr 1fr}.credits-options,.credits-help{grid-column:1/-1}.credits-share-primary{grid-column:1/-1}}
+
 </style>
 </head>
 <body>
@@ -1474,6 +1674,27 @@
       Профиль
     </button>
 </nav>
+
+<div class="credits-backdrop" id="credits-modal" hidden>
+ <section class="credits-dialog" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+  <header class="credits-dialog-head"><h2 id="credits-title">Share your credits</h2><button class="credits-close" id="credits-close" type="button" aria-label="Закрыть">×</button></header>
+  <div class="credits-layout">
+   <div class="credits-preview-column">
+    <div class="credits-preview-wrap"><canvas id="credits-canvas" width="1080" height="1920" aria-label="Предпросмотр карточки профиля"></canvas></div>
+    <div class="credits-carousel-controls"><button id="credits-prev" type="button" aria-label="Предыдущий дизайн">‹</button><div class="credits-dots"><span class="active"></span><span></span><span></span></div><button id="credits-next" type="button" aria-label="Следующий дизайн">›</button></div>
+    <div class="credits-slide-label" id="credits-slide-label">Profile 1 / 3</div>
+   </div>
+   <div class="credits-actions-column">
+    <div class="credits-options"><div class="credits-segment" id="credits-format"><button class="active" data-format="story" type="button">Story</button><button data-format="post" type="button">Post</button></div><div class="credits-segment" id="credits-theme"><button data-theme="light" type="button">Light</button><button class="active" data-theme="dark" type="button">Dark</button></div></div>
+    <button class="credits-share-primary" id="credits-share" type="button">↗ &nbsp; Share to Instagram</button>
+    <button class="credits-action" id="credits-save" type="button">↓ &nbsp; Save picture</button>
+    <button class="credits-action" id="credits-copy" type="button">Copy profile link</button>
+    <p class="credits-help">Swipe to pick a design. On a phone, Share opens your share sheet. Save picture exports a high-resolution image for your Story or Post.</p>
+   </div>
+  </div>
+ </section>
+</div>
+
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="modal-backdrop" id="workspace-modal" hidden>
   <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="workspace-modal-title">
@@ -2458,18 +2679,108 @@ function renderReviews() {
     document.body.style.overflow = "";
   }
   $("#open-profile-settings").addEventListener("click", openProfileSettings);
-   $("#profile-share-button").addEventListener("click", async () => {
-     const shareUrl = window.location.href;
-     try {
-       if (navigator.share) await navigator.share({ title: "UNHEARD · " + (profileData.name || "Профиль"), text: "Мой профиль на UNHEARD", url: shareUrl });
-       else if (navigator.clipboard?.writeText) {
-         await navigator.clipboard.writeText(shareUrl);
-         showToast("Ссылка на профиль скопирована.");
-       } else showToast("Скопируй ссылку из адресной строки браузера.");
-     } catch (error) {
-       if (error?.name !== "AbortError") showToast("Не удалось открыть меню отправки ссылки.");
-     }
-   });
+
+  // Profile credits export: 3 visual variants, Story/Post, Light/Dark and high-resolution PNG.
+  const creditsModal=$("#credits-modal"), creditsCanvas=$("#credits-canvas"), creditsCtx=creditsCanvas.getContext("2d");
+  let creditsFormat="story",creditsTheme="dark",creditsDesign=0;
+  const creditsProfileUrl=()=>window.location.href.split("#")[0]+"#profile";
+  const creditsText=(value)=>String(value??"").trim();
+  function creditsRoundedRect(ctx,x,y,w,h,r){
+    ctx.beginPath();ctx.roundRect(x,y,w,h,r);
+  }
+  function creditsDrawText(ctx,text,x,y,maxWidth,font,color,align="left"){
+    ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="alphabetic";
+    const value=creditsText(text)||"UNHEARD";
+    let out=value;
+    while(ctx.measureText(out).width>maxWidth&&out.length>3)out=out.slice(0,-2)+"…";
+    ctx.fillText(out,x,y);
+  }
+  function renderCreditsCanvas(){
+    const story=creditsFormat==="story",w=1080,h=story?1920:1350;
+    creditsCanvas.width=w;creditsCanvas.height=h;
+    const c=creditsCtx,light=creditsTheme==="light";
+    const bg=light?"#f0f0f2":"#09090c",fg=light?"#141418":"#f5f5f7",muted=light?"#686872":"#a1a1aa";
+    const accent=["#b7a0ff","#ee7589","#bfc0c8"][creditsDesign];
+    const grad=c.createLinearGradient(0,0,w,h);grad.addColorStop(0,light?"#ffffff":"#202027");grad.addColorStop(.52,bg);grad.addColorStop(1,light?"#d9d9df":"#101014");
+    c.fillStyle=grad;c.fillRect(0,0,w,h);
+    const glow=c.createRadialGradient(w*.78,h*.24,20,w*.78,h*.24,w*.72);glow.addColorStop(0,accent+(light?"28":"35"));glow.addColorStop(1,accent+"00");c.fillStyle=glow;c.fillRect(0,0,w,h);
+    const pad=story?88:76;
+    creditsDrawText(c,"UNHEARD",pad,story?126:105,600,"800 38px Arial",fg);
+    creditsDrawText(c,"ARTIST PROFILE",w-pad,story?126:105,420,"600 21px Arial",muted,"right");
+    const avatarSize=story?330:250,avatarX=pad,avatarY=story?270:205;
+    c.save();creditsRoundedRect(c,avatarX,avatarY,avatarSize,avatarSize,story?52:42);c.clip();
+    c.fillStyle=light?"#d7d7dd":"#24242a";c.fillRect(avatarX,avatarY,avatarSize,avatarSize);
+    if(profileData.avatarImage){
+      const avatar=new Image();avatar.crossOrigin="anonymous";
+      avatar.onload=()=>{try{c.save();creditsRoundedRect(c,avatarX,avatarY,avatarSize,avatarSize,story?52:42);c.clip();c.drawImage(avatar,avatarX,avatarY,avatarSize,avatarSize);c.restore();}catch(_){}};
+      avatar.src=profileData.avatarImage;
+    }else creditsDrawText(c,creditsText(profileData.avatar||"U").slice(0,2).toUpperCase(),avatarX+avatarSize/2,avatarY+avatarSize*.63,avatarSize-30,"800 130px Arial",fg,"center");
+    c.restore();
+    const nameY=avatarY+avatarSize+(story?100:75);
+    creditsDrawText(c,profileData.name||"UNHEARD ARTIST",pad,nameY,w-pad*2,"800 "+(story?94:78)+"px Arial",fg);
+    creditsDrawText(c,"@"+(profileData.handle||"artist"),pad,nameY+(story?58:48),w-pad*2,"400 34px Arial",muted);
+    if(creditsDesign===1){
+      creditsDrawText(c,"MADE TO BE HEARD",pad,nameY+(story?150:120),w-pad*2,"700 24px Arial",accent);
+    }else if(creditsDesign===2){
+      creditsDrawText(c,"INDEPENDENT SOUND. DISTINCT IDENTITY.",pad,nameY+(story?150:120),w-pad*2,"600 22px Arial",accent);
+    }
+    const statsY=story?1160:900,boxH=story?360:260,gap=20,boxW=(w-pad*2-gap*2)/3;
+    const stats=[
+      [String(tracks.filter(t=>String(t.artist_id)===String(unheardCurrentUser?.id)).length),"TRACKS"],
+      [String(albums.filter(a=>String(a.artist_id)===String(unheardCurrentUser?.id)).length),"ALBUMS"],
+      [String(profileData.followers||0),"FOLLOWERS"]
+    ];
+    stats.forEach((item,i)=>{
+      const x=pad+i*(boxW+gap);c.fillStyle=light?"#ffffffb8":"#ffffff0c";c.strokeStyle=light?"#00000018":"#ffffff20";c.lineWidth=2;
+      creditsRoundedRect(c,x,statsY,boxW,boxH,28);c.fill();c.stroke();
+      creditsDrawText(c,item[0],x+boxW/2,statsY+(story?155:118),boxW-25,"800 "+(story?72:62)+"px Arial",accent,"center");
+      creditsDrawText(c,item[1],x+boxW/2,statsY+(story?225:176),boxW-20,"700 22px Arial",muted,"center");
+    });
+    const footerY=story?h-140:h-95;
+    c.strokeStyle=light?"#00000020":"#ffffff24";c.beginPath();c.moveTo(pad,footerY-42);c.lineTo(w-pad,footerY-42);c.stroke();
+    creditsDrawText(c,"UNHEARD · MUSIC COMMUNITY",pad,footerY,w-pad*2,"700 23px Arial",muted);
+    creditsDrawText(c,"unheard",w-pad,footerY,w-pad*2,"800 28px Arial",fg,"right");
+  }
+  function updateCreditsUI(){
+    creditsModal.querySelectorAll("[data-format]").forEach(b=>b.classList.toggle("active",b.dataset.format===creditsFormat));
+    creditsModal.querySelectorAll("[data-theme]").forEach(b=>b.classList.toggle("active",b.dataset.theme===creditsTheme));
+    creditsModal.querySelectorAll(".credits-dots span").forEach((b,i)=>b.classList.toggle("active",i===creditsDesign));
+    $("#credits-slide-label").textContent="Profile "+(creditsDesign+1)+" / 3";
+    renderCreditsCanvas();
+  }
+  function openCreditsModal(){creditsModal.hidden=false;document.body.style.overflow="hidden";updateCreditsUI();}
+  function closeCreditsModal(){creditsModal.hidden=true;document.body.style.overflow="";}
+  $("#profile-share-button").addEventListener("click",openCreditsModal);
+  $("#credits-close").addEventListener("click",closeCreditsModal);
+  creditsModal.addEventListener("click",e=>{if(e.target===creditsModal)closeCreditsModal();});
+  $("#credits-format").addEventListener("click",e=>{const b=e.target.closest("[data-format]");if(!b)return;creditsFormat=b.dataset.format;updateCreditsUI();});
+  $("#credits-theme").addEventListener("click",e=>{const b=e.target.closest("[data-theme]");if(!b)return;creditsTheme=b.dataset.theme;updateCreditsUI();});
+  function changeCreditsDesign(delta){creditsDesign=(creditsDesign+delta+3)%3;updateCreditsUI();}
+  $("#credits-prev").addEventListener("click",()=>changeCreditsDesign(-1));
+  $("#credits-next").addEventListener("click",()=>changeCreditsDesign(1));
+  let creditsTouchX=null;
+  $("#credits-canvas").addEventListener("touchstart",e=>{creditsTouchX=e.touches[0]?.clientX??null;},{passive:true});
+  $("#credits-canvas").addEventListener("touchend",e=>{if(creditsTouchX===null)return;const dx=e.changedTouches[0].clientX-creditsTouchX;if(Math.abs(dx)>35)changeCreditsDesign(dx<0?1:-1);creditsTouchX=null;},{passive:true});
+  function creditsBlob(){return new Promise(resolve=>creditsCanvas.toBlob(resolve,"image/png",1));}
+  $("#credits-save").addEventListener("click",async()=>{
+    renderCreditsCanvas();const blob=await creditsBlob();if(!blob){showToast("Не удалось создать изображение.");return;}
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="unheard-profile.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  });
+  $("#credits-copy").addEventListener("click",async()=>{
+    try{await navigator.clipboard.writeText(creditsProfileUrl());showToast("Ссылка на профиль скопирована.");}
+    catch(_){showToast("Не удалось скопировать ссылку. Скопируй её из адресной строки.");}
+  });
+  $("#credits-share").addEventListener("click",async()=>{
+    renderCreditsCanvas();const blob=await creditsBlob();if(!blob){showToast("Не удалось создать изображение.");return;}
+    const file=new File([blob],"unheard-profile.png",{type:"image/png"});
+    try{
+      if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:"UNHEARD · "+(profileData.name||"Profile"),text:"Мой профиль на UNHEARD"});
+      else if(navigator.share)await navigator.share({title:"UNHEARD · "+(profileData.name||"Profile"),text:"Мой профиль на UNHEARD",url:creditsProfileUrl()});
+      else{const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="unheard-profile.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);showToast("Изображение сохранено. Его можно добавить в Instagram.");}
+    }catch(error){if(error?.name!=="AbortError")showToast("Не удалось открыть меню отправки.");}
+  });
+  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!creditsModal.hidden)closeCreditsModal();});
+
 
   $("#profile-settings-close").addEventListener("click", closeProfileSettings);
   profileSettingsModal.addEventListener("click", event => { if (event.target === profileSettingsModal) closeProfileSettings(); });
