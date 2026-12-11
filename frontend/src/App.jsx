@@ -222,6 +222,11 @@ export default function App() {
         if (storageError) warning = " Альбом удалён из базы, но файлы не удалены: " + storageError.message;
       }
       const removed = new Set((target.tracks || []).map((track) => String(track.id)));
+      if (removed.has(String(playerTrack?.id))) {
+        if (audioRef.current) { audioRef.current.pause(); audioRef.current.removeAttribute("src"); audioRef.current.load(); }
+        setPlayerTrack(null); setPlayerPlaying(false);
+      }
+      setPlayerQueue((rows) => rows.filter((row) => !removed.has(String(row.id))));
       setAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
       setTracks((rows) => rows.filter((row) => !removed.has(String(row.id))));
       setProfileAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
@@ -252,6 +257,7 @@ export default function App() {
       }
       setTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
       setProfileTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
+      setPlayerQueue((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
       setFavoriteIds((rows) => rows.filter((id) => id !== String(target.id)));
       setSelected(null);
       setAuthMessage("Трек удалён." + warning);
