@@ -470,10 +470,10 @@ export default function App() {
     if(uploadAudio.size>20*1024*1024){setUploadStatus("Аудиофайл больше 20 МБ.");return;}
     if(uploadCover&&(!uploadCover.type.startsWith("image/")||uploadCover.size>5*1024*1024)){setUploadStatus("Обложка должна быть изображением до 5 МБ.");return;}
     if(!uploadTitle.trim()||!uploadArtist.trim()){setUploadStatus("Заполни название и исполнителя.");return;}
-    setUploadBusy(true);setUploadStatus("Проверяем сессию…");let trackId=null;const uploaded=[];let finalized=false;
+    setUploadBusy(true);setUploadStatus("Проверяем сессию…");let trackId=null;let uid=null;const uploaded=[];let finalized=false;
     try{
       const {data:auth,error:authError}=await supabase.auth.getUser();if(authError||!auth?.user)throw new Error("Сессия не подтверждена. Войди снова.");
-      const uid=auth.user.id;
+      uid=auth.user.id;
       const {data:created,error:createError}=await supabase.from("tracks").insert({artist_id:uid,title:uploadTitle.trim().slice(0,100),artist_name:uploadArtist.trim().slice(0,80),feat:uploadFeat.trim()||null,genre:uploadGenre.trim()||null,description:uploadDescription.trim()||null,file_name:uploadAudio.name,file_size:uploadAudio.size,mime_type:AUDIO_TYPES[ext],status:"pending"}).select("id").single();
       if(createError)throw createError;trackId=created.id;
       const audioPath=trackId+"/audio."+ext;setUploadStatus("Загружаем аудио…");
@@ -493,7 +493,7 @@ export default function App() {
       finalized=true;setUploadAudio(null);setUploadCover(null);setUploadTitle("");setUploadFeat("");setUploadGenre("");setUploadDescription("");setUploadStatus("Заявка отправлена. После одобрения трек появится в каталоге.");
       await loadStudioSubmissions();
     }catch(err){
-      if(!finalized){if(uploaded.length)await supabase.storage.from("track-files").remove(uploaded).catch(()=>{});if(trackId)await supabase.rpc("cleanup_failed_track_upload",{p_track_id:trackId}).catch(()=>{});}
+      if(!finalized){if(uploaded.length)await supabase.storage.from("track-files").remove(uploaded).catch(()=>{});if(trackId&&uid)await supabase.from("tracks").delete().eq("id",trackId).eq("artist_id",uid).eq("status","pending").then(({error})=>{if(error)throw error;}).catch(()=>{});}
       setUploadStatus((finalized?"Трек отправлен, но список заявок не обновился: ":"Не удалось отправить трек: ")+(err.message||"Неизвестная ошибка"));
     }finally{setUploadBusy(false);}
   }
