@@ -54,8 +54,8 @@ async function updateBot(u){
  if(m.chat.type!=="private"){await say(chat,"Используй бота в личных сообщениях.");return;}
  if(text.startsWith("/start")){
   const code=text.split(/\\s+/)[1];
-  if(code){const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");sessions.delete(chat);await say(chat,"Аккаунт UNHEARD привязан!\n\nЧтобы загрузить релиз, отправь один аудиофайл подряд, затем напиши /done.");return;}
-  const a=await linked(tid);await say(chat,a?"Ты уже привязан. Отправь один аудиофайл подряд, затем /done. Команды: /done, /cancel.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");return;
+  if(code){const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");sessions.delete(chat);await say(chat,"Аккаунт UNHEARD привязан!\n\nЧтобы загрузить сингл, отправь один аудиофайл, затем напиши /done.");return;}
+  const a=await linked(tid);await say(chat,a?"Ты уже привязан. Отправь один аудиофайл, затем /done. Команды: /done, /cancel.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");return;
  }
  if(text==="/cancel"){sessions.delete(chat);await say(chat,"Загрузка отменена.");return;}
  const account=await linked(tid);if(!account){await say(chat,"Сначала привяжи аккаунт на сайте UNHEARD.");return;}
@@ -75,8 +75,8 @@ async function updateBot(u){
   s.releaseType="single";s.step="album_title";await say(chat,"Загружаем сингл. Напиши название трека.");return;
  }
  if(!s||s.userId!==account.user_id){await say(chat,"Отправь один аудиофайл, затем /done.");return;}
- if(s.step==="collect"){await say(chat,"Файлы приняты: "+s.audios.length+". Отправляй ещё или напиши /done.");}
- else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название релиза.");return;}s.title=text;s.step="description";await say(chat,"Описание трека или /skip.");}
+ if(s.step==="collect"){await say(chat,"Трек уже принят. Напиши /done, чтобы продолжить оформление сингла.");}
+ else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название трека.");return;}s.title=text;s.step="description";await say(chat,"Описание трека или /skip.");}
  else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="genre";await say(chat,"Жанр трека или /skip.");}
  else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку сингла фото или /skip.");}
  else if(s.step==="cover"){
