@@ -1,0 +1,877 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import "./release-detail.css";
+
+const CRITERIA = [
+  { key: "rhymes", label: "Рифмы / Образы" },
+  { key: "structure", label: "Структура / Ритмика" },
+  { key: "style", label: "Реализация стиля" },
+  { key: "charisma", label: "Индивидуальность / Харизма" },
+  { key: "atmosphere", label: "Атмосфера / Вайб" },
+];
+
+const EMPTY_SCORES = { rhymes: 10, structure: 10, style: 10, charisma: 10, atmosphere: 10 };
+
+const VALUE_LEVELS = [
+  { code: "skromny", label: "Скромный", color: "#8b8d94" },
+  { code: "serebryany", label: "Серебряный", color: "#c9ccd3" },
+  { code: "zolotoy", label: "Золотой", color: "#e7bf4f" },
+  { code: "izumrudny", label: "Изумрудный", color: "#35c48a" },
+  { code: "sapfirovy", label: "Сапфировый", color: "#4b8cff" },
+  { code: "rubinovy", label: "Рубиновый", color: "#e35070" },
+];
+
+const REVIEW_MIN = 300;
+const REVIEW_MAX = 8500;
+
+function seasonLabel(value) {
+  const date = value ? new Date(value) : new Date();
+  const month = Number.isNaN(date.getTime()) ? 11 : date.getMonth();
+  if (month === 11 || month <= 1) return "Зима " + (month === 11 ? date.getFullYear() + 1 : date.getFullYear());
+  if (month <= 4) return "Весна " + date.getFullYear();
+  if (month <= 7) return "Лето " + date.getFullYear();
+  return "Осень " + date.getFullYear();
+}
+
+function formatDate(value) {
+  const date = value ? new Date(value) : new Date();
+  if (Number.isNaN(date.getTime())) return "—";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return day + "." + month + "." + date.getFullYear();
+}
+
+function totalOf(scores) {
+  const sum = CRITERIA.reduce((acc, criterion) => acc + Number(scores[criterion.key] || 0), 0);
+  return Math.min(90, Math.round(sum * 1.8));
+}
+
+function scoreLabel(count, one, few, many) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few;
+  return many;
+}
+
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5Z" fill="currentColor" /></svg>
+  );
+}
+
+function PlusPersonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="10" cy="8" r="3.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M4.4 19c.5-3 2.8-4.6 5.6-4.6 1.4 0 2.6.4 3.6 1.1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M17.5 13.4v6M14.5 16.4h6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.6 17 19 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M12 10.8v5.4M12 7.8v.1" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m5 16.2 9.8-9.8 3 3L8 19.2 4.4 20l.6-3.8Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function WarningIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6 21 19.4H3L12 3.6Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M12 9v4.4M12 16.4v.1" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+  );
+}
+
+function VerifiedIcon() {
+  return (
+    <svg className="rd-verified" viewBox="0 0 24 24" aria-label="Проверенный артист">
+      <path d="m12 2.4 2.3 2.1 3.1-.2.9 3 2.6 1.7-1.2 2.9 1.2 2.9-2.6 1.7-.9 3-3.1-.2L12 21.6 9.7 19.5l-3.1.2-.9-3-2.6-1.7 1.2-2.9-1.2-2.9 2.6-1.7.9-3 3.1.2L12 2.4Z" fill="#3d8bfd" />
+      <path d="m8.3 12.1 2.4 2.4 5-5.2" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Criterion({ label, value, onChange, disabled }) {
+  return (
+    <div className={"rd-criterion" + (Number(value) === 10 ? " is-max" : "")} data-disabled={disabled ? "true" : "false"}>
+      <div className="rd-criterion-head">
+        <span>{label}</span>
+        <span className="rd-criterion-value">
+          <b>{value}</b>
+          {Number(value) === 10 && <i className="rd-criterion-check" aria-hidden="true"><CheckIcon /></i>}
+        </span>
+      </div>
+      <div className="rd-criterion-track">
+        <span className="rd-criterion-fill" style={{ width: Number(value) * 10 + "%" }} />
+        <span className="rd-criterion-ticks" aria-hidden="true" />
+        <span className="rd-criterion-thumb" style={{ left: Number(value) * 10 + "%" }} aria-hidden="true" />
+        <input
+          type="range"
+          min="0"
+          max="10"
+          step="1"
+          value={value}
+          disabled={disabled}
+          aria-label={label}
+          aria-valuetext={label + ": " + value + " из 10"}
+          onChange={(event) => onChange(Number(event.currentTarget.value))}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function ReleaseDetailPage({
+  item,
+  kind = "album",
+  supabase,
+  currentUser,
+  profile,
+  favoriteIds = [],
+  listenUnlocked = true,
+  onBack,
+  onOpenTrack,
+  onPlayRelease,
+  onToggleFavorite,
+  isCeo = false,
+  onDeleteAlbum,
+  onDeleteTrack,
+}) {
+  const isAlbum = kind === "album";
+  const targetKey = isAlbum ? "album_id" : "track_id";
+  const ratingTable = isAlbum ? "album_ratings" : "track_ratings";
+
+  const [tab, setTab] = useState("reviews");
+  const [bottomTab, setBottomTab] = useState("reviews");
+  const [scores, setScores] = useState(EMPTY_SCORES);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [fullscreen, setFullscreen] = useState(false);
+  const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [stats, setStats] = useState({ reviewsAvg: 0, reviewsCount: 0, ratingsAvg: 0, ratingsCount: 0 });
+  const [hasMyReview, setHasMyReview] = useState(false);
+  const [valueVotes, setValueVotes] = useState([]);
+  const [myValue, setMyValue] = useState("");
+  const [chosenValue, setChosenValue] = useState("");
+  const [prefers, setPrefers] = useState(false);
+  const [prefCount, setPrefCount] = useState(0);
+  const [prefBusy, setPrefBusy] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
+
+  const tracks = useMemo(() => (Array.isArray(item?.tracks) ? item.tracks : []), [item?.tracks]);
+  const total = totalOf(scores);
+
+  const draftKey = "unheard-review-draft:" + kind + ":" + (item?.id || "");
+
+  useEffect(() => {
+    setTab("reviews");
+    setBottomTab("reviews");
+    setTitle("");
+    setBody("");
+    setNotice("");
+    setHasMyReview(false);
+    setMyValue("");
+    setChosenValue("");
+    setFullscreen(false);
+    try {
+      const raw = localStorage.getItem(draftKey);
+      const draft = raw ? JSON.parse(raw) : null;
+      setTitle(typeof draft?.title === "string" ? draft.title : "");
+      setBody(typeof draft?.body === "string" ? draft.body : "");
+      setScores(draft?.scores && typeof draft.scores === "object" ? { ...EMPTY_SCORES, ...draft.scores } : EMPTY_SCORES);
+    } catch {
+      setScores(EMPTY_SCORES);
+    }
+  }, [draftKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ title, body, scores }));
+    } catch {}
+  }, [draftKey, title, body, scores]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (!item?.id) return;
+      setLoading(true);
+      let reviewRows = [];
+      let ratingRows = [];
+      let myReview = null;
+      let myRating = null;
+      let votes = [];
+      let myVote = null;
+      let prefMine = false;
+      let prefTotal = 0;
+
+      if (supabase) {
+        try {
+          const { data, error } = await supabase
+            .from("release_reviews")
+            .select("id,reviewer_id,title,body,rhymes,structure,style,charisma,atmosphere,total_score,created_at,author:profiles!release_reviews_reviewer_id_fkey(username,avatar_url,handle)")
+            .eq(targetKey, item.id)
+            .eq("status", "published")
+            .order("created_at", { ascending: false })
+            .limit(50);
+          if (!error) reviewRows = data || [];
+        } catch {}
+
+        try {
+          const { data } = await supabase
+            .from(ratingTable)
+            .select("user_id,rhymes,structure,style,charisma,atmosphere")
+            .eq(targetKey, item.id);
+          ratingRows = data || [];
+        } catch {}
+
+        if (currentUser) {
+          try {
+            const { data } = await supabase.from("release_reviews")
+              .select("title,body,rhymes,structure,style,charisma,atmosphere")
+              .eq(targetKey, item.id).eq("reviewer_id", currentUser.id).maybeSingle();
+            myReview = data || null;
+          } catch {}
+          try {
+            const { data } = await supabase.from(ratingTable)
+              .select("rhymes,structure,style,charisma,atmosphere")
+              .eq(targetKey, item.id).eq("user_id", currentUser.id).maybeSingle();
+            myRating = data || null;
+          } catch {}
+        }
+
+        if (isAlbum) {
+          try {
+            const { data } = await supabase.from("album_value_summary").select("level,votes").eq("album_id", item.id);
+            votes = data || [];
+          } catch {}
+          if (currentUser) {
+            try {
+              const { data } = await supabase.from("album_value_votes").select("level").eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+              myVote = data?.level || null;
+            } catch {}
+          }
+          try {
+            const { count } = await supabase.from("release_preferences").select("*", { count: "exact", head: true }).eq("album_id", item.id);
+            prefTotal = count || 0;
+          } catch {}
+          if (currentUser) {
+            try {
+              const { data } = await supabase.from("release_preferences").select("album_id").eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+              prefMine = !!data;
+            } catch {}
+          }
+        }
+      }
+
+      if (!active) return;
+
+      const reviewerIds = new Set(reviewRows.map((row) => row.reviewer_id));
+      const ratingsOnly = ratingRows.filter((row) => !reviewerIds.has(row.user_id));
+      const reviewsAvg = reviewRows.length
+        ? reviewRows.reduce((sum, row) => sum + Number(row.total_score || 0), 0) / reviewRows.length
+        : 0;
+      const ratingsAvg = ratingsOnly.length
+        ? ratingsOnly.reduce((sum, row) => sum + Number(row.rhymes + row.structure + row.style + row.charisma + row.atmosphere) * 0.9, 0) / ratingsOnly.length
+        : Number(item.average_score || 0) * 0.9;
+
+      setReviews(reviewRows);
+      setStats({
+        reviewsAvg,
+        reviewsCount: reviewRows.length,
+        ratingsAvg,
+        ratingsCount: ratingsOnly.length || Number(item.rating_count || 0),
+      });
+      setValueVotes(votes);
+      setMyValue(myVote || "");
+      setChosenValue((current) => current || myVote || "");
+      setPrefers(prefMine);
+      setPrefCount(prefTotal);
+      setHasMyReview(!!myReview);
+
+      if (myReview) {
+        setScores({
+          rhymes: Number(myReview.rhymes),
+          structure: Number(myReview.structure),
+          style: Number(myReview.style),
+          charisma: Number(myReview.charisma),
+          atmosphere: Number(myReview.atmosphere),
+        });
+        if (myReview.title) setTitle(myReview.title);
+        if (myReview.body) setBody(myReview.body);
+      } else if (myRating) {
+        setScores({
+          rhymes: Math.round(Number(myRating.rhymes) / 2),
+          structure: Math.round(Number(myRating.structure) / 2),
+          style: Math.round(Number(myRating.style) / 2),
+          charisma: Math.round(Number(myRating.charisma) / 2),
+          atmosphere: Math.round(Number(myRating.atmosphere) / 2),
+        });
+      }
+      setLoading(false);
+    }
+    void load();
+    return () => { active = false; };
+  }, [item?.id, item?.average_score, item?.rating_count, supabase, currentUser?.id, targetKey, ratingTable, isAlbum, refreshKey]);
+
+  const winner = useMemo(() => {
+    if (!valueVotes.length) return null;
+    const sorted = [...valueVotes].sort((a, b) => b.votes - a.votes);
+    const top = sorted[0];
+    const tied = sorted.filter((row) => row.votes === top.votes);
+    if (tied.length > 1) return null;
+    return VALUE_LEVELS.find((level) => level.code === top.level) || null;
+  }, [valueVotes]);
+
+  const setCriterion = useCallback((key, value) => {
+    setScores((current) => ({ ...current, [key]: value }));
+  }, []);
+
+  async function publishReview() {
+    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы отправить рецензию."); return; }
+    if (!supabase) { setNotice("Подключение к базе пока не настроено."); return; }
+    const text = body.trim();
+    if (text.length < REVIEW_MIN) { setNotice("Текст рецензии должен содержать не менее " + REVIEW_MIN + " символов."); return; }
+    if (text.length > REVIEW_MAX) { setNotice("Текст рецензии не должен превышать " + REVIEW_MAX + " символов."); return; }
+    setBusy(true); setNotice("");
+    try {
+      const payload = {
+        [targetKey]: item.id,
+        reviewer_id: currentUser.id,
+        title: title.trim(),
+        body: text,
+        rhymes: scores.rhymes,
+        structure: scores.structure,
+        style: scores.style,
+        charisma: scores.charisma,
+        atmosphere: scores.atmosphere,
+        status: "published",
+      };
+      const { data: existing, error: findError } = await supabase.from("release_reviews")
+        .select("id").eq(targetKey, item.id).eq("reviewer_id", currentUser.id).maybeSingle();
+      if (findError) throw findError;
+      if (existing?.id) {
+        const { error } = await supabase.from("release_reviews").update(payload).eq("id", existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("release_reviews").insert(payload);
+        if (error) throw error;
+      }
+      setNotice("Рецензия опубликована.");
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      setNotice("Не удалось опубликовать рецензию: " + (error?.message || "ошибка"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRating() {
+    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы сохранить оценку."); return; }
+    if (!supabase) { setNotice("Подключение к базе пока не настроено."); return; }
+    if (!isAlbum && !listenUnlocked) { setNotice("Оценка откроется после 30 секунд прослушивания."); return; }
+    setBusy(true); setNotice("");
+    try {
+      const payload = {
+        [targetKey]: item.id,
+        user_id: currentUser.id,
+        rhymes: scores.rhymes * 2,
+        structure: scores.structure * 2,
+        style: scores.style * 2,
+        charisma: scores.charisma * 2,
+        atmosphere: scores.atmosphere * 2,
+      };
+      const { error } = await supabase.from(ratingTable).upsert(payload, { onConflict: targetKey + ",user_id" });
+      if (error) throw error;
+      setNotice("Оценка сохранена: " + total + "/90.");
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      setNotice("Не удалось сохранить оценку: " + (error?.message || "ошибка"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function assignValue() {
+    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы присвоить ценность."); return; }
+    if (!chosenValue) { setNotice("Выберите уровень ценности."); return; }
+    if (!supabase) { setNotice("Подключение к базе пока не настроено."); return; }
+    setBusy(true); setNotice("");
+    try {
+      const { error } = await supabase.from("album_value_votes")
+        .upsert({ album_id: item.id, user_id: currentUser.id, level: chosenValue }, { onConflict: "album_id,user_id" });
+      if (error) throw error;
+      setMyValue(chosenValue);
+      setNotice("Ценность учтена.");
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      setNotice("Не удалось присвоить ценность: " + (error?.message || "ошибка"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function togglePreference() {
+    if (!isAlbum) return;
+    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы добавить альбом в предпочтения."); return; }
+    if (!supabase) { setNotice("Подключение к базе пока не настроено."); return; }
+    setPrefBusy(true);
+    try {
+      if (prefers) {
+        const { error } = await supabase.from("release_preferences").delete().eq("album_id", item.id).eq("user_id", currentUser.id);
+        if (error) throw error;
+        setPrefers(false);
+        setPrefCount((count) => Math.max(0, count - 1));
+      } else {
+        const { error } = await supabase.from("release_preferences").insert({ album_id: item.id, user_id: currentUser.id });
+        if (error && error.code !== "23505") throw error;
+        setPrefers(true);
+        setPrefCount((count) => count + 1);
+      }
+    } catch (error) {
+      setNotice("Не удалось обновить предпочтения: " + (error?.message || "ошибка"));
+    } finally {
+      setPrefBusy(false);
+    }
+  }
+
+  function clearDraft() {
+    setTitle("");
+    setBody("");
+    setScores(EMPTY_SCORES);
+    setNotice("Черновик очищен.");
+    try { localStorage.removeItem(draftKey); } catch {}
+  }
+
+  function playRelease() {
+    if (onPlayRelease) { onPlayRelease(); return; }
+    if (tracks[0] && onOpenTrack) onOpenTrack(tracks[0]);
+  }
+
+  async function authenticate(mode) {
+    if (!supabase) { setAuthMessage("Подключение к базе пока не настроено."); return; }
+    if (!authEmail.trim() || !authPassword) { setAuthMessage("Укажите почту и пароль."); return; }
+    if (mode === "signup" && authPassword.length < 8) { setAuthMessage("Пароль должен содержать не менее 8 символов."); return; }
+    setAuthBusy(true); setAuthMessage("");
+    try {
+      const result = mode === "signup"
+        ? await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword })
+        : await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
+      if (result.error) throw result.error;
+      if (mode === "signup" && !result.data.session) {
+        setAuthMessage("Аккаунт создан. Подтвердите почту, затем войдите.");
+      } else {
+        setAuthOpen(false);
+        setAuthPassword("");
+      }
+    } catch (error) {
+      setAuthMessage(error?.message || "Не удалось выполнить вход.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  const artist = item?.artist_name || item?.artist || "UNHEARD artist";
+  const cover = item?.cover_url || "";
+  const myRatingValue = Number(item?.average_score || 0);
+  const shownReviewsAvg = stats.reviewsCount ? Math.round(stats.reviewsAvg) : 0;
+  const shownRatingsAvg = Math.round(stats.ratingsAvg || (myRatingValue ? myRatingValue * 0.9 : 0));
+  const isFavorite = favoriteIds.includes(String(item?.id));
+  const dateValue = formatDate(item?.created_at);
+
+  return (
+    <section className="release-detail-page rd-page" aria-label={isAlbum ? "Страница альбома" : "Страница трека"}>
+      <nav className="rd-crumbs" aria-label="Хлебные крошки">
+        <button type="button" onClick={onBack}>Главная</button>
+        <span>·</span>
+        <span className="rd-crumbs-artist">{artist}</span>
+        <span>·</span>
+        <b>{item?.title}</b>
+      </nav>
+
+      <div className="rd-hero">
+        <div className="rd-hero-art">
+          {cover ? <img src={cover} alt={"Обложка: " + (item?.title || "")} /> : <span>{(item?.title || "UH").slice(0, 2).toUpperCase()}</span>}
+          {item?.genre && <em className="rd-art-tag">{item.genre}</em>}
+        </div>
+
+        <div className="rd-hero-body">
+          <div className="rd-hero-meta">
+            <i className="rd-meta-dot" aria-hidden="true" />
+            <span>{isAlbum ? "Альбом" : "Трек"}</span>
+            <span>·</span>
+            <span>{dateValue}</span>
+            <span>·</span>
+            <span>Участник сезона</span>
+            <span className="rd-season-badge">{seasonLabel(item?.created_at)}</span>
+          </div>
+
+          <h1>{item?.title}</h1>
+
+          <div className="rd-artist-row">
+            <span className="rd-avatar">{(artist || "U").slice(0, 1).toUpperCase()}</span>
+            <b>{artist}</b>
+            <VerifiedIcon />
+          </div>
+
+          {isAlbum && <p className="rd-prefs">{prefCount} в предпочтениях</p>}
+
+          <div className="rd-hero-actions">
+            {isAlbum ? (
+              <button type="button" className="rd-btn rd-btn-ghost" disabled={prefBusy} onClick={togglePreference}>
+                <PlusPersonIcon />
+                {prefers ? "В предпочтениях" : "Добавить в предпочтения"}
+              </button>
+            ) : (
+              <button type="button" className="rd-btn rd-btn-ghost" onClick={() => onToggleFavorite?.(item)}>
+                {isFavorite ? "♥ В избранном" : "♡ В избранное"}
+              </button>
+            )}
+            <button type="button" className="rd-btn rd-btn-light" onClick={playRelease}>
+              <PlayIcon />
+              Слушать
+            </button>
+          </div>
+
+          <div className="rd-hero-stats">
+            <span className="rd-stats-caption">Средний балл релиза</span>
+            <div className="rd-stats-row">
+              <div className="rd-stat">
+                <span className="rd-stat-ring">{stats.reviewsCount ? shownReviewsAvg : "—"}</span>
+                <div>
+                  <b>С рецензиями</b>
+                  <small>{stats.reviewsCount} {scoreLabel(stats.reviewsCount, "рецензия", "рецензии", "рецензий")}</small>
+                </div>
+              </div>
+              <div className="rd-stat rd-stat-plain">
+                <strong>{stats.ratingsCount || myRatingValue ? shownRatingsAvg : "—"}</strong>
+                <div>
+                  <b>Без рецензий</b>
+                  <small>{stats.ratingsCount} {scoreLabel(stats.ratingsCount, "оценка", "оценки", "оценок")}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {isAlbum && (
+        <div className="rd-value-strip">
+          <span className="rd-value-icon" aria-hidden="true">◎</span>
+          <div className="rd-value-copy">
+            <b>{winner ? "Ценность альбома: " + winner.label : "Ценность альбому ещё не присвоена"}</b>
+            <p>Ценность присваивается исходя из пяти критериев альбома: редкость, ценность, глубина, качество и влияние.</p>
+            <div className="rd-levels">
+              <span className="rd-levels-caption">Уровни ценности:</span>
+              {VALUE_LEVELS.map((level) => (
+                <span className={"rd-level" + (winner?.code === level.code ? " is-active" : "")} key={level.code}>
+                  <i style={{ background: level.color }} />
+                  {level.label}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="rd-value-actions">
+            <button type="button" onClick={() => setTab("value")}>Что такое ценность</button>
+            <button type="button" onClick={() => setBottomTab("value")}>Каталог ценности</button>
+          </div>
+        </div>
+      )}
+
+      <h2 className="rd-workspace-title">Оценить работу</h2>
+
+      <div className="rd-workspace">
+        <aside className="rd-aside">
+          <div className="rd-rules">
+            <div className="rd-rules-head"><WarningIcon /><b>Правила написания рецензий</b></div>
+            <ul>
+              <li>без мата</li>
+              <li>без оскорблений</li>
+              <li>без рекламы и ссылок</li>
+              <li>без нейросетей, пишите самостоятельно</li>
+              <li>содержательные</li>
+            </ul>
+          </div>
+
+          <div className="rd-player">
+            <div className="rd-player-brand">
+              <span className="rd-player-dot" aria-hidden="true" />
+              <b>Яндекс Музыка</b>
+              <span className="rd-player-note" aria-hidden="true">♪</span>
+            </div>
+            <div className="rd-player-release">
+              <div className="rd-player-release-copy">
+                <b>{item?.title}</b>
+                <span>{artist}</span>
+                <span className="rd-player-about" aria-hidden="true"><InfoIcon /></span>
+              </div>
+              <div className="rd-player-cover">
+                {cover ? <img src={cover} alt="" /> : <span>UH</span>}
+              </div>
+            </div>
+            <div className="rd-player-controls">
+              <button type="button" className="rd-player-play" onClick={playRelease} aria-label="Слушать"><PlayIcon /></button>
+              <button type="button" className="rd-player-icon" onClick={() => onToggleFavorite?.(item)} aria-label="В избранное">{isFavorite ? "♥" : "♡"}</button>
+              <button type="button" className="rd-player-icon" aria-label="Поделиться" onClick={() => { if (navigator.share) navigator.share({ title: item?.title, url: location.href }).catch(() => {}); else navigator.clipboard?.writeText(location.href).catch(() => {}); }}>⤴</button>
+            </div>
+            <ol className="rd-player-tracks">
+              {tracks.length ? tracks.slice(0, 12).map((track, index) => (
+                <li key={track.id || index}>
+                  <button type="button" onClick={() => onOpenTrack?.(track)}>
+                    <span>{index + 1}</span>
+                    <b>{track.title}</b>
+                    <i aria-hidden="true"><InfoIcon /></i>
+                  </button>
+                </li>
+              )) : <li className="rd-player-empty">Треклист пока пуст</li>}
+            </ol>
+            <button type="button" className="rd-player-open" onClick={playRelease}><PlayIcon />Открыть в моём плеере</button>
+          </div>
+        </aside>
+
+        <div className="rd-main">
+          <div className="rd-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === "reviews"} className={tab === "reviews" ? "active" : ""} onClick={() => setTab("reviews")}>Рецензии</button>
+            <button type="button" role="tab" aria-selected={tab === "score"} className={tab === "score" ? "active" : ""} onClick={() => setTab("score")}>Оценка без рецензии</button>
+            {isAlbum && <button type="button" role="tab" aria-selected={tab === "value"} className={tab === "value" ? "active" : ""} onClick={() => setTab("value")}>Присвоение ценности</button>}
+          </div>
+
+          {!currentUser && (
+            <div className="rd-login">
+              <span className="rd-login-icon"><PencilIcon /></span>
+              <div className="rd-login-copy">
+                <b>Оценить работу могут участники РЗТ</b>
+                <p>Чтобы просмотреть данные и отправить рецензию, нужно войти в аккаунт.</p>
+              </div>
+              <button type="button" className="rd-login-btn" onClick={() => { setAuthMessage(""); setAuthOpen(true); }}>Войти</button>
+            </div>
+          )}
+
+          {tab === "reviews" && (
+            <div className="rd-editor">
+              <div className="rd-criteria">
+                {CRITERIA.map((criterion) => (
+                  <Criterion
+                    key={criterion.key}
+                    label={criterion.label}
+                    value={scores[criterion.key]}
+                    onChange={(value) => setCriterion(criterion.key, value)}
+                  />
+                ))}
+              </div>
+
+              <input
+                className="rd-input"
+                maxLength={160}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Заголовок рецензии"
+                aria-label="Заголовок рецензии"
+              />
+
+              <div className="rd-textarea-wrap">
+                <textarea
+                  value={body}
+                  maxLength={REVIEW_MAX}
+                  onChange={(event) => setBody(event.target.value)}
+                  placeholder={"Текст рецензии (от " + REVIEW_MIN + " до " + REVIEW_MAX + " символов)"}
+                  aria-label="Текст рецензии"
+                  rows={8}
+                />
+                <button type="button" className="rd-expand" onClick={() => setFullscreen(true)}>
+                  <span aria-hidden="true">⤢</span> Во весь экран
+                </button>
+              </div>
+
+              <div className="rd-editor-foot">
+                <button type="button" className="rd-clear" onClick={clearDraft}>
+                  <span aria-hidden="true">▤</span> Очистить черновик
+                </button>
+                <span className="rd-scale-hint"><i aria-hidden="true"><InfoIcon /></i> Критерии 90-балльной системы оценивания</span>
+                <span className="rd-counter">{body.length}/{REVIEW_MAX}</span>
+              </div>
+
+              <div className="rd-publish-row">
+                <div className="rd-total"><strong>{total}</strong><span>/90</span></div>
+                <button type="button" className="rd-publish" onClick={publishReview} disabled={busy} aria-label="Опубликовать рецензию">
+                  <CheckIcon />
+                </button>
+              </div>
+
+              {hasMyReview && <p className="rd-notice">У вас уже есть рецензия на этот релиз — повторная публикация обновит её.</p>}
+              {notice && <p className="rd-notice" role="status">{notice}</p>}
+            </div>
+          )}
+
+          {tab === "score" && (
+            <div className="rd-editor">
+              <p className="rd-mode-hint">Оценка без текста. Учитывается в среднем балле релиза.</p>
+              <div className="rd-criteria">
+                {CRITERIA.map((criterion) => (
+                  <Criterion
+                    key={criterion.key}
+                    label={criterion.label}
+                    value={scores[criterion.key]}
+                    onChange={(value) => setCriterion(criterion.key, value)}
+                  />
+                ))}
+              </div>
+              <div className="rd-publish-row">
+                <div className="rd-total"><strong>{total}</strong><span>/90</span></div>
+                <button type="button" className="rd-save" onClick={saveRating} disabled={busy}>
+                  {busy ? "Сохраняем…" : "Сохранить оценку"}
+                </button>
+              </div>
+              {notice && <p className="rd-notice" role="status">{notice}</p>}
+            </div>
+          )}
+
+          {tab === "value" && isAlbum && (
+            <div className="rd-editor rd-value-picker">
+              <p className="rd-mode-hint">Присвойте альбому уровень ценности. Учитывается голос каждого участника.</p>
+              <div className="rd-value-grid">
+                {VALUE_LEVELS.map((level) => (
+                  <button
+                    type="button"
+                    key={level.code}
+                    className={"rd-value-card" + (chosenValue === level.code ? " is-chosen" : "")}
+                    onClick={() => setChosenValue(level.code)}
+                  >
+                    <i style={{ background: level.color }} />
+                    <span>{level.label}</span>
+                    {myValue === level.code && <small>мой голос</small>}
+                  </button>
+                ))}
+              </div>
+              <div className="rd-value-foot">
+                <span>Всего голосов: {valueVotes.reduce((sum, row) => sum + Number(row.votes || 0), 0)}</span>
+                <button type="button" className="rd-save" onClick={assignValue} disabled={busy || !chosenValue}>
+                  {busy ? "Сохраняем…" : "Присвоить ценность"}
+                </button>
+              </div>
+              {notice && <p className="rd-notice" role="status">{notice}</p>}
+            </div>
+          )}
+
+          <div className="rd-bottom-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={bottomTab === "reviews"} className={bottomTab === "reviews" ? "active" : ""} onClick={() => setBottomTab("reviews")}>Рецензии</button>
+            <button type="button" role="tab" aria-selected={bottomTab === "value"} className={bottomTab === "value" ? "active" : ""} onClick={() => setBottomTab("value")}>Расчёты и обсуждения ценности</button>
+          </div>
+
+          {bottomTab === "reviews" ? (
+            <div className="rd-review-list">
+              {loading && <p className="rd-empty">Загружаем рецензии…</p>}
+              {!loading && !reviews.length && <p className="rd-empty">Пока нет рецензий. Станьте первым, кто оценит этот релиз.</p>}
+              {reviews.map((review) => (
+                <article className="rd-review" key={review.id}>
+                  <header>
+                    <span className="rd-review-ava">
+                      {review.author?.avatar_url ? <img src={review.author.avatar_url} alt="" /> : (review.author?.username || "U").slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="rd-review-author">
+                      <b>{review.author?.username || "UNHEARD user"}</b>
+                      <small>{formatDate(review.created_at)}</small>
+                    </div>
+                    <span className="rd-review-score">{review.total_score}/90</span>
+                  </header>
+                  {review.title && <h3>{review.title}</h3>}
+                  <p>{review.body}</p>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="rd-review-list">
+              <div className="rd-discussion">
+                <h3>Расчёты и обсуждения ценности</h3>
+                <p>Ценность альбома складывается из пяти критериев: редкость, ценность, глубина, качество и влияние. Участники РЗТ присваивают уровень, а итоговый статус определяется голосами сообщества.</p>
+                <div className="rd-value-summary">
+                  {VALUE_LEVELS.map((level) => {
+                    const votes = valueVotes.find((row) => row.level === level.code)?.votes || 0;
+                    return (
+                      <div className="rd-value-summary-row" key={level.code}>
+                        <i style={{ background: level.color }} />
+                        <span>{level.label}</span>
+                        <b>{votes}</b>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {isCeo && (
+        <div className="rd-admin">
+          {isAlbum ? (
+            <button type="button" className="rd-admin-btn" onClick={onDeleteAlbum}>Удалить альбом</button>
+          ) : (
+            <button type="button" className="rd-admin-btn" onClick={onDeleteTrack}>Удалить трек</button>
+          )}
+        </div>
+      )}
+
+      {authOpen && (
+        <div className="rd-auth-backdrop" role="dialog" aria-modal="true" aria-label="Вход в аккаунт" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
+          <form className="rd-auth" onSubmit={(event) => { event.preventDefault(); authenticate("signin"); }}>
+            <button type="button" className="rd-auth-close" onClick={() => setAuthOpen(false)} aria-label="Закрыть">×</button>
+            <p className="rd-auth-eyebrow">UNHEARD ACCOUNT</p>
+            <h2>Вход в аккаунт</h2>
+            <p className="rd-auth-hint">Чтобы оценивать релизы и публиковать рецензии.</p>
+            <label>Почта<input type="email" autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" /></label>
+            <label>Пароль<input type="password" autoComplete="current-password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="Не менее 8 символов" /></label>
+            {authMessage && <p className="rd-auth-message" role="status">{authMessage}</p>}
+            <div className="rd-auth-actions">
+              <button type="submit" className="rd-auth-primary" disabled={authBusy}>{authBusy ? "Подождите…" : "Войти"}</button>
+              <button type="button" className="rd-auth-secondary" disabled={authBusy} onClick={() => authenticate("signup")}>Регистрация</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {fullscreen && (
+        <div className="rd-fullscreen" role="dialog" aria-modal="true" aria-label="Полноэкранный редактор рецензии">
+          <div className="rd-fullscreen-head">
+            <b>Рецензия · {item?.title}</b>
+            <button type="button" onClick={() => setFullscreen(false)} aria-label="Закрыть">×</button>
+          </div>
+          <textarea
+            autoFocus
+            value={body}
+            maxLength={REVIEW_MAX}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder={"Текст рецензии (от " + REVIEW_MIN + " до " + REVIEW_MAX + " символов)"}
+          />
+          <div className="rd-fullscreen-foot">
+            <span>{body.length}/{REVIEW_MAX}</span>
+            <button type="button" className="rd-save" onClick={() => setFullscreen(false)}>Готово</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -41,6 +41,9 @@ Run the SQL files in Supabase SQL Editor in this order:
 4. `supabase/track-feat.sql` — adds the optional `feat` credit field. This is safe to run on an existing database; the main track-upload migration also adds the column for fresh installs.
 5. `supabase/ceo-track-deletion.sql` — CEO-only deletion policy for tracks and their stored files.
 6. `supabase/albums-and-ratings.sql` — album releases, ordered track membership, and independent album-level ratings.
+7. `supabase/release-reviews.sql` — the release page: reviews with the 90-point criteria system, album preferences, and community album-value levels/votes.
+
+After running `release-reviews.sql`, the release page is fully functional: users can rate a release without a review, publish a 300–8500 character review scored across five criteria (0–10 each, 90 points total), add albums to preferences, and assign an album value level.
 
 `supabase/track-ratings.sql` is a standalone ratings/favorites migration for installations that need it separately; the track-upload migration already includes these tables and policies. Rating policies support the current `approved` status and the legacy `published` status.
 
@@ -48,9 +51,9 @@ To grant the configured CEO account all currently implemented profile roles, run
 
 ## Current implementation notes
 
-Implemented in the app: Supabase authentication, public profiles and handles, avatar/banner uploads, track uploads with moderation, approved-track catalog and player, track ratings, favorites, follows, profile portfolios, moderation refresh, CEO-only track deletion, and (after applying the album migration) album releases with separate album ratings.
+Implemented in the app: Supabase authentication, public profiles and handles, avatar/banner uploads, track uploads with moderation, approved-track catalog and player, track ratings, favorites, follows, profile portfolios, moderation refresh, CEO-only track deletion, and (after applying the album migration) album releases with separate album ratings. After also applying `release-reviews.sql`, album and track cards open the reference release page with the 90-point review workspace, album preferences, and community value levels.
 
-Still incomplete: the full reviews/feedback workflow and persistent IQ reward/ledger logic. The visible IQ level display reads the profile value, but reward actions must not be treated as fully implemented until they are connected to trusted database-side rules.
+Still incomplete: persistent IQ reward/ledger logic. The visible IQ level display reads the profile value, but reward actions must not be treated as fully implemented until they are connected to trusted database-side rules.
 
 
 ## Telegram upload bot
