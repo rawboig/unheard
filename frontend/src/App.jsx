@@ -326,6 +326,12 @@ Object.assign(EN_UI, {
   "Удалить альбом ":"Delete album ",
   "Удалить трек ":"Delete track "
 });
+Object.assign(EN_UI, {
+  "Включить звук":"Unmute",
+  "Выключить звук":"Mute",
+  "Громкость":"Volume",
+  "из":"of"
+});
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
 );
@@ -384,6 +390,8 @@ function translateUiText(value, language) {
   if (value.startsWith("Удалить альбом ")) return "Delete album " + value.slice("Удалить альбом ".length);
   if (value.startsWith("Удалить трек ")) return "Delete track " + value.slice("Удалить трек ".length);
   if (value.startsWith("Рецензия · ")) return "Review · " + value.slice("Рецензия · ".length);
+  match = value.match(/^Текст рецензии \(от (\d+) до (\d+) символов\)$/);
+  if (match) return `Review text (from ${match[1]} to ${match[2]} characters)`;
   return value;
 }
 
