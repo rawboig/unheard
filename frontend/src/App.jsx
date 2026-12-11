@@ -467,81 +467,148 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
+    let authSubscription = null;
+
     async function boot() {
       try {
-        const { createClient } = await import("@supabase/supabase-js");
-        const response = await fetch("/api/config", { cache: "no-store" });
-        if (!response.ok) throw new Error(`Не удалось получить настройки сервера (HTTP ${response.status}).`);
+        const [supabaseModule, response] = await Promise.all([
+          import("@supabase/supabase-js"),
+          fetch("/api/config", { cache: "force-cache" })
+        ]);
+        if (!response.ok) throw new Error("Не удалось получить настройки сервера (HTTP " + response.status + ").");
         const config = await response.json();
         if (!config.supabaseUrl || !config.supabasePublishableKey) throw new Error("Сервер не передал публичные настройки Supabase.");
-        const client = createClient(config.supabaseUrl, config.supabasePublishableKey, {
+
+        const client = supabaseModule.createClient(config.supabaseUrl, config.supabasePublishableKey, {
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage },
           realtime: { params: { eventsPerSecond: 10 } }
         });
         if (!alive) return;
         setSupabase(client);
-        const { data: sessionData } = await client.auth.getSession();
-        if (sessionData?.session?.user) {
-          setCurrentUser(sessionData.session.user);
-          const { data: ownProfile } = await client.from("profiles")
-            .select("id,username,handle,bio,avatar_url,banner_url,iq,roles")
-            .eq("id", sessionData.session.user.id).maybeSingle();
-          if (ownProfile) setProfile(ownProfile);
-        }
+
+        const loadOwnProfile = (user) => {
+          if (!user?.id) {
+            setProfile(null);
+            return;
+          }
+          // Profile data is secondary: never hold the catalogue behind it.
+          queueMicrotask(() => {
+            client.from("profiles")
+              .select("id,username,handle,bio,avatar_url,banner_url,iq,roles")
+              .eq("id", user.id)
+              .maybeSingle()
+              .then(({ data, error }) => {
+                if (!alive || error) return;
+                if (data) setProfile(data);
+              })
+              .catch((error) => console.warn("UNHEARD profile refresh:", error));
+          });
+        };
+
         const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
           const user = session?.user || null;
+          if (!alive) return;
           setCurrentUser(user);
           if (!user) setProfile(null);
-          else client.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles")
-            .eq("id", user.id).maybeSingle().then(({data}) => { if(data) setProfile(data); });
+          else loadOwnProfile(user);
         });
-        if (!alive) { authListener.subscription.unsubscribe(); return; }
+        authSubscription = authListener?.subscription || null;
 
         const [trackResult, albumResult] = await Promise.all([
           client.from("tracks")
             .select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
             .eq("status", "approved").not("audio_path", "is", null)
-            .order("created_at", { ascending: false }),
+            .order("created_at", { ascending: false }).limit(500),
           client.from("albums")
             .select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
-            .eq("status", "approved").order("created_at", { ascending: false })
+            .eq("status", "approved").order("created_at", { ascending: false }).limit(150)
         ]);
+
         if (trackResult.error) throw trackResult.error;
         const rawTracks = trackResult.data || [];
         const rawAlbums = albumResult.error ? [] : (albumResult.data || []).map((album) => ({
           ...album,
           tracks: (album.album_tracks || []).sort((a, b) => a.position - b.position).map((row) => row.tracks).filter(Boolean)
         }));
-        const coverPaths = [...new Set([
-          ...rawTracks.map((row) => row.cover_path),
-          ...rawAlbums.flatMap((album) => album.tracks.map((track) => track.cover_path))
-        ].filter(Boolean))];
-        const coverResult = coverPaths.length
-          ? await client.storage.from("track-files").createSignedUrls(coverPaths, 3600)
-          : { data: [], error: null };
-        if (coverResult.error) console.warn("UNHEARD cover URLs:", coverResult.error.message);
-        const coverMap = new Map((coverResult.data || []).map((item) => [item.path, item.signedUrl]));
-        const withCover = (row) => ({
+        const decorateTrack = (row) => ({
           ...row,
-          cover_url: row.cover_path ? coverMap.get(row.cover_path) || null : null,
+          cover_url: null,
+          audio_signed_url: null,
+          audio_signed_expires_at: 0,
           artist: (row.artist_name || "UNHEARD artist") + (row.feat ? " feat. " + row.feat : "")
         });
-        const cookedTracks = rawTracks.map(withCover);
-        const cookedAlbums = rawAlbums.map((album) => {
-          const albumTracks = album.tracks.map(withCover);
-          return { ...album, tracks: albumTracks, cover_url: albumTracks[0]?.cover_url || null };
-        });
+        const cookedTracks = rawTracks.map(decorateTrack);
+        const cookedAlbums = rawAlbums.map((album) => ({
+          ...album,
+          tracks: album.tracks.map(decorateTrack),
+          cover_url: null
+        }));
+
         if (!alive) return;
         setTracks(cookedTracks);
         setAlbums(cookedAlbums);
-      } catch (e) {
-        if (alive) setError(e?.message || "Не удалось загрузить каталог.");
+        setError("");
+        setLoading(false);
+        persistCatalogCache(cookedTracks, cookedAlbums);
+
+        // Fetch artwork and audio signatures after cards have already rendered.
+        const mediaPaths = [...new Set([
+          ...rawTracks.flatMap((row) => [row.cover_path, row.audio_path]),
+          ...rawAlbums.flatMap((album) => album.tracks.flatMap((track) => [track.cover_path, track.audio_path]))
+        ].filter(Boolean))];
+
+        if (mediaPaths.length) {
+          void (async () => {
+            const chunks = [];
+            for (let i = 0; i < mediaPaths.length; i += 100) chunks.push(mediaPaths.slice(i, i + 100));
+            const signedRows = [];
+            for (let i = 0; i < chunks.length; i += 4) {
+              const batch = await Promise.all(chunks.slice(i, i + 4).map(async (paths) => {
+                const { data, error } = await client.storage.from("track-files").createSignedUrls(paths, 3600);
+                if (error) {
+                  console.warn("UNHEARD media URL batch:", error.message);
+                  return [];
+                }
+                return data || [];
+              }));
+              signedRows.push(...batch.flat());
+            }
+            if (!alive) return;
+            const mediaMap = new Map(signedRows.map((row) => [row.path, row.signedUrl]));
+            const expiresAt = Date.now() + 55 * 60 * 1000;
+            const addMedia = (row) => ({
+              ...row,
+              cover_url: row.cover_path ? mediaMap.get(row.cover_path) || null : null,
+              audio_signed_url: row.audio_path ? mediaMap.get(row.audio_path) || null : null,
+              audio_signed_expires_at: expiresAt
+            });
+            setTracks((rows) => rows.map(addMedia));
+            setAlbums((rows) => rows.map((album) => ({
+              ...album,
+              tracks: (album.tracks || []).map(addMedia),
+              cover_url: album.tracks?.[0]?.cover_path ? mediaMap.get(album.tracks[0].cover_path) || null : null
+            })));
+            setSelected((current) => current?.kind === "album" ? ({
+              ...current,
+              tracks: (current.tracks || []).map(addMedia)
+            }) : current);
+          })().catch((error) => console.warn("UNHEARD media prefetch failed:", error));
+        }
+      } catch (error) {
+        if (alive) {
+          if (!cachedCatalog) setError(error?.message || "Не удалось загрузить каталог.");
+          else console.warn("UNHEARD catalogue refresh failed; showing cached data:", error);
+        }
       } finally {
-        if (alive) setLoading(false);
+        if (alive && !cachedCatalog) setLoading(false);
       }
     }
+
     boot();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      authSubscription?.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
