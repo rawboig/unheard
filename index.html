@@ -586,6 +586,10 @@
   .portfolio-head h2 { font-size:18px; }
   .portfolio-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .portfolio-card { min-width:0; overflow:hidden; padding:5px; border:1px solid var(--border); border-radius:17px; background:linear-gradient(145deg,#1b1b1e,#111113); }
+  .portfolio-album-card { position:relative; }
+  .portfolio-delete-album { position:absolute; top:10px; right:10px; z-index:8; display:grid; place-items:center; width:30px; height:30px; padding:0; border:1px solid #ffffff35; border-radius:50%; background:#111c; color:#fff; font-size:15px; line-height:1; backdrop-filter:blur(10px); }
+  .portfolio-delete-album:hover { border-color:#ef6479; background:#ef647922; color:#ff8797; }
+  .portfolio-delete-album:disabled { opacity:.55; }
   .portfolio-art { aspect-ratio:1; border-radius:12px; }
   .portfolio-overlay { position:absolute; right:7px; bottom:7px; left:7px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 9px; border:1px solid #ffffff1a; border-radius:10px; background:#101012a8; backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
   .portfolio-overlay span { color:#d0d0d6; font-size:9px; }
@@ -2403,6 +2407,13 @@ function renderReviews() {
   });
 
   document.addEventListener("click", (event) => {
+    const deleteAlbumButton = event.target.closest("[data-delete-album]");
+    if (deleteAlbumButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      deleteAlbumFromCard(deleteAlbumButton.dataset.deleteAlbum, deleteAlbumButton);
+      return;
+    }
     const albumButton=event.target.closest("[data-album]");
     if(albumButton){openAlbum(albumButton.dataset.album);return;}
     const favoriteButton = event.target.closest("[data-favorite]");
@@ -2594,17 +2605,44 @@ function renderReviews() {
       '</div>'
     ).join("");
     return `
-      <article class="portfolio-card portfolio-album-card" data-album="${escapeHtml(album.id)}" role="button" tabindex="0" aria-label="Открыть альбом ${escapeHtml(album.title)}">
+      <article class="portfolio-card portfolio-album-card" data-album="${escapeHtml(album.id)}" role="button" tabindex="0" aria-label="Открыть релиз ${escapeHtml(album.title)}">
         <div class="portfolio-album-stack">
           ${backCards}
           <div class="portfolio-album-front">${album.cover_url ? '<img src="' + escapeHtml(album.cover_url) + '" alt="">' : '<span>UNHEARD</span>'}</div>
         </div>
+        ${isCEOAccount() ? '<button class="portfolio-delete-album" type="button" data-delete-album="' + escapeHtml(album.id) + '" aria-label="Удалить релиз" title="Удалить релиз">✕</button>' : ''}
         <div class="portfolio-card-overlay">
           <div class="portfolio-card-title">${escapeHtml(album.title)}</div>
           <div class="portfolio-card-artist">${escapeHtml(album.artist_name || "UNHEARD artist")}</div>
           <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>${({single:"СИНГЛ",multi_single:"MULTI-SINGLE",ep:"EP",album:"АЛЬБОМ"}[album.release_type]||"РЕЛИЗ")} · ${(album.tracks || []).length} ТРЕК(А/ОВ)</span></div>
         </div>
       </article>`;
+  }
+
+  async function deleteAlbumFromCard(id, button) {
+    if (!isCEOAccount() || !unheardSupabase) { toast("Удаление доступно только CEO."); return; }
+    const target = albums.find(item => String(item.id) === String(id));
+    if (!target) { toast("Релиз не найден."); return; }
+    if (!window.confirm("Удалить релиз «" + target.title + "» вместе со всеми его треками? Это действие нельзя отменить.")) return;
+    if (button) { button.disabled = true; button.textContent = "…"; }
+    try {
+      const paths = [...new Set((target.tracks || []).flatMap(track => [track.audio_path, track.cover_path]).filter(Boolean))];
+      let storageWarning = "";
+      if (paths.length) {
+        const { error: storageError } = await unheardSupabase.storage.from("track-files").remove(paths);
+        if (storageError) storageWarning = " Файлы в хранилище не удалены: " + storageError.message;
+      }
+      const { error } = await unheardSupabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
+      if (error) throw error;
+      albums = albums.filter(item => String(item.id) !== String(target.id));
+      const removedTrackIds = new Set((target.tracks || []).map(track => String(track.id)));
+      tracks = tracks.filter(track => !removedTrackIds.has(String(track.id)));
+      await Promise.all([loadPublicTracks(), loadPublicAlbums()]);
+      toast("Релиз и его треки удалены." + storageWarning);
+    } catch (error) {
+      toast("Не удалось удалить релиз: " + error.message);
+      if (button) { button.disabled = false; button.textContent = "✕"; }
+    }
   }
 
   function renderPortfolio() {
