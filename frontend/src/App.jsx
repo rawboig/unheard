@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+
+function formatPlayerTime(value) {
+  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
 
 function Cover({ src, title, className = "" }) {
   return (
@@ -43,6 +48,13 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
+  const audioRef = useRef(null);
+  const [playerTrack, setPlayerTrack] = useState(null);
+  const [playerQueue, setPlayerQueue] = useState([]);
+  const [playerIndex, setPlayerIndex] = useState(0);
+  const [playerPlaying, setPlayerPlaying] = useState(false);
+  const [playerTime, setPlayerTime] = useState(0);
+  const [playerDuration, setPlayerDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -406,6 +418,28 @@ export default function App() {
     !query || [album.title, album.artist_name, album.description].join(" ").toLocaleLowerCase().includes(query.toLocaleLowerCase())
   ), [albums, query]);
 
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !playerTrack?.audioUrl) return;
+    if (playerPlaying) audio.play().catch(() => setPlayerPlaying(false));
+    else audio.pause();
+  }, [playerTrack?.audioUrl, playerPlaying]);
+
+  async function playQueueIndex(index) {
+    const item = playerQueue[index];
+    if (!item) return;
+    let audioUrl = item.audio_signed_url;
+    if (!audioUrl && item.audio_path && supabase) {
+      const { data, error: signedError } = await supabase.storage.from("track-files").createSignedUrl(item.audio_path, 3600);
+      if (signedError) throw signedError;
+      audioUrl = data?.signedUrl;
+    }
+    setPlayerIndex(index);
+    setPlayerTime(0);
+    setPlayerTrack({ ...item, audioUrl });
+    setPlayerPlaying(true);
+  }
+
   async function openItem(item, isAlbum = false) {
     setPlaying(false);
     if (!isAlbum) {
@@ -415,6 +449,14 @@ export default function App() {
         if (signedError) throw signedError;
         audioUrl = data?.signedUrl;
       }
+      const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
+      const nextQueue = queue.length ? queue : [item];
+      const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
+      setPlayerQueue(nextQueue);
+      setPlayerIndex(index);
+      setPlayerTime(0);
+      setPlayerTrack({ ...item, audioUrl });
+      setPlayerPlaying(true);
       setSelected({ ...item, kind: "track", audioUrl });
     } else {
       setSelected({ ...item, kind: "album" });
@@ -423,6 +465,7 @@ export default function App() {
 
   return (
     <main className={`catalog-shell ${viewedProfile ? "profile-open" : ""}`}>
+      {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
         <button className="header-profile-link" type="button" onClick={()=>profile?.handle&&navigateProfile(profile.handle)}>Профиль</button>
@@ -552,6 +595,24 @@ export default function App() {
           <div className="detail-rating"><strong>{Number(selected.rating_count) ? Number(selected.average_score).toFixed(1) : "—"}</strong><span>{Number(selected.rating_count || 0)} оценок</span></div>
         </section>
       </div>}
+      {playerTrack && <section className="persistent-player" aria-label="Музыкальный плеер">
+        <audio ref={audioRef} src={playerTrack.audioUrl || ""} preload="metadata"
+          onTimeUpdate={(event) => setPlayerTime(event.currentTarget.currentTime || 0)}
+          onLoadedMetadata={(event) => setPlayerDuration(event.currentTarget.duration || 0)}
+          onEnded={() => { if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
+          onPause={() => setPlayerPlaying(false)} onPlay={() => setPlayerPlaying(true)} />
+        <div className="persistent-player-main">
+          <Cover src={playerTrack.cover_url} title={playerTrack.title} className="persistent-player-cover" />
+          <div className="persistent-player-copy"><strong>{playerTrack.title}</strong><span>{playerTrack.artist_name || playerTrack.artist || "UNHEARD artist"}</span></div>
+          <button type="button" className="player-control" aria-label={playerPlaying ? "Пауза" : "Воспроизвести"} onClick={() => setPlayerPlaying((value) => !value)}>{playerPlaying ? "Ⅱ" : "▶"}</button>
+          <button type="button" className="player-control" aria-label="Следующий трек" disabled={playerIndex + 1 >= playerQueue.length} onClick={() => playQueueIndex(playerIndex + 1).catch((e) => setError(e.message))}>↠</button>
+        </div>
+        <div className="persistent-player-timeline">
+          <span>{formatPlayerTime(playerTime)}</span>
+          <input aria-label="Позиция воспроизведения" type="range" min="0" max={playerDuration || 0} step="0.1" value={Math.min(playerTime, playerDuration || 0)} onChange={(event) => { const value = Number(event.target.value); setPlayerTime(value); if (audioRef.current) audioRef.current.currentTime = value; }} />
+          <span>{formatPlayerTime(playerDuration)}</span>
+        </div>
+      </section>}
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
   );
