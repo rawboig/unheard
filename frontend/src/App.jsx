@@ -1631,7 +1631,7 @@ export default function App() {
       />}
       {playerTrack && playerQueue.length > 0 && <div
         id="unheard-player-dock"
-        className={"unheard-player-dock" + (selected ? (playerDockOpen ? " is-release-popout" : " is-release-hidden") : "")}
+        className={"unheard-player-dock" + (selected?.kind === "album" && !playerDockOpen ? " is-release-hidden" : selected && playerDockOpen ? " is-release-popout" : "")}
         data-side={playerDockPosition?.side || "right"}
         style={playerDockPosition && playerDockOpen && playerDockPosition.side !== "mobile" ? {
           "--player-dock-top": playerDockPosition.top + "px",
