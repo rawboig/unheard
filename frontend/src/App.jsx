@@ -21,7 +21,7 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
         glowColor={album ? "purple" : "blue"}
         className="spotlight-release-card"
       >
-        <button className={`release-card ${album ? "album-card" : ""}`} onClick={() => onOpen(item)} type="button">
+        <button className={`release-card glass3d ${album ? "album-card" : ""}`} onClick={() => onOpen(item)} type="button">
           <div className="card-art-wrap">
             {album && <><span className="album-back album-back-one" /><span className="album-back album-back-two" /></>}
             <Cover src={item.cover_url} title={item.title} />
