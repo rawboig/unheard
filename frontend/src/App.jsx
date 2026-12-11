@@ -974,22 +974,13 @@ export default function App() {
       const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
       const nextQueue = queue.length ? queue : [item];
       const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
+      const activeTrack = nextQueue[index] || item;
+      const hasFreshAudio = !!activeTrack.audio_signed_url &&
+        Number(activeTrack.audio_signed_expires_at || 0) > Date.now() + 30_000;
+      const preparedQueue = nextQueue.map((track) => ({ ...track }));
+      const audioUrl = hasFreshAudio ? activeTrack.audio_signed_url : "";
 
-      // Supabase catalogue rows carry storage paths; sign the whole queue before mounting the player.
-      const audioPaths = [...new Set(nextQueue.map((track) => track.audio_path).filter(Boolean))];
-      let signedAudio = new Map();
-      if (supabase && audioPaths.length) {
-        const { data: signedRows, error: signedError } = await supabase.storage.from("track-files").createSignedUrls(audioPaths, 3600);
-        if (signedError) throw signedError;
-        signedAudio = new Map((signedRows || []).map((row) => [row.path, row.signedUrl]));
-      }
-      const preparedQueue = nextQueue.map((track) => ({
-        ...track,
-        audio_signed_url: signedAudio.get(track.audio_path) || track.audio_signed_url || null
-      }));
-      const activeTrack = preparedQueue[index] || { ...item, audio_signed_url: item.audio_signed_url || null };
-      const audioUrl = activeTrack.audio_signed_url;
-
+      // Open the detail and player shell immediately; never wait for the rest of the playlist.
       setPlayerQueue(preparedQueue);
       setPlayerIndex(index);
       setPlayerMountKey((key) => key + 1);
@@ -998,20 +989,60 @@ export default function App() {
       setListenedSeconds(0);
       setListenUnlocked(false);
       setRatingMessage("");
+      setRatingValues([10, 10, 10, 10, 10]);
       setPlayerTrack({ ...activeTrack, audioUrl });
       setPlayerPlaying(true);
       setSelected({ ...activeTrack, kind: "track", audioUrl });
+
+      if (!hasFreshAudio && supabase && activeTrack.audio_path) {
+        void supabase.storage.from("track-files").createSignedUrl(activeTrack.audio_path, 3600)
+          .then(({ data, error }) => {
+            if (error || !data?.signedUrl) throw error || new Error("Не удалось подготовить аудиофайл.");
+            const signedUrl = data.signedUrl;
+            const expiresAt = Date.now() + 55 * 60 * 1000;
+            const isTarget = (row) => String(row.id) === String(activeTrack.id);
+            setPlayerQueue((rows) => rows.map((row) => isTarget(row) ? {
+              ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+            } : row));
+            setTracks((rows) => rows.map((row) => isTarget(row) ? {
+              ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+            } : row));
+            setAlbums((rows) => rows.map((album) => ({
+              ...album,
+              tracks: (album.tracks || []).map((row) => isTarget(row) ? {
+                ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+              } : row)
+            })));
+            setSelected((current) => current && isTarget(current) ? {
+              ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt
+            } : current);
+            setPlayerTrack((current) => current && isTarget(current) ? {
+              ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt
+            } : current);
+          })
+          .catch((error) => setError(error?.message || "Не удалось подготовить аудиофайл."));
+      }
+
       if (supabase && currentUser) {
-        const { data } = await supabase.from("track_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle();
-        setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
-      } else setRatingValues([10, 10, 10, 10, 10]);
+        void supabase.from("track_ratings")
+          .select("rhymes,structure,style,charisma,atmosphere")
+          .eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle()
+          .then(({ data, error }) => {
+            if (!error && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
+          });
+      }
     } else {
       setSelected({ ...item, kind: "album" });
       setRatingMessage("");
+      setRatingValues([10, 10, 10, 10, 10]);
       if (supabase && currentUser) {
-        const { data } = await supabase.from("album_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
-        setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
-      } else setRatingValues([10, 10, 10, 10, 10]);
+        void supabase.from("album_ratings")
+          .select("rhymes,structure,style,charisma,atmosphere")
+          .eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle()
+          .then(({ data, error }) => {
+            if (!error && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
+          });
+      }
     }
   }
 
