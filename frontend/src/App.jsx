@@ -436,6 +436,9 @@ export default function App() {
     window.history.pushState(null, "", "/");
     setRoutePath("/");
     setSelected(null);
+    setPlayerDockOpen(false);
+    setPlayerDockAnchorElement(null);
+    setPlayerDockPosition(null);
   }
 
   useEffect(() => {
@@ -495,6 +498,9 @@ export default function App() {
   const [playerIndex, setPlayerIndex] = useState(0);
   const [playerPlaying, setPlayerPlaying] = useState(false);
   const [playerMountKey, setPlayerMountKey] = useState(0);
+  const [playerDockOpen, setPlayerDockOpen] = useState(false);
+  const [playerDockAnchorElement, setPlayerDockAnchorElement] = useState(null);
+  const [playerDockPosition, setPlayerDockPosition] = useState(null);
   const lastPlaybackPosition = useRef(null);
   const listenedMilliseconds = useRef(0);
   const queuePrefetchEpoch = useRef(0);
@@ -608,7 +614,7 @@ export default function App() {
   })), [playerQueue]);
 
   useEffect(() => {
-    const source = playerTrack?.cover_url;
+    const source = selected?.cover_url || playerTrack?.cover_url;
     let active = true;
     if (!source) {
       setArtworkColors(DEFAULT_MESH_COLORS);
@@ -640,7 +646,77 @@ export default function App() {
       image.onload = null;
       image.onerror = null;
     };
-  }, [playerTrack?.cover_url]);
+  }, [selected?.cover_url, playerTrack?.cover_url]);
+
+  useEffect(() => {
+    if (!playerDockOpen || !playerDockAnchorElement) {
+      setPlayerDockPosition(null);
+      return undefined;
+    }
+
+    let frame = 0;
+    const updatePosition = () => {
+      const anchor = playerDockAnchorElement;
+      if (!anchor?.isConnected) {
+        setPlayerDockOpen(false);
+        setPlayerDockAnchorElement(null);
+        setPlayerDockPosition(null);
+        return;
+      }
+
+      if (window.innerWidth <= 760) {
+        setPlayerDockPosition({ top: 0, left: 0, side: "mobile" });
+        return;
+      }
+
+      const margin = 14;
+      const gap = 18;
+      const width = Math.min(380, window.innerWidth - margin * 2);
+      const height = Math.min(390, window.innerHeight - margin * 2);
+      const rect = anchor.getBoundingClientRect();
+      let left = rect.right + gap;
+      let side = "right";
+
+      if (left + width > window.innerWidth - margin) {
+        left = rect.left - width - gap;
+        side = "left";
+      }
+      if (left < margin) {
+        left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.right + gap));
+        side = "right";
+      }
+
+      const top = Math.max(
+        margin,
+        Math.min(window.innerHeight - height - margin, rect.top + rect.height / 2 - height / 2)
+      );
+      const next = { top: Math.round(top), left: Math.round(left), side };
+      setPlayerDockPosition((current) => (
+        current && current.top === next.top && current.left === next.left && current.side === next.side
+          ? current
+          : next
+      ));
+    };
+
+    const schedulePosition = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        updatePosition();
+      });
+    };
+
+    updatePosition();
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, true);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", schedulePosition, true);
+    };
+  }, [playerDockOpen, playerDockAnchorElement]);
+
+
 
 
   useEffect(() => {
@@ -1257,9 +1333,10 @@ export default function App() {
     }
   }
 
-  async function openItem(item, isAlbum = false) {
+  async function openItem(item, isAlbum = false, options = {}) {
+    const keepDetail = options?.keepDetail === true;
     setPlaying(false);
-    navigateRelease(item, isAlbum ? "album" : "track");
+    if (!keepDetail) navigateRelease(item, isAlbum ? "album" : "track");
     if (!isAlbum) {
       const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
       const nextQueue = queue.length ? queue : [item];
@@ -1283,7 +1360,7 @@ export default function App() {
       setRatingValues([10, 10, 10, 10, 10]);
       setPlayerTrack({ ...activeTrack, audioUrl });
       setPlayerPlaying(true);
-      setSelected({ ...activeTrack, kind: "track", audioUrl });
+      if (!keepDetail) setSelected({ ...activeTrack, kind: "track", audioUrl });
 
       // Sign the next four songs in parallel while the selected song starts.
       void prefetchNextQueueTracks(preparedQueue, index, prefetchEpoch);
@@ -1524,28 +1601,54 @@ export default function App() {
       {selected && <ReleaseDetailPage
         item={selected}
         kind={selected.kind}
+        artworkColors={artworkColors}
+        isPlayerOpen={playerDockOpen}
         supabase={supabase}
         currentUser={currentUser}
         profile={profile}
         favoriteIds={favoriteIds}
         listenUnlocked={listenUnlocked}
         onBack={returnToCatalog}
-        onOpenTrack={(track) => openItem(track).catch((e) => setError(e.message))}
+        onOpenTrack={(track) => {
+          setPlayerDockOpen(false);
+          setPlayerDockAnchorElement(null);
+          setPlayerDockPosition(null);
+          openItem(track).catch((e) => setError(e.message));
+        }}
         onOpenArtist={(artistId) => navigateProfile("", artistId)}
-        onPlayRelease={() => {
-          if (selected.kind === "album") {
-            const first = selected.tracks?.[0];
-            if (first) openItem(first).catch((e) => setError(e.message));
-          } else {
-            openItem(selected).catch((e) => setError(e.message));
-          }
+        onPlayRelease={(anchorElement) => {
+          if (!selected) return;
+          const first = selected.kind === "album" ? selected.tracks?.[0] : selected;
+          if (!first) return;
+          setPlayerDockAnchorElement(anchorElement || null);
+          setPlayerDockOpen(true);
+          openItem(first, false, { keepDetail: true }).catch((e) => setError(e.message));
         }}
         onToggleFavorite={(target) => toggleFavorite(target)}
         isCeo={profile?.roles?.includes("ceo")}
         onDeleteAlbum={deleteAlbum}
         onDeleteTrack={deleteTrack}
       />}
-      {playerTrack && playerQueue.length > 0 && <div className="unheard-player-dock">
+      {playerTrack && playerQueue.length > 0 && <div
+        id="unheard-player-dock"
+        className={"unheard-player-dock" + (selected && playerDockOpen ? " is-release-popout" : "")}
+        data-side={playerDockPosition?.side || "right"}
+        style={playerDockPosition && playerDockOpen && playerDockPosition.side !== "mobile" ? {
+          "--player-dock-top": playerDockPosition.top + "px",
+          "--player-dock-left": playerDockPosition.left + "px",
+        } : undefined}
+      >
+        {selected && playerDockOpen && <button
+          type="button"
+          className="unheard-player-dismiss"
+          onClick={() => {
+            setPlayerDockOpen(false);
+            setPlayerDockAnchorElement(null);
+            setPlayerDockPosition(null);
+          }}
+          aria-label="Свернуть плеер"
+          title="Свернуть плеер"
+        >×</button>}
         {playerQueue[playerIndex]?.audio_signed_url ? (
           <Suspense fallback={<div className="player-loading-fallback" role="status">UNHEARD · loading player…</div>}>
             <MusicPlayer
@@ -1607,7 +1710,7 @@ export default function App() {
   );
   return (
     <>
-      <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundAutoColors && playerTrack?.cover_url ? artworkColors : backgroundColors} />
+      <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundAutoColors && (selected?.cover_url || playerTrack?.cover_url) ? artworkColors : backgroundColors} />
       {localizeTree(page, language)}
     </>
   );
