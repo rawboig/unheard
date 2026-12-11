@@ -38,7 +38,7 @@ async function publishAlbumSubmission(s){
    if(i===0&&s.coverFileId){cp=id+"/cover.webp";const rawCover=await getFile(s.coverFileId,MAX_COVER);const normalizedCover=await sharp(rawCover).rotate().resize(2000,2000,{fit:"cover",position:"centre"}).webp({quality:90,effort:5}).toBuffer();await storagePut(cp,normalizedCover,"image/webp");paths.push(cp);}
    await db("/rest/v1/tracks?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({audio_path:ap,cover_path:cp})});
   }
-  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,release_type:"single",status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
+  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
   albumId=created?.[0]?.id;if(!albumId)throw new Error("Не удалось создать альбом.");
   await db("/rest/v1/album_tracks",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(trackIds.map((track_id,i)=>({album_id:albumId,track_id,position:i+1})))});
   return {albumId,count:trackIds.length,releaseType:"single"};
