@@ -55,6 +55,14 @@ export default function App() {
   const [playerPlaying, setPlayerPlaying] = useState(false);
   const [playerTime, setPlayerTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
+  const lastPlaybackPosition = useRef(null);
+  const listenedMilliseconds = useRef(0);
+  const [listenedSeconds, setListenedSeconds] = useState(0);
+  const [listenUnlocked, setListenUnlocked] = useState(false);
+  const [ratingValues, setRatingValues] = useState([10, 10, 10, 10, 10]);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingMessage, setRatingMessage] = useState("");
+  const [favoriteIds, setFavoriteIds] = useState([]);
   const [playing, setPlaying] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -171,6 +179,50 @@ export default function App() {
     boot();
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadFavorites() {
+      if (!supabase || !currentUser?.id) { setFavoriteIds([]); return; }
+      const { data, error } = await supabase.from("track_favorites").select("track_id").eq("user_id", currentUser.id);
+      if (error) { setAuthMessage(error.message); return; }
+      if (active) setFavoriteIds((data || []).map((row) => String(row.track_id)));
+    }
+    loadFavorites();
+    return () => { active = false; };
+  }, [supabase, currentUser?.id]);
+
+  async function toggleFavorite(track) {
+    if (!supabase || !currentUser) { setAuthMessage("Войди в аккаунт, чтобы сохранять избранное."); return; }
+    const id = String(track.id), exists = favoriteIds.includes(id);
+    const result = exists
+      ? await supabase.from("track_favorites").delete().eq("track_id", track.id).eq("user_id", currentUser.id)
+      : await supabase.from("track_favorites").insert({ track_id: track.id, user_id: currentUser.id });
+    if (result.error) { setAuthMessage("Не удалось обновить избранное: " + result.error.message); return; }
+    setFavoriteIds((ids) => exists ? ids.filter((value) => value !== id) : [...ids, id]);
+  }
+
+  async function submitRating() {
+    if (!supabase || !currentUser || !selected) { setRatingMessage("Войди в аккаунт, чтобы сохранить оценку."); return; }
+    if (selected.kind === "track" && !listenUnlocked) { setRatingMessage("Сначала прослушай не менее 30 секунд трека."); return; }
+    setRatingBusy(true); setRatingMessage("Сохраняем оценку…");
+    const table = selected.kind === "album" ? "album_ratings" : "track_ratings";
+    const key = selected.kind === "album" ? "album_id" : "track_id";
+    const payload = { [key]: selected.id, user_id: currentUser.id, rhymes: ratingValues[0], structure: ratingValues[1], style: ratingValues[2], charisma: ratingValues[3], atmosphere: ratingValues[4] };
+    try {
+      const { error } = await supabase.from(table).upsert(payload, { onConflict: key + ",user_id" });
+      if (error) throw error;
+      const source = selected.kind === "album" ? "albums" : "tracks";
+      const { data, error: refreshError } = await supabase.from(source).select("average_score,rating_count").eq("id", selected.id).maybeSingle();
+      if (refreshError) throw refreshError;
+      const updated = { ...selected, ...(data || {}) };
+      setSelected(updated);
+      if (selected.kind === "album") setAlbums((rows) => rows.map((row) => String(row.id) === String(selected.id) ? { ...row, ...(data || {}) } : row));
+      else setTracks((rows) => rows.map((row) => String(row.id) === String(selected.id) ? { ...row, ...(data || {}) } : row));
+      setRatingMessage("Оценка сохранена. Повторная отправка обновит её.");
+    } catch (e) { setRatingMessage("Не удалось сохранить оценку: " + (e.message || "ошибка")); }
+    finally { setRatingBusy(false); }
+  }
 
   async function submitAuth(mode) {
     if (!supabase) return;
@@ -455,11 +507,25 @@ export default function App() {
       setPlayerQueue(nextQueue);
       setPlayerIndex(index);
       setPlayerTime(0);
+      lastPlaybackPosition.current = null;
+      listenedMilliseconds.current = 0;
+      setListenedSeconds(0);
+      setListenUnlocked(false);
+      setRatingMessage("");
       setPlayerTrack({ ...item, audioUrl });
       setPlayerPlaying(true);
       setSelected({ ...item, kind: "track", audioUrl });
+      if (supabase && currentUser) {
+        const { data } = await supabase.from("track_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+        setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
+      } else setRatingValues([10, 10, 10, 10, 10]);
     } else {
       setSelected({ ...item, kind: "album" });
+      setRatingMessage("");
+      if (supabase && currentUser) {
+        const { data } = await supabase.from("album_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+        setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
+      } else setRatingValues([10, 10, 10, 10, 10]);
     }
   }
 
@@ -584,22 +650,50 @@ export default function App() {
           <p className="eyebrow">{selected.kind === "album" ? "ALBUM" : "TRACK"} · UNHEARD</p>
           <h2>{selected.title}</h2>
           <p className="detail-artist">{selected.artist_name || selected.artist}</p>
+          {selected.kind === "track" && <button type="button" className="favorite-action" onClick={() => toggleFavorite(selected)}>{favoriteIds.includes(String(selected.id)) ? "♥ В избранном" : "♡ В избранное"}</button>}
           {selected.description && <p className="detail-description">{selected.description}</p>}
           {selected.kind === "track" ? (
-            selected.audioUrl ? <audio controls autoPlay={false} preload="none" src={selected.audioUrl} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} /> : <p className="state-message">Аудиофайл пока недоступен.</p>
+            <p className="player-hint">{selected.audioUrl ? (listenUnlocked ? "Прослушивание подтверждено — оценка открыта." : "Продолжай слушать: для оценки нужно 30 секунд. Прослушано " + listenedSeconds + " из 30 секунд.") : "Аудиофайл пока недоступен."}</p>
           ) : (
             <div className="album-track-list">
               {(selected.tracks || []).map((track, index) => <button type="button" key={track.id} onClick={() => openItem(track).catch((e) => setError(e.message))}><span>{String(index + 1).padStart(2, "0")}</span><span><b>{track.title}</b><small>{track.artist || selected.artist_name}</small></span><span>{Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—"}</span></button>)}
             </div>
           )}
           <div className="detail-rating"><strong>{Number(selected.rating_count) ? Number(selected.average_score).toFixed(1) : "—"}</strong><span>{Number(selected.rating_count || 0)} оценок</span></div>
+          <section className="rating-editor">
+            <p className="eyebrow">{selected.kind === "album" ? "ALBUM REVIEW" : "TRACK REVIEW"}</p>
+            <h3>{selected.kind === "album" ? "Оценить альбом целиком" : "Оценить трек"}</h3>
+            <p className="rating-explainer">Пять критериев, каждый от 0 до 20 баллов.</p>
+            {["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"].map((name, index) => <label className="rating-criterion" key={name}>
+              <span>{name}<strong>{ratingValues[index]}</strong></span>
+              <input type="range" min="0" max="20" step="1" value={ratingValues[index]} onChange={(event) => setRatingValues((values) => values.map((value, i) => i === index ? Number(event.target.value) : value))} />
+            </label>)}
+            <div className="rating-total"><span>Твоя оценка</span><strong>{ratingValues.reduce((sum, value) => sum + value, 0)} <small>/ 100</small></strong></div>
+            {selected.kind === "track" && !listenUnlocked && <p className="rating-lock">Оценка откроется после 30 секунд реального прослушивания.</p>}
+            <button type="button" className="rating-submit" disabled={ratingBusy || !currentUser || (selected.kind === "track" && !listenUnlocked)} onClick={submitRating}>{ratingBusy ? "Сохраняем…" : "Сохранить оценку"}</button>
+            {ratingMessage && <p className="rating-message" role="status">{ratingMessage}</p>}
+          </section>
         </section>
       </div>}
       {playerTrack && <section className="persistent-player" aria-label="Музыкальный плеер">
         <audio ref={audioRef} src={playerTrack.audioUrl || ""} preload="metadata"
-          onTimeUpdate={(event) => setPlayerTime(event.currentTarget.currentTime || 0)}
+          onTimeUpdate={(event) => {
+            const current = event.currentTarget.currentTime || 0;
+            setPlayerTime(current);
+            const previous = lastPlaybackPosition.current;
+            if (previous !== null) {
+              const delta = current - previous;
+              if (delta > 0 && delta <= 2.5) {
+                listenedMilliseconds.current += delta * 1000;
+                const seconds = Math.floor(listenedMilliseconds.current / 1000);
+                setListenedSeconds(seconds);
+                if (seconds >= 30) setListenUnlocked(true);
+              }
+            }
+            lastPlaybackPosition.current = current;
+          }}
           onLoadedMetadata={(event) => setPlayerDuration(event.currentTarget.duration || 0)}
-          onEnded={() => { if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
+          onEnded={() => { lastPlaybackPosition.current = null; if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
           onPause={() => setPlayerPlaying(false)} onPlay={() => setPlayerPlaying(true)} />
         <div className="persistent-player-main">
           <Cover src={playerTrack.cover_url} title={playerTrack.title} className="persistent-player-cover" />
