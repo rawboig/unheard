@@ -34,9 +34,10 @@ function persistCatalogCache(tracks, albums) {
     localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({
       savedAt: Date.now(),
       tracks: tracks.slice(0, 300).map(stripMedia),
-      albums: albums.slice(0, 100).map((album) => ({
-        ...stripMedia(album), tracks: (album.tracks || []).map(stripMedia)
-      }))
+      albums: albums.slice(0, 100).map((album) => {
+        const { album_tracks, ...storedAlbum } = album;
+        return { ...stripMedia(storedAlbum), tracks: (album.tracks || []).map(stripMedia) };
+      })
     }));
   } catch (error) { console.warn("UNHEARD catalog cache could not be saved:", error); }
 }
@@ -522,10 +523,10 @@ export default function App() {
           client.from("tracks")
             .select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
             .eq("status", "approved").not("audio_path", "is", null)
-            .order("created_at", { ascending: false }).limit(500),
+            .order("created_at", { ascending: false }),
           client.from("albums")
             .select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
-            .eq("status", "approved").order("created_at", { ascending: false }).limit(150)
+            .eq("status", "approved").order("created_at", { ascending: false })
         ]);
 
         if (trackResult.error) throw trackResult.error;
