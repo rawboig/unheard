@@ -1,0 +1,34 @@
+name: React frontend build
+
+on:
+  push:
+    branches:
+      - react-migration
+      - react-full-migration
+      - react-current-main
+    paths:
+      - "frontend/**"
+      - "package.json"
+      - ".github/workflows/react-frontend.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - "package.json"
+      - ".github/workflows/react-frontend.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - name: Install frontend dependencies
+        run: npm --prefix frontend install --no-audit --no-fund
+      - name: Build React frontend
+        run: npm --prefix frontend run build
