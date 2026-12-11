@@ -622,6 +622,7 @@ export function useAudioEngine(
   tracksRef.current = tracks;
   const trackIndexRef = React.useRef(trackIndex);
   trackIndexRef.current = trackIndex;
+  const previousActiveSourceRef = React.useRef(tracks[trackIndex]?.src || "");
   const statusRef = React.useRef(status);
   statusRef.current = status;
   const onTrackChangeRef = React.useRef(onTrackChange);
@@ -696,6 +697,7 @@ export function useAudioEngine(
       const track = list[safe];
       wantPlayRef.current = autoplayAfterLoad;
       clearBufferingTimer();
+      previousActiveSourceRef.current = track.src || "";
       setTrackIndex(safe);
       setStatus("loading");
       setDuration(0);
@@ -819,13 +821,27 @@ export function useAudioEngine(
     audio.muted = muted;
   }, [volume, muted]);
 
-  // Reload if the tracks prop changes after mount.
-  const tracksKey = tracks.map((t) => t.src).join("|");
-  const prevTracksKeyRef = React.useRef(tracksKey);
+  // Update the active source only when the current song changes.
+  // Signing or refreshing a later queue item must never restart the song in progress.
+  const activeTrackSrc = tracks[trackIndex]?.src || "";
   React.useEffect(() => {
-    if (prevTracksKeyRef.current === tracksKey) return;
-    prevTracksKeyRef.current = tracksKey;
     if (tracks.length === 0) {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.src = "";
+      }
+      previousActiveSourceRef.current = "";
+      setStatus("ready");
+      setDuration(0);
+      return;
+    }
+
+    const nextIdx = Math.max(0, Math.min(tracks.length - 1, trackIndexRef.current));
+    const nextSrc = tracks[nextIdx]?.src || "";
+    if (previousActiveSourceRef.current === nextSrc) return;
+    previousActiveSourceRef.current = nextSrc;
+    if (!nextSrc) {
       const audio = audioRef.current;
       if (audio) {
         audio.pause();
@@ -835,9 +851,24 @@ export function useAudioEngine(
       setDuration(0);
       return;
     }
-    const nextIdx = Math.max(0, Math.min(tracks.length - 1, trackIndexRef.current));
     loadTrack(nextIdx, wantPlayRef.current);
-  }, [tracksKey, tracks.length, loadTrack]);
+  }, [activeTrackSrc, tracks.length, loadTrack]);
+
+  // Warm the next queue item in the browser cache while the current song plays.
+  const nextTrackSrc = tracks[trackIndex + 1]?.src || "";
+  React.useEffect(() => {
+    if (!nextTrackSrc || typeof window === "undefined") return;
+    const preload = new window.Audio();
+    preload.preload = "auto";
+    preload.crossOrigin = "anonymous";
+    preload.src = nextTrackSrc;
+    preload.load();
+    return () => {
+      preload.pause();
+      preload.removeAttribute("src");
+      preload.load();
+    };
+  }, [nextTrackSrc]);
 
   const setVolume = React.useCallback((next: number) => {
     setVolumeState(Math.max(0, Math.min(1, next)));
