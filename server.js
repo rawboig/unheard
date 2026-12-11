@@ -38,10 +38,10 @@ async function publishAlbumSubmission(s){
    if(i===0&&s.coverFileId){cp=id+"/cover.webp";const rawCover=await getFile(s.coverFileId,MAX_COVER);const normalizedCover=await sharp(rawCover).rotate().resize(2000,2000,{fit:"cover",position:"centre"}).webp({quality:90,effort:5}).toBuffer();await storagePut(cp,normalizedCover,"image/webp");paths.push(cp);}
    await db("/rest/v1/tracks?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({audio_path:ap,cover_path:cp})});
   }
-  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
+  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,release_type:s.audios.length===1?"single":s.audios.length===2?"multi_single":s.audios.length<=4?"ep":"album",status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
   albumId=created?.[0]?.id;if(!albumId)throw new Error("Не удалось создать альбом.");
   await db("/rest/v1/album_tracks",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(trackIds.map((track_id,i)=>({album_id:albumId,track_id,position:i+1})))});
-  return {albumId,count:trackIds.length};
+  return {albumId,count:trackIds.length,releaseType:s.audios.length===1?"single":s.audios.length===2?"multi_single":s.audios.length<=4?"ep":"album"};
  }catch(e){
   if(albumId)await db("/rest/v1/albums?id=eq."+encodeURIComponent(albumId),{method:"DELETE"}).catch(()=>{});
   if(trackIds.length)await db("/rest/v1/tracks?id=in.("+trackIds.join(",")+")",{method:"DELETE"}).catch(()=>{});
@@ -54,8 +54,8 @@ async function updateBot(u){
  if(m.chat.type!=="private"){await say(chat,"Используй бота в личных сообщениях.");return;}
  if(text.startsWith("/start")){
   const code=text.split(/\\s+/)[1];
-  if(code){const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");sessions.delete(chat);await say(chat,"Аккаунт UNHEARD привязан!\n\nЧтобы загрузить альбом, отправь подряд от 2 до 30 аудиофайлов, затем напиши /done.");return;}
-  const a=await linked(tid);await say(chat,a?"Ты уже привязан. Отправь от 2 до 30 аудиофайлов подряд, затем /done. Команды: /done, /cancel.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");return;
+  if(code){const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");sessions.delete(chat);await say(chat,"Аккаунт UNHEARD привязан!\n\nЧтобы загрузить релиз, отправь от 1 до 30 аудиофайлов подряд, затем напиши /done.");return;}
+  const a=await linked(tid);await say(chat,a?"Ты уже привязан. Отправь от 1 до 30 аудиофайлов подряд, затем /done. Команды: /done, /cancel.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");return;
  }
  if(text==="/cancel"){sessions.delete(chat);await say(chat,"Загрузка отменена.");return;}
  const account=await linked(tid);if(!account){await say(chat,"Сначала привяжи аккаунт на сайте UNHEARD.");return;}
@@ -71,34 +71,34 @@ async function updateBot(u){
   sessions.set(chat,s);await say(chat,"Принято: "+s.audios.length+" трек(а/ов). Отправляй следующие файлы. Когда закончишь — /done.");return;
  }
  if(text==="/done"){
-  if(!s||s.userId!==account.user_id||s.step!=="collect"||s.audios.length<2){await say(chat,"Сначала отправь минимум 2 аудиофайла. Для завершения — /done.");return;}
-  s.step="album_title";await say(chat,"Пачка собрана: "+s.audios.length+" треков. Теперь напиши название альбома.");return;
+  if(!s||s.userId!==account.user_id||s.step!=="collect"||s.audios.length<1){await say(chat,"Сначала отправь хотя бы 1 аудиофайл. Для завершения — /done.");return;}
+  s.releaseType=s.audios.length===1?"single":s.audios.length===2?"multi_single":s.audios.length<=4?"ep":"album";s.step="album_title";await say(chat,"Релиз определён автоматически: "+({single:"сингл",multi_single:"multi-single",ep:"EP",album:"альбом"}[s.releaseType])+" · "+s.audios.length+" трек(а/ов). Теперь напиши название релиза.");return;
  }
- if(!s||s.userId!==account.user_id){await say(chat,"Отправь от 2 до 30 аудиофайлов, затем /done.");return;}
+ if(!s||s.userId!==account.user_id){await say(chat,"Отправь от 1 до 30 аудиофайлов, затем /done.");return;}
  if(s.step==="collect"){await say(chat,"Файлы приняты: "+s.audios.length+". Отправляй ещё или напиши /done.");}
- else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название альбома.");return;}s.title=text;s.step="description";await say(chat,"Описание альбома или /skip.");}
- else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="genre";await say(chat,"Общий жанр альбома или /skip.");}
- else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку альбома фото или /skip.");}
+ else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название альбома.");return;}s.title=text;s.step="description";await say(chat,"Описание релиза или /skip.");}
+ else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="genre";await say(chat,"Жанр релиза или /skip.");}
+ else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку релиза фото или /skip.");}
  else if(s.step==="cover"){
   if(m.photo?.length){s.coverFileId=m.photo[m.photo.length-1].file_id;s.coverExt="jpg";}
   else if(text!=="/skip"){await say(chat,"Пришли фото обложки или /skip.");return;}
   s.embeddedArtist=s.audios.find(a=>a.performer)?.performer||"";
   s.step="artist_choice";
-  await say(chat,"Какое имя исполнителя указать у альбома и треков?\\n1 — из метаданных аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если указано)")+"\\n2 — ник из профиля UNHEARD\\n3 — свой вариант (пришли следующим сообщением).");
+  await say(chat,"Какое имя исполнителя указать у релиза и треков?\\n1 — из метаданных аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если указано)")+"\\n2 — ник из профиля UNHEARD\\n3 — свой вариант (пришли следующим сообщением).");
  }
  else if(s.step==="artist_choice"){
   if(text==="1"){if(!s.embeddedArtist){await say(chat,"В метаданных файлов не найден исполнитель. Выбери 2 или 3.");return;}s.artistName=s.embeddedArtist;}
   else if(text==="2"){const p=await profile(s.userId);s.artistName=clean(p.username||p.handle||"UNHEARD artist",80);}
   else if(text==="3"){s.step="artist_custom";await say(chat,"Напиши ник исполнителя.");return;}
   else {await say(chat,"Ответь цифрой 1, 2 или 3.");return;}
-  s.step="sending";await say(chat,"Загружаю "+s.audios.length+" треков как один альбом и отправляю релиз целиком на модерацию…");
-  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! Альбом «"+clean(s.title,100)+"» ("+result.count+" треков), исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
+  s.step="sending";await say(chat,"Загружаю "+s.audios.length+" трек(а/ов) как "+({single:"сингл",multi_single:"multi-single",ep:"EP",album:"альбом"}[s.releaseType])+" и отправляю релиз целиком на модерацию…");
+  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! "+({single:"Сингл",multi_single:"Multi-single",ep:"EP",album:"Альбом"}[result.releaseType])+" «"+clean(s.title,100)+"» ("+result.count+" трек(а/ов)), исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
   catch(e){s.step="artist_choice";await say(chat,"Не удалось загрузить релиз: "+e.message+". Выбери исполнителя снова или /cancel.");}
  }
  else if(s.step==="artist_custom"){
   if(!text){await say(chat,"Напиши ник исполнителя.");return;}
   s.artistName=clean(text,80);s.step="sending";
-  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! Альбом «"+clean(s.title,100)+"» ("+result.count+" треков), исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
+  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! "+({single:"Сингл",multi_single:"Multi-single",ep:"EP",album:"Альбом"}[result.releaseType])+" «"+clean(s.title,100)+"» ("+result.count+" трек(а/ов)), исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
   catch(e){s.step="artist_custom";await say(chat,"Не удалось загрузить релиз: "+e.message+". Попробуй снова или /cancel.");}
  }
 }
