@@ -293,7 +293,7 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const initialPalette = colors.map(hexToRgb);
-  const displayedPaletteRef = useRef<number[][]>(initialPalette);
+  const displayedPaletteRef = useRef<[number, number, number][]>(initialPalette);
   const transitionRef = useRef({
     from: initialPalette,
     to: initialPalette,
@@ -395,13 +395,15 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
           ? Math.min(1, Math.max(0, (now - transition.startedAt) / transition.duration))
           : 1;
         const easedProgress = rawProgress * rawProgress * (3 - 2 * rawProgress);
-        const palette = transition.to.map((target, index) => {
+        const palette: [number, number, number][] = transition.to.map((target, index) => {
           const from = transition.from[index] || target;
-          return target.map((value, channel) => {
+          const interpolate = (channel: number) => {
+            const value = target[channel];
             const start = srgbToLinear(from[channel] ?? value);
             const end = srgbToLinear(value);
             return linearToSrgb(start + (end - start) * easedProgress);
-          });
+          };
+          return [interpolate(0), interpolate(1), interpolate(2)];
         });
         displayedPaletteRef.current = palette;
 
