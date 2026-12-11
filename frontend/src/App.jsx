@@ -332,6 +332,17 @@ Object.assign(EN_UI, {
   "Громкость":"Volume",
   "из":"of"
 });
+Object.assign(EN_UI, {
+  "← Назад к каталогу":"← Back to catalog",
+  "@username или любой текст":"@username or any text",
+  "Разделы UNHEARD":"UNHEARD sections",
+  "Профиль артиста":"Artist profile",
+  "мой голос":"my vote",
+  "Пока нет рецензий. Станьте первым, кто оценит этот релиз.":"No reviews yet. Be the first to rate this release.",
+  "Готово":"Done",
+  "Всего голосов:":"Total votes:",
+  "Ценность альбома складывается из пяти критериев: редкость, ценность, глубина, качество и влияние. Участники РЗТ присваивают уровень, а итоговый статус определяется голосами сообщества.":"Album value is based on five criteria: rarity, worth, depth, quality, and influence. UNHEARD members assign a tier, and the final status is determined by community votes."
+});
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
 );
@@ -645,7 +656,7 @@ export default function App() {
     const translateTextNode = (node) => {
       if (!node || node.nodeType !== Node.TEXT_NODE) return;
       const parent = node.parentElement;
-      if (!parent || parent.closest('script,style,textarea,input,[contenteditable="true"],.rd-crumbs-artist,.rd-crumbs > b,.rd-hero h1,.rd-artist-link b,.rd-track-row b,.rd-description,.rd-review-body,.rd-review-author,.card-text-stack h2,.card-artist,.artist-main h1,.artist-main p,.artist-bio,.rd-meta-chip,.rd-art-tag')) return;
+      if (!parent || parent.closest('script,style,textarea,input,[contenteditable="true"],.rd-crumbs-artist,.rd-crumbs > b,.rd-hero h1,.rd-artist-link b,.rd-track-row b,.rd-description,.rd-review-body,.rd-review-author,.rd-review p,.rd-review h3,.social-user strong,.studio-submission > strong,.studio-track-line,.card-text-stack h2,.card-artist,.artist-main h1,.artist-main p,.artist-bio,.rd-meta-chip,.rd-art-tag')) return;
 
       const current = node.nodeValue || "";
       let source = DOM_TRANSLATION_STATE.textOriginal.get(node);
