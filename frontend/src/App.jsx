@@ -383,6 +383,7 @@ export default function App() {
   const lastPlaybackPosition = useRef(null);
   const listenedMilliseconds = useRef(0);
   const queuePrefetchEpoch = useRef(0);
+  const queuePrefetchInFlight = useRef(new Set());
   const [listenedSeconds, setListenedSeconds] = useState(0);
   const [listenUnlocked, setListenUnlocked] = useState(false);
   const [ratingValues, setRatingValues] = useState([10, 10, 10, 10, 10]);
@@ -983,6 +984,9 @@ export default function App() {
     );
     const paths = [...new Set(candidates.map((track) => track.audio_path))];
     if (!paths.length) return;
+    const requestKey = epoch + ":" + paths.join("|");
+    if (queuePrefetchInFlight.current.has(requestKey)) return;
+    queuePrefetchInFlight.current.add(requestKey);
 
     try {
       // Only sign the next few songs; never wait for the full catalogue.
@@ -1014,6 +1018,8 @@ export default function App() {
       }) : current);
     } catch (error) {
       console.warn("UNHEARD next-track prefetch failed:", error);
+    } finally {
+      queuePrefetchInFlight.current.delete(requestKey);
     }
   }
 
