@@ -955,3 +955,211 @@ button, input, textarea, select { font-family: inherit; }
     0 0 24px hsl(189 80% 72% / .12) !important;
   transform: none !important;
 }
+
+
+
+/* Portfolio cards — visual direction based on the supplied Spreadrums profile reference. */
+.catalog-shell.profile-open .artist-profile-view .release-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  justify-content: start;
+  gap: 16px !important;
+  max-width: 960px;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card.spotlight-card-glass {
+  position: relative !important;
+  display: block !important;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 13px !important;
+  isolation: isolate;
+  overflow: hidden !important;
+  border: 1px solid rgba(133, 126, 181, .34) !important;
+  border-radius: 19px !important;
+  background:
+    linear-gradient(155deg, rgba(28, 26, 38, .98) 0%, rgba(15, 15, 20, .99) 48%, rgba(10, 10, 14, 1) 100%) !important;
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, .42),
+    0 0 26px hsl(var(--spot-color, 278 85% 72%) / .10),
+    inset 0 1px 0 rgba(255, 255, 255, .045) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  transition: border-color .22s ease, box-shadow .22s ease;
+}
+
+/* Subtle ambient color wash behind the content, never over the artwork or text. */
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card.spotlight-card-glass::before {
+  z-index: 0 !important;
+  opacity: var(--spot-opacity, 0);
+  border-radius: inherit;
+  background: radial-gradient(
+    340px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    hsl(var(--spot-color, 278 85% 72%) / .18) 0%,
+    hsl(var(--spot-color, 278 85% 72%) / .07) 42%,
+    transparent 74%
+  ) !important;
+  transition: opacity .16s ease;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card.spotlight-card-glass:hover {
+  border-color: rgba(165, 151, 220, .56) !important;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, .48),
+    0 0 30px hsl(var(--spot-color, 278 85% 72%) / .19),
+    inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+  transform: none !important;
+}
+
+/* The button is only the content layer; the wrapper above owns the single border. */
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d,
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d:hover {
+  position: relative !important;
+  z-index: 1 !important;
+  display: flex !important;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+  text-align: left;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d::before {
+  z-index: 3;
+  border-radius: 12px;
+  -webkit-backdrop-filter: blur(5px) brightness(.83) saturate(3.7);
+  backdrop-filter: blur(5px) brightness(.83) saturate(3.7);
+  background: transparent;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d::after {
+  z-index: 5;
+  border-radius: 12px;
+  box-shadow:
+    inset 2px 2px 1px -3px hsl(205 20% 90% / .65),
+    inset 4px 4px 2px -6px hsl(205 20% 90% / .24),
+    inset 1.5px 1.5px 1.5px -.75px hsl(205 20% 90% / .12),
+    inset 1.5px 1.5px .25px hsl(205 20% 90% / .025),
+    inset 0 0 .25px .5px hsl(205 20% 90% / .025);
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d > * {
+  position: relative;
+  z-index: 6;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-art-wrap {
+  width: 100%;
+  flex: none;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .075);
+  border-radius: 11px !important;
+  background: #08080b;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .artwork {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px !important;
+  overflow: hidden;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .artwork img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .45s cubic-bezier(.2, .7, .2, 1);
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .release-card:hover .artwork img {
+  transform: scale(1.025);
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 14px 2px 3px !important;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-title-row {
+  align-items: center;
+  gap: 10px;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-title-row h2 {
+  color: #f5f3f8;
+  font-size: 16px !important;
+  line-height: 1.3;
+  font-weight: 780;
+  letter-spacing: -.045em;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-score {
+  color: #b6a0ed;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-artist {
+  margin-top: 5px !important;
+  color: #a7a3af;
+  font-size: 12px !important;
+  line-height: 1.4;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell .card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px !important;
+  padding-top: 11px !important;
+  border-top: 1px solid rgba(255, 255, 255, .075);
+  color: #898591;
+  font-size: 9px !important;
+  letter-spacing: .055em;
+}
+
+.catalog-shell.profile-open .artist-profile-view .release-card-shell:nth-child(3n) > .spotlight-release-card {
+  border-color: rgba(167, 91, 112, .38) !important;
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, .42),
+    0 0 25px rgba(177, 69, 94, .10),
+    inset 0 1px 0 rgba(255, 255, 255, .045) !important;
+}
+
+@media (max-width: 900px) {
+  .catalog-shell.profile-open .artist-profile-view .release-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    max-width: 680px;
+  }
+}
+
+@media (max-width: 600px) {
+  .catalog-shell.profile-open .artist-profile-view .release-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 11px !important;
+  }
+  .catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card.spotlight-card-glass {
+    padding: 8px !important;
+    border-radius: 14px !important;
+  }
+  .catalog-shell.profile-open .artist-profile-view .release-card-shell .card-title-row h2 {
+    font-size: 13px !important;
+  }
+  .catalog-shell.profile-open .artist-profile-view .release-card-shell .card-copy {
+    padding-top: 10px !important;
+  }
+}
