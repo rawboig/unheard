@@ -283,6 +283,25 @@ function Cover({ src, title, className = "", priority = false }) {
   );
 }
 
+function slugifyRelease(value) {
+  const transliteration = {
+    а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"yo",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",
+    н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"h",ц:"ts",ч:"ch",ш:"sh",щ:"sch",
+    ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"
+  };
+  return Array.from(String(value || "release").toLowerCase())
+    .map((char) => transliteration[char] ?? char)
+    .join("")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "release";
+}
+
+function getReleasePath(item, kind) {
+  return "/" + kind + "/" + slugifyRelease(item?.title) + "--" + String(item?.id || "").slice(0, 8).toLowerCase();
+}
+
 function OwnerCrown() {
   return (
     <svg className="owner-crown" viewBox="0 0 20 16" aria-hidden="true" focusable="false">
@@ -356,6 +375,46 @@ export default function App() {
   const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
 
   useEffect(() => {
+    const syncPath = () => setRoutePath(window.location.pathname);
+    window.addEventListener("popstate", syncPath);
+    return () => window.removeEventListener("popstate", syncPath);
+  }, []);
+
+  useEffect(() => {
+    const match = routePath.match(/^\/(album|track)\/([^/]+)\/?$/i);
+    if (!match) {
+      setSelected(null);
+      return;
+    }
+    const kind = match[1].toLowerCase();
+    const idSuffix = match[2].match(/--([a-f0-9]{8})$/i)?.[1];
+    if (!idSuffix) return;
+    const source = kind === "album" ? albums : tracks;
+    const item = source.find((release) => String(release.id).toLowerCase().startsWith(idSuffix.toLowerCase()));
+    if (!item) return;
+    setSelected((current) => {
+      if (!current || current.kind !== kind || String(current.id) !== String(item.id)) {
+        return { ...item, kind };
+      }
+      return { ...current, ...item, kind, audioUrl: current.audioUrl || item.audio_signed_url || "" };
+    });
+  }, [routePath, albums, tracks]);
+
+  function navigateRelease(item, kind) {
+    const nextPath = getReleasePath(item, kind);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ unheardRelease: true }, "", nextPath);
+    }
+    setRoutePath(window.location.pathname);
+  }
+
+  function returnToCatalog() {
+    window.history.pushState(null, "", "/");
+    setRoutePath("/");
+    setSelected(null);
+  }
+
+  useEffect(() => {
     void import("@/components/ui/dither-music-player").catch((error) => {
       console.warn("UNHEARD player chunk preload failed:", error);
     });
@@ -384,6 +443,7 @@ export default function App() {
   const [loading, setLoading] = useState(() => !cachedCatalog);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
+  const [routePath, setRoutePath] = useState(() => window.location.pathname);
   const [playerTrack, setPlayerTrack] = useState(null);
   const [playerQueue, setPlayerQueue] = useState([]);
   const [playerIndex, setPlayerIndex] = useState(0);
@@ -1139,6 +1199,7 @@ export default function App() {
 
   async function openItem(item, isAlbum = false) {
     setPlaying(false);
+    navigateRelease(item, isAlbum ? "album" : "track");
     if (!isAlbum) {
       const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
       const nextQueue = queue.length ? queue : [item];
@@ -1220,7 +1281,7 @@ export default function App() {
   }
 
   const page = (
-    <main lang={language} className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""}`}>
+    <main lang={language} className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""} ${selected ? "release-page-open" : ""}`}>
       {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
@@ -1400,89 +1461,117 @@ export default function App() {
         </div>
       </section>
 
-      {selected && <div className="detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
-        <section className="detail-panel glass3d" role="dialog" aria-modal="true" aria-label={selected.kind === "album" ? "Альбом" : "Трек"}>
-          <button className="detail-close" type="button" onClick={() => setSelected(null)} aria-label="Закрыть">×</button>
-          <Cover src={selected.cover_url} title={selected.title} className="detail-art" priority />
-          <p className="eyebrow">{selected.kind === "album" ? "ALBUM" : "TRACK"} · UNHEARD</p>
-          <h2>{selected.title}</h2>
-          <p className="detail-artist">{selected.artist_name || selected.artist}</p>
-          {selected.kind === "track" && <button type="button" className="favorite-action" onClick={() => toggleFavorite(selected)}>{favoriteIds.includes(String(selected.id)) ? "♥ В избранном" : "♡ В избранное"}</button>}
-          {selected.kind === "album" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteAlbum}>Удалить альбом</button>}
-          {selected.kind === "track" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteTrack}>Удалить трек</button>}
-          {selected.description && <p className="detail-description">{selected.description}</p>}
-          {selected.kind === "track" ? (
-            <p className="player-hint">{selected.audioUrl ? (listenUnlocked ? "Прослушивание подтверждено — оценка открыта." : "Продолжай слушать: для оценки нужно 30 секунд. Прослушано " + listenedSeconds + " из 30 секунд.") : "Аудиофайл пока недоступен."}</p>
-          ) : (
-            <div className="album-track-list">
-              {(selected.tracks || []).map((track, index) => <button type="button" key={track.id} onClick={() => openItem(track).catch((e) => setError(e.message))}><span>{String(index + 1).padStart(2, "0")}</span><span><b>{track.title}</b><small>{track.artist || selected.artist_name}</small></span><span>{Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—"}</span></button>)}
-            </div>
-          )}
-          <div className="detail-rating"><strong>{Number(selected.rating_count) ? Number(selected.average_score).toFixed(1) : "—"}</strong><span>{Number(selected.rating_count || 0)} оценок</span></div>
-          <section className="rating-editor">
-            <p className="eyebrow">МОЯ ОЦЕНКА</p>
-            <h3>{selected.kind === "album" ? "Оценить альбом целиком" : "Оценить трек"}</h3>
-            <p className="rating-explainer">Пять критериев · до 20 баллов за каждый.</p>
-            {["Текст", "Ритм", "Подача", "Харизма", "Атмосфера"].map((name, index) => (
-              <EffortSlider
-                key={name}
-                label={translateUiText(name, language)}
-                lang={language}
-                min={0}
-                max={20}
-                value={ratingValues[index]}
-                disabled={ratingBusy}
-                onValueChange={(nextValue) => setRatingValues((values) => values.map((value, i) => i === index ? nextValue : value))}
-              />
-            ))}
-            <div className="rating-total"><span>Твоя оценка</span><strong>{ratingValues.reduce((sum, value) => sum + value, 0)} <small>/ 100</small></strong></div>
-            {selected.kind === "track" && !listenUnlocked && <p className="rating-lock">Оценка откроется после 30 секунд реального прослушивания.</p>}
-            <button type="button" className="rating-submit" disabled={ratingBusy || !currentUser || (selected.kind === "track" && !listenUnlocked)} onClick={submitRating}>{ratingBusy ? "Сохраняем…" : "Сохранить оценку"}</button>
-            {ratingMessage && <p className="rating-message" role="status">{ratingMessage}</p>}
-          </section>
+      {selected && <section className={"release-detail-page " + (selected.kind === "album" ? "album-detail-page" : "track-detail-page")} aria-label={selected.kind === "album" ? "Страница альбома" : "Страница трека"}>
+        <div className="release-detail-topline">
+          <button type="button" onClick={returnToCatalog}>← Каталог</button>
+          <span>UNHEARD / {selected.kind === "album" ? "ALBUM" : "TRACK"}</span>
+        </div>
 
-          <section className="release-reviews glass3d">
-            <div className="reviews-heading"><div><p className="eyebrow">UNHEARD COMMUNITY</p><h3>Рецензии сообщества</h3></div><span>{releaseReviews.length} / 50</span></div>
-            {currentUser ? <>
-              <div className="review-mode-switch">
-                <button type="button" className={reviewType==="ordinary"?"active":""} onClick={()=>setReviewType("ordinary")}>Обычная рецензия</button>
-                {canWriteExpertReview && <button type="button" className={reviewType==="expert"?"active":""} onClick={()=>setReviewType("expert")}>Написать экспертную рецензию</button>}
-              </div>
-              <div className="review-composer">
-                <label className="review-field"><span>Заголовок <small>необязательно</small></span><input maxLength={120} value={ordinaryReviewTitle} onChange={(event)=>setOrdinaryReviewTitle(event.target.value)} placeholder="Коротко о главном"/></label>
-                {reviewType==="ordinary" ? <label className="review-field"><span>Твоё мнение</span><textarea maxLength={3000} rows={4} value={ordinaryReviewBody} onChange={(event)=>setOrdinaryReviewBody(event.target.value)} placeholder="Что понравилось, что не зашло, что показалось интересным…"/></label> :
-                  <div className="expert-review-fields">
-                    {[
-                      ["first_impression","Первое впечатление и настроение","Опиши атмосферу и первое ощущение от прослушивания."],
-                      ["sound_instrumental","Звук и инструментал","Разбери аранжировку, сведение, звук и музыкальные решения."],
-                      ["vocals_performance","Вокал и исполнение","Оцени подачу, интонации, дикцию и выразительность."],
-                      ["strengths","Сильные стороны","Выдели наиболее удачные элементы релиза."],
-                      ["improvements","Что можно улучшить","Конкретно укажи, что можно доработать и почему."],
-                      ["overall_opinion","Общее мнение","Сформулируй итоговую оценку и кому может подойти релиз."]
-                    ].map(([key,label,hint])=><label className="review-field" key={key}><span>{label}</span><textarea rows={3} maxLength={1800} value={expertReviewFields[key]} onChange={(event)=>setExpertReviewFields((value)=>({...value,[key]:event.target.value}))} placeholder={hint}/><small>{expertReviewFields[key].trim().length} символов · минимум 20</small></label>)}
-                    <p className="expert-review-note">Экспертная рецензия публикуется только при заполнении всех шести разделов. Общий объём — от 360 символов.</p>
-                  </div>}
-                <button type="button" className="rating-submit" disabled={reviewsBusy || (reviewType==="ordinary" ? ordinaryReviewBody.trim().length<20 : !canWriteExpertReview || Object.values(expertReviewFields).some((value)=>value.trim().length<20) || Object.values(expertReviewFields).reduce((sum,value)=>sum+value.trim().length,0)<360)} onClick={submitReleaseReview}>{reviewsBusy?"Публикуем…":reviewType==="expert"?"Опубликовать экспертную рецензию":"Опубликовать рецензию"}</button>
-              </div>
-            </> : <p className="review-login-note">Войди в аккаунт, чтобы оставить рецензию. Читать опубликованные рецензии можно без входа.</p>}
-            {reviewMessage && <p className="rating-message" role="status">{reviewMessage}</p>}
-            <div className="review-list">
-              {releaseReviews.map((review)=><article className={"review-card glass3d "+(review.review_type==="expert"?"expert":"ordinary")} key={review.id}>
-                <div className="review-author-line"><div><strong>{review.author?.username || "UNHEARD user"}</strong><span>{review.review_type==="expert"?"ЭКСПЕРТНАЯ РЕЦЕНЗИЯ":"РЕЦЕНЗИЯ СЛУШАТЕЛЯ"} · {new Date(review.created_at).toLocaleDateString(language==="en"?"en":"ru-RU")}</span></div>{review.title&&<b>{review.title}</b>}</div>
-                {review.review_type==="expert" ? <div className="expert-review-content">
-                  {[["Первое впечатление и настроение",review.first_impression],["Звук и инструментал",review.sound_instrumental],["Вокал и исполнение",review.vocals_performance],["Сильные стороны",review.strengths],["Что можно улучшить",review.improvements],["Общее мнение",review.overall_opinion]].map(([label,value])=><section key={label}><h4>{label}</h4><p>{value}</p></section>)}
-                </div> : <p className="review-body">{review.body}</p>}
-                {review.review_type==="expert" && <div className="review-reactions">
-                  {[
-                    ["useful","Полезный"],["interesting","Интересный разбор"],["substantive","Содержательно"],["dislike","Не понравилось"]
-                  ].map(([key,label])=><button type="button" key={key} disabled={!currentUser || currentUser.id===review.reviewer_id} className={(reviewReactions[review.id]?.mine===key?"active ":"")+(key==="dislike"?"negative":"")} onClick={()=>reactToExpertReview(review,key)}>{label}<span>{reviewReactions[review.id]?.counts?.[key]||0}</span></button>)}
-                </div>}
-              </article>)}
-              {!releaseReviews.length && <p className="state-message">Пока нет рецензий. Стань первым, кто поделится мнением.</p>}
+        <div className="release-detail-hero">
+          <div className="release-detail-art">
+            <Cover src={selected.cover_url} title={selected.title} className="detail-art" priority />
+          </div>
+          <div className="release-detail-intro">
+            <p className="eyebrow">{selected.kind === "album" ? "ALBUM RELEASE" : "SINGLE RELEASE"}</p>
+            <h1>{selected.title}</h1>
+            <p className="detail-artist">{selected.artist_name || selected.artist}</p>
+            {selected.genre && <p className="release-detail-genre">{selected.genre}</p>}
+            {selected.description && <p className="detail-description">{selected.description}</p>}
+
+            <div className="release-detail-actions">
+              {selected.kind === "track" && <button type="button" className="release-play-button" onClick={() => openItem(selected).catch((e) => setError(e.message))}>{playerTrack?.id === selected.id && playerPlaying ? "Воспроизводится" : "Слушать"}</button>}
+              {selected.kind === "track" && <button type="button" className="favorite-action" onClick={() => toggleFavorite(selected)}>{favoriteIds.includes(String(selected.id)) ? "♥ В избранном" : "♡ В избранное"}</button>}
+              {selected.kind === "album" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteAlbum}>Удалить альбом</button>}
+              {selected.kind === "track" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteTrack}>Удалить трек</button>}
             </div>
-          </section>
+
+            {selected.kind === "track" ? (
+              <p className="player-hint">{selected.audioUrl ? (listenUnlocked ? "Прослушивание подтверждено — оценка открыта." : "Продолжай слушать: для оценки нужно 30 секунд. Прослушано " + listenedSeconds + " из 30 секунд.") : "Аудиофайл пока недоступен."}</p>
+            ) : (
+              <p className="release-detail-track-count">{(selected.tracks || []).length} треков в альбоме</p>
+            )}
+          </div>
+        </div>
+
+        {selected.kind === "album" && <section className="release-track-section">
+          <div className="release-section-heading">
+            <div><p className="eyebrow">TRACKLIST</p><h2>Треклист</h2></div>
+            <span>{(selected.tracks || []).length} ТРЕКОВ</span>
+          </div>
+          <div className="album-track-list">
+            {(selected.tracks || []).map((track, index) => <button type="button" key={track.id} onClick={() => openItem(track).catch((e) => setError(e.message))}>
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              <span><b>{track.title}</b><small>{track.artist || track.artist_name || selected.artist_name}{track.feat ? " feat. " + track.feat : ""}</small></span>
+              <span>{Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—"}</span>
+            </button>)}
+          </div>
+        </section>}
+
+        <div className="detail-rating"><strong>{Number(selected.rating_count) ? Number(selected.average_score).toFixed(1) : "—"}</strong><span>{Number(selected.rating_count || 0)} оценок</span></div>
+
+        <section className="rating-editor">
+          <p className="eyebrow">МОЯ ОЦЕНКА</p>
+          <h3>{selected.kind === "album" ? "Оценить альбом целиком" : "Оценить трек"}</h3>
+          <p className="rating-explainer">Пять критериев · до 20 баллов за каждый.</p>
+          {["Текст", "Ритм", "Подача", "Харизма", "Атмосфера"].map((name, index) => (
+            <EffortSlider
+              key={name}
+              label={translateUiText(name, language)}
+              lang={language}
+              min={0}
+              max={20}
+              value={ratingValues[index]}
+              disabled={ratingBusy}
+              onValueChange={(nextValue) => setRatingValues((values) => values.map((value, i) => i === index ? nextValue : value))}
+            />
+          ))}
+          <div className="rating-total"><span>Твоя оценка</span><strong>{ratingValues.reduce((sum, value) => sum + value, 0)} <small>/ 100</small></strong></div>
+          {selected.kind === "track" && !listenUnlocked && <p className="rating-lock">Оценка откроется после 30 секунд реального прослушивания.</p>}
+          <button type="button" className="rating-submit" disabled={ratingBusy || !currentUser || (selected.kind === "track" && !listenUnlocked)} onClick={submitRating}>{ratingBusy ? "Сохраняем…" : "Сохранить оценку"}</button>
+          {ratingMessage && <p className="rating-message" role="status">{ratingMessage}</p>}
         </section>
-      </div>}
+
+        <section className="release-reviews">
+          <div className="reviews-heading"><div><p className="eyebrow">UNHEARD COMMUNITY</p><h3>Рецензии сообщества</h3></div><span>{releaseReviews.length} / 50</span></div>
+          {currentUser ? <>
+            <div className="review-mode-switch">
+              <button type="button" className={reviewType==="ordinary"?"active":""} onClick={()=>setReviewType("ordinary")}>Обычная рецензия</button>
+              {canWriteExpertReview && <button type="button" className={reviewType==="expert"?"active":""} onClick={()=>setReviewType("expert")}>Написать экспертную рецензию</button>}
+            </div>
+            <div className="review-composer">
+              <label className="review-field"><span>Заголовок <small>необязательно</small></span><input maxLength={120} value={ordinaryReviewTitle} onChange={(event)=>setOrdinaryReviewTitle(event.target.value)} placeholder="Коротко о главном"/></label>
+              {reviewType==="ordinary" ? <label className="review-field"><span>Твоё мнение</span><textarea maxLength={3000} rows={4} value={ordinaryReviewBody} onChange={(event)=>setOrdinaryReviewBody(event.target.value)} placeholder="Что понравилось, что не зашло, что показалось интересным…"/></label> :
+                <div className="expert-review-fields">
+                  {[
+                    ["first_impression","Первое впечатление и настроение","Опиши атмосферу и первое ощущение от прослушивания."],
+                    ["sound_instrumental","Звук и инструментал","Разбери аранжировку, сведение, звук и музыкальные решения."],
+                    ["vocals_performance","Вокал и исполнение","Оцени подачу, интонации, дикцию и выразительность."],
+                    ["strengths","Сильные стороны","Выдели наиболее удачные элементы релиза."],
+                    ["improvements","Что можно улучшить","Конкретно укажи, что можно доработать и почему."],
+                    ["overall_opinion","Общее мнение","Сформулируй итоговую оценку и кому может подойти релиз."]
+                  ].map(([key,label,hint])=><label className="review-field" key={key}><span>{label}</span><textarea rows={3} maxLength={1800} value={expertReviewFields[key]} onChange={(event)=>setExpertReviewFields((value)=>({...value,[key]:event.target.value}))} placeholder={hint}/><small>{expertReviewFields[key].trim().length} символов · минимум 20</small></label>)}
+                  <p className="expert-review-note">Экспертная рецензия публикуется только при заполнении всех шести разделов. Общий объём — от 360 символов.</p>
+                </div>}
+              <button type="button" className="rating-submit" disabled={reviewsBusy || (reviewType==="ordinary" ? ordinaryReviewBody.trim().length<20 : !canWriteExpertReview || Object.values(expertReviewFields).some((value)=>value.trim().length<20) || Object.values(expertReviewFields).reduce((sum,value)=>sum+value.trim().length,0)<360)} onClick={submitReleaseReview}>{reviewsBusy?"Публикуем…":reviewType==="expert"?"Опубликовать экспертную рецензию":"Опубликовать рецензию"}</button>
+            </div>
+          </> : <p className="review-login-note">Войди в аккаунт, чтобы оставить рецензию. Читать опубликованные рецензии можно без входа.</p>}
+          {reviewMessage && <p className="rating-message" role="status">{reviewMessage}</p>}
+          <div className="review-list">
+            {releaseReviews.map((review)=><article className={"review-card "+(review.review_type==="expert"?"expert":"ordinary")} key={review.id}>
+              <div className="review-author-line"><div><strong>{review.author?.username || "UNHEARD user"}</strong><span>{review.review_type==="expert"?"ЭКСПЕРТНАЯ РЕЦЕНЗИЯ":"РЕЦЕНЗИЯ СЛУШАТЕЛЯ"} · {new Date(review.created_at).toLocaleDateString(language==="en"?"en":"ru-RU")}</span></div>{review.title&&<b>{review.title}</b>}</div>
+              {review.review_type==="expert" ? <div className="expert-review-content">
+                {[["Первое впечатление и настроение",review.first_impression],["Звук и инструментал",review.sound_instrumental],["Вокал и исполнение",review.vocals_performance],["Сильные стороны",review.strengths],["Что можно улучшить",review.improvements],["Общее мнение",review.overall_opinion]].map(([label,value])=><section key={label}><h4>{label}</h4><p>{value}</p></section>)}
+              </div> : <p className="review-body">{review.body}</p>}
+              {review.review_type==="expert" && <div className="review-reactions">
+                {[
+                  ["useful","Полезный"],["interesting","Интересный разбор"],["substantive","Содержательно"],["dislike","Не понравилось"]
+                ].map(([key,label])=><button type="button" key={key} disabled={!currentUser || currentUser.id===review.reviewer_id} className={(reviewReactions[review.id]?.mine===key?"active ":"")+(key==="dislike"?"negative":"")} onClick={()=>reactToExpertReview(review,key)}>{label}<span>{reviewReactions[review.id]?.counts?.[key]||0}</span></button>)}
+              </div>}
+            </article>)}
+            {!releaseReviews.length && <p className="state-message">Пока нет рецензий. Стань первым, кто поделится мнением.</p>}
+          </div>
+        </section>
+      </section>}
       {playerTrack && playerQueue.length > 0 && <div className="unheard-player-dock">
         {playerQueue[playerIndex]?.audio_signed_url ? (
           <Suspense fallback={<div className="player-loading-fallback" role="status">UNHEARD · loading player…</div>}>
