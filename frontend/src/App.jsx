@@ -472,7 +472,6 @@ export default function App() {
             <label className="studio-field">Жанр<input value={uploadGenre} maxLength={40} onChange={e=>setUploadGenre(e.target.value)} placeholder="Например, Hip-hop"/></label>
             <label className="studio-field">Описание<textarea value={uploadDescription} maxLength={1000} rows={3} onChange={e=>setUploadDescription(e.target.value)}/></label>
             <label className="studio-field">Обложка · до 5 МБ<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={e=>setUploadCover(e.target.files?.[0]||null)}/>{uploadCover&&<small>{uploadCover.name} · будет приведена к квадрату 2000×2000 WebP</small>}</label>
-            {uploadAudio&&<audio controls preload="metadata" src={URL.createObjectURL(uploadAudio)} className="studio-audio-preview"/>}
             <button className="profile-save-button" type="submit" disabled={uploadBusy}>{uploadBusy?"Загружаем…":"Отправить на модерацию"}</button>
           </form><p className="studio-status">{uploadStatus}</p>
           <div className="telegram-studio"><h3>Загрузка через Telegram</h3><p>Привяжи Telegram и отправляй альбомы боту. Код действует 10 минут.</p><button type="button" className="profile-edit-button" disabled={telegramBusy} onClick={createTelegramCode}>{telegramBusy?"Создаём код…":"Создать код привязки"}</button>{telegramCode&&<p className="telegram-code">Код: <strong>{telegramCode}</strong> · <a href={"https://t.me/unheard_upload_bot?start="+encodeURIComponent(telegramCode)} target="_blank" rel="noreferrer">Открыть бота →</a></p>}</div></>}
