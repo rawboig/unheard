@@ -2126,7 +2126,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
   async function loadPublicAlbums() {
     if (!unheardSupabase) return;
-    const {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
+    let {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
     if(error && (error.code==="42703" || /release_type|schema cache/i.test(error.message||""))){
       const fallback=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
       if(!fallback.error){data=(fallback.data||[]).map(album=>({...album,release_type:"album"}));error=null;}
