@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+
+function formatPlayerTime(value) {
+  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
 
 function Cover({ src, title, className = "" }) {
   return (
@@ -40,9 +45,25 @@ export default function App() {
   const [albums, setAlbums] = useState([]);
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("Все");
+  const [activeView, setActiveView] = useState("discover");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
+  const audioRef = useRef(null);
+  const [playerTrack, setPlayerTrack] = useState(null);
+  const [playerQueue, setPlayerQueue] = useState([]);
+  const [playerIndex, setPlayerIndex] = useState(0);
+  const [playerPlaying, setPlayerPlaying] = useState(false);
+  const [playerTime, setPlayerTime] = useState(0);
+  const [playerDuration, setPlayerDuration] = useState(0);
+  const lastPlaybackPosition = useRef(null);
+  const listenedMilliseconds = useRef(0);
+  const [listenedSeconds, setListenedSeconds] = useState(0);
+  const [listenUnlocked, setListenUnlocked] = useState(false);
+  const [ratingValues, setRatingValues] = useState([10, 10, 10, 10, 10]);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingMessage, setRatingMessage] = useState("");
+  const [favoriteIds, setFavoriteIds] = useState([]);
   const [playing, setPlaying] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -159,6 +180,71 @@ export default function App() {
     boot();
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadFavorites() {
+      if (!supabase || !currentUser?.id) { setFavoriteIds([]); return; }
+      const { data, error } = await supabase.from("track_favorites").select("track_id").eq("user_id", currentUser.id);
+      if (error) { setAuthMessage(error.message); return; }
+      if (active) setFavoriteIds((data || []).map((row) => String(row.track_id)));
+    }
+    loadFavorites();
+    return () => { active = false; };
+  }, [supabase, currentUser?.id]);
+
+  async function toggleFavorite(track) {
+    if (!supabase || !currentUser) { setAuthMessage("Войди в аккаунт, чтобы сохранять избранное."); return; }
+    const id = String(track.id), exists = favoriteIds.includes(id);
+    const result = exists
+      ? await supabase.from("track_favorites").delete().eq("track_id", track.id).eq("user_id", currentUser.id)
+      : await supabase.from("track_favorites").insert({ track_id: track.id, user_id: currentUser.id });
+    if (result.error) { setAuthMessage("Не удалось обновить избранное: " + result.error.message); return; }
+    setFavoriteIds((ids) => exists ? ids.filter((value) => value !== id) : [...ids, id]);
+  }
+
+  async function deleteAlbum() {
+    if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || selected?.kind !== "album") return;
+    if (!window.confirm("Удалить альбом «" + selected.title + "» и все его треки? Это действие нельзя отменить.")) return;
+    const target = selected;
+    const paths = [...new Set((target.tracks || []).flatMap((track) => [track.audio_path, track.cover_path]).filter(Boolean))];
+    try {
+      const { error } = await supabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
+      if (error) throw error;
+      let warning = "";
+      if (paths.length) {
+        const { error: storageError } = await supabase.storage.from("track-files").remove(paths);
+        if (storageError) warning = " Альбом удалён из базы, но файлы не удалены: " + storageError.message;
+      }
+      const removed = new Set((target.tracks || []).map((track) => String(track.id)));
+      setAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
+      setTracks((rows) => rows.filter((row) => !removed.has(String(row.id))));
+      setSelected(null);
+      setAuthMessage("Альбом удалён." + warning);
+    } catch (e) { setAuthMessage("Не удалось удалить альбом: " + e.message); }
+  }
+
+  async function submitRating() {
+    if (!supabase || !currentUser || !selected) { setRatingMessage("Войди в аккаунт, чтобы сохранить оценку."); return; }
+    if (selected.kind === "track" && !listenUnlocked) { setRatingMessage("Сначала прослушай не менее 30 секунд трека."); return; }
+    setRatingBusy(true); setRatingMessage("Сохраняем оценку…");
+    const table = selected.kind === "album" ? "album_ratings" : "track_ratings";
+    const key = selected.kind === "album" ? "album_id" : "track_id";
+    const payload = { [key]: selected.id, user_id: currentUser.id, rhymes: ratingValues[0], structure: ratingValues[1], style: ratingValues[2], charisma: ratingValues[3], atmosphere: ratingValues[4] };
+    try {
+      const { error } = await supabase.from(table).upsert(payload, { onConflict: key + ",user_id" });
+      if (error) throw error;
+      const source = selected.kind === "album" ? "albums" : "tracks";
+      const { data, error: refreshError } = await supabase.from(source).select("average_score,rating_count").eq("id", selected.id).maybeSingle();
+      if (refreshError) throw refreshError;
+      const updated = { ...selected, ...(data || {}) };
+      setSelected(updated);
+      if (selected.kind === "album") setAlbums((rows) => rows.map((row) => String(row.id) === String(selected.id) ? { ...row, ...(data || {}) } : row));
+      else setTracks((rows) => rows.map((row) => String(row.id) === String(selected.id) ? { ...row, ...(data || {}) } : row));
+      setRatingMessage("Оценка сохранена. Повторная отправка обновит её.");
+    } catch (e) { setRatingMessage("Не удалось сохранить оценку: " + (e.message || "ошибка")); }
+    finally { setRatingBusy(false); }
+  }
 
   async function submitAuth(mode) {
     if (!supabase) return;
@@ -405,6 +491,31 @@ export default function App() {
   const visibleAlbums = useMemo(() => albums.filter((album) =>
     !query || [album.title, album.artist_name, album.description].join(" ").toLocaleLowerCase().includes(query.toLocaleLowerCase())
   ), [albums, query]);
+  const topTracks = useMemo(() => [...tracks].filter((track) => Number(track.rating_count) > 0).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [tracks]);
+  const viewTracks = activeView === "favorites" ? tracks.filter((track) => favoriteIds.includes(String(track.id))) : activeView === "top" ? topTracks : visibleTracks;
+  const viewAlbums = activeView === "top" ? [...albums].filter((album) => Number(album.rating_count) > 0).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)) : activeView === "favorites" ? [] : visibleAlbums;
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !playerTrack?.audioUrl) return;
+    if (playerPlaying) audio.play().catch(() => setPlayerPlaying(false));
+    else audio.pause();
+  }, [playerTrack?.audioUrl, playerPlaying]);
+
+  async function playQueueIndex(index) {
+    const item = playerQueue[index];
+    if (!item) return;
+    let audioUrl = item.audio_signed_url;
+    if (!audioUrl && item.audio_path && supabase) {
+      const { data, error: signedError } = await supabase.storage.from("track-files").createSignedUrl(item.audio_path, 3600);
+      if (signedError) throw signedError;
+      audioUrl = data?.signedUrl;
+    }
+    setPlayerIndex(index);
+    setPlayerTime(0);
+    setPlayerTrack({ ...item, audioUrl });
+    setPlayerPlaying(true);
+  }
 
   async function openItem(item, isAlbum = false) {
     setPlaying(false);
@@ -415,14 +526,37 @@ export default function App() {
         if (signedError) throw signedError;
         audioUrl = data?.signedUrl;
       }
+      const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
+      const nextQueue = queue.length ? queue : [item];
+      const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
+      setPlayerQueue(nextQueue);
+      setPlayerIndex(index);
+      setPlayerTime(0);
+      lastPlaybackPosition.current = null;
+      listenedMilliseconds.current = 0;
+      setListenedSeconds(0);
+      setListenUnlocked(false);
+      setRatingMessage("");
+      setPlayerTrack({ ...item, audioUrl });
+      setPlayerPlaying(true);
       setSelected({ ...item, kind: "track", audioUrl });
+      if (supabase && currentUser) {
+        const { data } = await supabase.from("track_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+        setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
+      } else setRatingValues([10, 10, 10, 10, 10]);
     } else {
       setSelected({ ...item, kind: "album" });
+      setRatingMessage("");
+      if (supabase && currentUser) {
+        const { data } = await supabase.from("album_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+        setRatingValues(data ? [data.rhymes, data.structure, data.style, data.charisma, data.atmosphere] : [10, 10, 10, 10, 10]);
+      } else setRatingValues([10, 10, 10, 10, 10]);
     }
   }
 
   return (
     <main className={`catalog-shell ${viewedProfile ? "profile-open" : ""}`}>
+      {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
         <button className="header-profile-link" type="button" onClick={()=>profile?.handle&&navigateProfile(profile.handle)}>Профиль</button>
@@ -430,6 +564,11 @@ export default function App() {
           {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
         </div>
       </header>
+      <nav className="catalog-nav" aria-label="Разделы UNHEARD">
+        <button type="button" className={activeView === "discover" ? "active" : ""} onClick={() => setActiveView("discover")}>Слушать</button>
+        <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => setActiveView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
+        <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => setActiveView("top")}>Топ</button>
+      </nav>
       <section className="account-strip">
         {currentUser && profile ? <div className="mini-profile">
           <div className="mini-avatar">{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : (profile.username || "U").slice(0,1).toUpperCase()}</div>
@@ -492,6 +631,7 @@ export default function App() {
           {currentUser?.id===viewedProfile.id?<button className="profile-edit-button" onClick={()=>{setEditName(profile?.username||"");setEditHandle(profile?.handle||"");setEditBio(profile?.bio||"");setEditOpen(true);}}>Редактировать</button>:<button className="profile-edit-button" disabled={!currentUser||followBusy} onClick={toggleFollow}>{socialCounts.isFollowing?"Вы подписаны ✓":"Подписаться"}</button>}
         </div>
         <div className="artist-stats"><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
+        {Number(viewedProfile.iq || 0) > 0 && <div className="artist-iq"><span>UNHEARD IQ</span><strong>{Number(viewedProfile.iq).toLocaleString("ru-RU")} IQ</strong></div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
         {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
       </section>}
@@ -506,31 +646,31 @@ export default function App() {
 
       <section className="catalog-heading">
         <div>
-          <p className="eyebrow">DISCOVER THE UNDERGROUND</p>
-          <h1>Слушать<span>.</span></h1>
-          <p className="heading-note">Новые релизы независимых артистов.</p>
+          <p className="eyebrow">{activeView === "top" ? "COMMUNITY RANKINGS" : activeView === "favorites" ? "YOUR COLLECTION" : "DISCOVER THE UNDERGROUND"}</p>
+          <h1>{activeView === "top" ? <>Топ<span>.</span></> : activeView === "favorites" ? <>Избранное<span>.</span></> : <>Слушать<span>.</span></>}</h1>
+          <p className="heading-note">{activeView === "top" ? "Релизы с лучшими оценками сообщества." : activeView === "favorites" ? "Сохранённые тобой треки." : "Новые релизы независимых артистов."}</p>
         </div>
         <div className="release-total"><strong>{tracks.length + albums.length}</strong><span>РЕЛИЗОВ</span></div>
       </section>
 
-      <label className="search-box">
+      {activeView === "discover" && <label className="search-box">
         <span aria-hidden="true">⌕</span>
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск треков, альбомов и артистов…" />
         {query && <button type="button" onClick={() => setQuery("")} aria-label="Очистить поиск">×</button>}
-      </label>
+      </label>}
 
-      <nav className="genre-list" aria-label="Фильтр по жанру">
+      {activeView === "discover" && <nav className="genre-list" aria-label="Фильтр по жанру">
         {genres.map((item) => <button key={item} type="button" className={genre === item ? "active" : ""} onClick={() => setGenre(item)}>{item}</button>)}
-      </nav>
+      </nav>}
 
       <section className="releases-section">
-        <div className="section-title"><div><p className="eyebrow">LATEST FROM THE COMMUNITY</p><h2>Последние релизы</h2></div><span>{visibleAlbums.length + visibleTracks.length} РЕЗУЛЬТАТОВ</span></div>
+        <div className="section-title"><div><p className="eyebrow">{activeView === "top" ? "HIGHEST RATED" : activeView === "favorites" ? "SAVED TRACKS" : "LATEST FROM THE COMMUNITY"}</p><h2>{activeView === "top" ? "Лучшие релизы" : activeView === "favorites" ? "Твои треки" : "Последние релизы"}</h2></div><span>{viewAlbums.length + viewTracks.length} РЕЗУЛЬТАТОВ</span></div>
         {loading && <div className="state-message">Загружаем музыку сообщества…</div>}
         {!loading && error && <div className="state-message error-state">{error}</div>}
-        {!loading && !error && visibleAlbums.length + visibleTracks.length === 0 && <div className="state-message">{query ? "По этому запросу ничего не найдено." : "Пока нет опубликованных релизов."}</div>}
+        {!loading && !error && viewAlbums.length + viewTracks.length === 0 && <div className="state-message">{activeView === "favorites" ? "Ты ещё не добавил треки в избранное." : activeView === "top" ? "Рейтинг появится после первых оценок сообщества." : query ? "По этому запросу ничего не найдено." : "Пока нет опубликованных релизов."}</div>}
         <div className="release-grid">
-          {visibleAlbums.map((album) => <ReleaseCard key={`album-${album.id}`} item={album} album onOpen={(item) => openItem(item, true)} />)}
-          {visibleTracks.map((track) => <ReleaseCard key={`track-${track.id}`} item={track} onOpen={(item) => openItem(item).catch((e) => setError(e.message))} />)}
+          {viewAlbums.map((album) => <ReleaseCard key={`album-${album.id}`} item={album} album onOpen={(item) => openItem(item, true)} />)}
+          {viewTracks.map((track) => <ReleaseCard key={`track-${track.id}`} item={track} onOpen={(item) => openItem(item).catch((e) => setError(e.message))} />)}
         </div>
       </section>
 
@@ -541,17 +681,64 @@ export default function App() {
           <p className="eyebrow">{selected.kind === "album" ? "ALBUM" : "TRACK"} · UNHEARD</p>
           <h2>{selected.title}</h2>
           <p className="detail-artist">{selected.artist_name || selected.artist}</p>
+          {selected.kind === "track" && <button type="button" className="favorite-action" onClick={() => toggleFavorite(selected)}>{favoriteIds.includes(String(selected.id)) ? "♥ В избранном" : "♡ В избранное"}</button>}
+          {selected.kind === "album" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteAlbum}>Удалить альбом</button>}
           {selected.description && <p className="detail-description">{selected.description}</p>}
           {selected.kind === "track" ? (
-            selected.audioUrl ? <audio controls autoPlay={false} preload="none" src={selected.audioUrl} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} /> : <p className="state-message">Аудиофайл пока недоступен.</p>
+            <p className="player-hint">{selected.audioUrl ? (listenUnlocked ? "Прослушивание подтверждено — оценка открыта." : "Продолжай слушать: для оценки нужно 30 секунд. Прослушано " + listenedSeconds + " из 30 секунд.") : "Аудиофайл пока недоступен."}</p>
           ) : (
             <div className="album-track-list">
               {(selected.tracks || []).map((track, index) => <button type="button" key={track.id} onClick={() => openItem(track).catch((e) => setError(e.message))}><span>{String(index + 1).padStart(2, "0")}</span><span><b>{track.title}</b><small>{track.artist || selected.artist_name}</small></span><span>{Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—"}</span></button>)}
             </div>
           )}
           <div className="detail-rating"><strong>{Number(selected.rating_count) ? Number(selected.average_score).toFixed(1) : "—"}</strong><span>{Number(selected.rating_count || 0)} оценок</span></div>
+          <section className="rating-editor">
+            <p className="eyebrow">{selected.kind === "album" ? "ALBUM REVIEW" : "TRACK REVIEW"}</p>
+            <h3>{selected.kind === "album" ? "Оценить альбом целиком" : "Оценить трек"}</h3>
+            <p className="rating-explainer">Пять критериев, каждый от 0 до 20 баллов.</p>
+            {["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"].map((name, index) => <label className="rating-criterion" key={name}>
+              <span>{name}<strong>{ratingValues[index]}</strong></span>
+              <input type="range" min="0" max="20" step="1" value={ratingValues[index]} onChange={(event) => setRatingValues((values) => values.map((value, i) => i === index ? Number(event.target.value) : value))} />
+            </label>)}
+            <div className="rating-total"><span>Твоя оценка</span><strong>{ratingValues.reduce((sum, value) => sum + value, 0)} <small>/ 100</small></strong></div>
+            {selected.kind === "track" && !listenUnlocked && <p className="rating-lock">Оценка откроется после 30 секунд реального прослушивания.</p>}
+            <button type="button" className="rating-submit" disabled={ratingBusy || !currentUser || (selected.kind === "track" && !listenUnlocked)} onClick={submitRating}>{ratingBusy ? "Сохраняем…" : "Сохранить оценку"}</button>
+            {ratingMessage && <p className="rating-message" role="status">{ratingMessage}</p>}
+          </section>
         </section>
       </div>}
+      {playerTrack && <section className="persistent-player" aria-label="Музыкальный плеер">
+        <audio ref={audioRef} src={playerTrack.audioUrl || ""} preload="metadata"
+          onTimeUpdate={(event) => {
+            const current = event.currentTarget.currentTime || 0;
+            setPlayerTime(current);
+            const previous = lastPlaybackPosition.current;
+            if (previous !== null) {
+              const delta = current - previous;
+              if (delta > 0 && delta <= 2.5) {
+                listenedMilliseconds.current += delta * 1000;
+                const seconds = Math.floor(listenedMilliseconds.current / 1000);
+                setListenedSeconds(seconds);
+                if (seconds >= 30) setListenUnlocked(true);
+              }
+            }
+            lastPlaybackPosition.current = current;
+          }}
+          onLoadedMetadata={(event) => setPlayerDuration(event.currentTarget.duration || 0)}
+          onEnded={() => { lastPlaybackPosition.current = null; if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
+          onPause={() => setPlayerPlaying(false)} onPlay={() => setPlayerPlaying(true)} />
+        <div className="persistent-player-main">
+          <Cover src={playerTrack.cover_url} title={playerTrack.title} className="persistent-player-cover" />
+          <div className="persistent-player-copy"><strong>{playerTrack.title}</strong><span>{playerTrack.artist_name || playerTrack.artist || "UNHEARD artist"}</span></div>
+          <button type="button" className="player-control" aria-label={playerPlaying ? "Пауза" : "Воспроизвести"} onClick={() => setPlayerPlaying((value) => !value)}>{playerPlaying ? "Ⅱ" : "▶"}</button>
+          <button type="button" className="player-control" aria-label="Следующий трек" disabled={playerIndex + 1 >= playerQueue.length} onClick={() => playQueueIndex(playerIndex + 1).catch((e) => setError(e.message))}>↠</button>
+        </div>
+        <div className="persistent-player-timeline">
+          <span>{formatPlayerTime(playerTime)}</span>
+          <input aria-label="Позиция воспроизведения" type="range" min="0" max={playerDuration || 0} step="0.1" value={Math.min(playerTime, playerDuration || 0)} onChange={(event) => { const value = Number(event.target.value); setPlayerTime(value); if (audioRef.current) audioRef.current.currentTime = value; }} />
+          <span>{formatPlayerTime(playerDuration)}</span>
+        </div>
+      </section>}
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
   );
