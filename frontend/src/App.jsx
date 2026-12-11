@@ -772,38 +772,54 @@ export default function App() {
           </section>
         </section>
       </div>}
-      {playerTrack && <section className="persistent-player" aria-label="Музыкальный плеер">
-        <audio ref={audioRef} src={playerTrack.audioUrl || ""} preload="metadata"
-          onTimeUpdate={(event) => {
-            const current = event.currentTarget.currentTime || 0;
-            setPlayerTime(current);
-            const previous = lastPlaybackPosition.current;
-            if (previous !== null) {
-              const delta = current - previous;
-              if (delta > 0 && delta <= 2.5) {
-                listenedMilliseconds.current += delta * 1000;
-                const seconds = Math.floor(listenedMilliseconds.current / 1000);
-                setListenedSeconds(seconds);
-                if (seconds >= 30) setListenUnlocked(true);
+      <section className={`persistent-player ${playerTrack ? "has-track" : "is-idle"}`} aria-label="Музыкальный плеер">
+        {playerTrack ? <>
+          <audio ref={audioRef} src={playerTrack.audioUrl || ""} preload="metadata"
+            onTimeUpdate={(event) => {
+              const current = event.currentTarget.currentTime || 0;
+              setPlayerTime(current);
+              const previous = lastPlaybackPosition.current;
+              if (previous !== null) {
+                const delta = current - previous;
+                if (delta > 0 && delta <= 2.5) {
+                  listenedMilliseconds.current += delta * 1000;
+                  const seconds = Math.floor(listenedMilliseconds.current / 1000);
+                  setListenedSeconds(seconds);
+                  if (seconds >= 30) setListenUnlocked(true);
+                }
               }
-            }
-            lastPlaybackPosition.current = current;
-          }}
-          onLoadedMetadata={(event) => setPlayerDuration(event.currentTarget.duration || 0)}
-          onEnded={() => { lastPlaybackPosition.current = null; if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
-          onPause={() => setPlayerPlaying(false)} onPlay={() => setPlayerPlaying(true)} />
-        <div className="persistent-player-main">
-          <Cover src={playerTrack.cover_url} title={playerTrack.title} className="persistent-player-cover" />
-          <div className="persistent-player-copy"><strong>{playerTrack.title}</strong><span>{playerTrack.artist_name || playerTrack.artist || "UNHEARD artist"}</span></div>
-          <button type="button" className="player-control" aria-label={playerPlaying ? "Пауза" : "Воспроизвести"} onClick={() => setPlayerPlaying((value) => !value)}>{playerPlaying ? "Ⅱ" : "▶"}</button>
-          <button type="button" className="player-control" aria-label="Следующий трек" disabled={playerIndex + 1 >= playerQueue.length} onClick={() => playQueueIndex(playerIndex + 1).catch((e) => setError(e.message))}>↠</button>
-        </div>
-        <div className="persistent-player-timeline">
-          <span>{formatPlayerTime(playerTime)}</span>
-          <input aria-label="Позиция воспроизведения" type="range" min="0" max={playerDuration || 0} step="0.1" value={Math.min(playerTime, playerDuration || 0)} onChange={(event) => { const value = Number(event.target.value); setPlayerTime(value); if (audioRef.current) audioRef.current.currentTime = value; }} />
-          <span>{formatPlayerTime(playerDuration)}</span>
-        </div>
-      </section>}
+              lastPlaybackPosition.current = current;
+            }}
+            onLoadedMetadata={(event) => setPlayerDuration(event.currentTarget.duration || 0)}
+            onEnded={() => { lastPlaybackPosition.current = null; if (playerIndex + 1 < playerQueue.length) playQueueIndex(playerIndex + 1).catch((e) => setError(e.message)); else setPlayerPlaying(false); }}
+            onPause={() => setPlayerPlaying(false)} onPlay={() => setPlayerPlaying(true)} />
+          <div className="persistent-player-main">
+            <Cover src={playerTrack.cover_url} title={playerTrack.title} className="persistent-player-cover" />
+            <div className="persistent-player-copy"><strong>{playerTrack.title}</strong><span>{playerTrack.artist_name || playerTrack.artist || "UNHEARD artist"}</span></div>
+            <button type="button" className="player-control" aria-label={playerPlaying ? "Пауза" : "Воспроизвести"} onClick={() => setPlayerPlaying((value) => !value)}>{playerPlaying ? "Ⅱ" : "▶"}</button>
+            <button type="button" className="player-control" aria-label="Следующий трек" disabled={playerIndex + 1 >= playerQueue.length} onClick={() => playQueueIndex(playerIndex + 1).catch((e) => setError(e.message))}>↠</button>
+          </div>
+          <div className="persistent-player-timeline">
+            <span>{formatPlayerTime(playerTime)}</span>
+            <input aria-label="Позиция воспроизведения" type="range" min="0" max={playerDuration || 0} step="0.1" value={Math.min(playerTime, playerDuration || 0)} onChange={(event) => { const value = Number(event.target.value); setPlayerTime(value); if (audioRef.current) audioRef.current.currentTime = value; }} />
+            <span>{formatPlayerTime(playerDuration)}</span>
+          </div>
+        </> : <>
+          <div className="persistent-player-main">
+            <div className="persistent-player-cover player-empty-art" aria-hidden="true">♪</div>
+            <div className="persistent-player-copy">
+              <strong>Ничего не играет</strong>
+              <span>Выбери трек в каталоге UNHEARD</span>
+            </div>
+            <button type="button" className="player-control" aria-label="Выбери трек в каталоге" disabled>▶</button>
+          </div>
+          <div className="persistent-player-timeline" aria-hidden="true">
+            <span>0:00</span>
+            <div className="player-idle-progress"><span /></div>
+            <span>0:00</span>
+          </div>
+        </>}
+      </section>
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
   );
