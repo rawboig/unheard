@@ -1764,3 +1764,191 @@ button, input, textarea, select { font-family: inherit; }
     transition: none !important;
   }
 }
+
+
+/* Mesh Drift WebGL background and user controls */
+.catalog-shell {
+  position: relative;
+  z-index: 1;
+}
+.mesh-drift-background {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #12000a;
+}
+.mesh-drift-canvas,
+.mesh-drift-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mesh-drift-canvas {
+  position: absolute;
+  inset: 0;
+  opacity: .9;
+}
+.mesh-drift-canvas.failed { opacity: 0; }
+.mesh-drift-fallback {
+  position: absolute;
+  inset: 0;
+  opacity: .9;
+}
+.site-header .header-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.site-header .header-account { margin-left: 0; }
+.header-tool-button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(220,190,211,.2);
+  border-radius: 999px;
+  background: rgba(15,12,17,.62);
+  color: #eee5ec;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: border-color .2s ease, background .2s ease, color .2s ease;
+}
+.header-tool-button:hover {
+  border-color: rgba(255,210,220,.46);
+  background: rgba(42,24,36,.82);
+}
+.language-toggle {
+  min-width: 42px;
+  font-weight: 800;
+}
+.background-settings {
+  position: fixed;
+  z-index: 180;
+  top: 88px;
+  right: max(18px, calc((100vw - 1480px) / 2));
+  width: min(340px, calc(100vw - 28px));
+  padding: 18px;
+  border: 1px solid rgba(255,236,245,.18);
+  border-radius: 18px;
+  background: rgba(18,12,19,.78);
+  box-shadow: 0 24px 80px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.07);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+}
+.background-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.background-settings-head .eyebrow {
+  margin: 0 0 5px;
+  color: #c59aac;
+  font-size: 8px;
+}
+.background-settings-head h2 {
+  margin: 0;
+  color: #fff0f2;
+  font-size: 19px;
+  letter-spacing: -.04em;
+}
+.background-settings-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 50%;
+  background: rgba(255,255,255,.06);
+  color: white;
+  font-size: 19px;
+  cursor: pointer;
+}
+.background-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 17px 0 20px;
+  padding: 11px 12px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 11px;
+  background: rgba(255,255,255,.045);
+  color: #f0e9ef;
+  font-size: 11px;
+}
+.background-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: #e63976;
+}
+.background-toggle strong {
+  margin-left: auto;
+  color: #f5a6bf;
+  font-size: 9px;
+  letter-spacing: .12em;
+}
+.background-colors-title {
+  margin: 0 0 9px;
+  color: #c9b8c5;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.background-color-list { display: grid; gap: 7px; }
+.background-color-row {
+  display: grid;
+  grid-template-columns: 1fr 38px 78px;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 9px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 10px;
+  background: rgba(255,255,255,.035);
+  color: #e6dce4;
+  font-size: 11px;
+}
+.background-color-row input[type="color"] {
+  width: 34px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+.background-color-row code {
+  color: #bdaeb9;
+  font-size: 9px;
+  text-align: right;
+}
+.background-reset {
+  width: 100%;
+  min-height: 37px;
+  margin-top: 13px;
+  border: 1px solid rgba(255,203,219,.2);
+  border-radius: 10px;
+  background: rgba(230,57,118,.12);
+  color: #ffe8f0;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.background-reset:hover { background: rgba(230,57,118,.2); }
+@media (max-width: 760px) {
+  .site-header .header-tools { margin-left: auto; gap: 5px; }
+  .header-tool-button { min-height: 32px; padding-inline: 9px; font-size: 9px; }
+  .site-header .header-account { display: none; }
+  .background-settings { top: 76px; right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mesh-drift-canvas { opacity: .8; }
+}
