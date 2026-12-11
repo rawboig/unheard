@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 
 // --- utils.ts ---
@@ -1248,6 +1249,7 @@ export const DitherBackground = React.memo(function DitherBackground({
       if (cssW <= 0 || cssH <= 0) return false;
 
       const { gl, uniforms } = state;
+      if (gl.isContextLost()) return false;
       const p = propsRef.current;
       const quality = raf.getQuality();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1304,7 +1306,8 @@ export const DitherBackground = React.memo(function DitherBackground({
         }
       }
 
-      const cellCss = Math.max(p.grain, quality.cellSize);
+      const safeGrain = Number.isFinite(p.grain) ? Math.max(1.5, Math.min(6, p.grain)) : 2.5;
+      const cellCss = Math.max(safeGrain, quality.cellSize);
       const [r, g, b] = parseHexColor(p.color);
       const maxRadius = Math.hypot(cssW, cssH) * dpr;
 
@@ -1335,7 +1338,13 @@ export const DitherBackground = React.memo(function DitherBackground({
       gl.uniform1f(uniforms.u_shockWidth, 60 * dpr);
       gl.uniform1f(uniforms.u_shockMaxRadius, maxRadius);
 
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      try {
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      } catch {
+        // A lost WebGL context must never take down the React player.
+        setGlDisabled(true);
+        return false;
+      }
       return stillAnimating;
     },
     [raf]
@@ -3081,6 +3090,59 @@ export function MusicPlayer({
     })
   );
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [settingsPosition, setSettingsPosition] = React.useState({ left: 12, top: 12 });
+  const [grainDraft, setGrainDraft] = React.useState(playerPrefs.grain);
+  const settingsButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const settingsPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const settingsDragRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    left: number;
+    top: number;
+  } | null>(null);
+
+  const clampSettingsPosition = React.useCallback((left: number, top: number) => {
+    const panel = settingsPanelRef.current;
+    const width = panel?.offsetWidth ?? Math.min(320, window.innerWidth - 24);
+    const height = panel?.offsetHeight ?? 280;
+    const margin = 12;
+    return {
+      left: Math.max(margin, Math.min(left, window.innerWidth - width - margin)),
+      top: Math.max(margin, Math.min(top, window.innerHeight - height - margin)),
+    };
+  }, []);
+
+  React.useLayoutEffect(() => {
+    if (!settingsOpen) return;
+    const placePanel = () => {
+      const trigger = settingsButtonRef.current;
+      const panel = settingsPanelRef.current;
+      if (!trigger || !panel) return;
+      const rect = trigger.getBoundingClientRect();
+      const width = panel.offsetWidth;
+      const height = panel.offsetHeight;
+      const left = rect.right - width;
+      const top = rect.top - height - 12 >= 12 ? rect.top - height - 12 : rect.bottom + 12;
+      setSettingsPosition(clampSettingsPosition(left, top));
+    };
+    placePanel();
+    window.addEventListener("resize", placePanel);
+    window.visualViewport?.addEventListener("resize", placePanel);
+    return () => {
+      window.removeEventListener("resize", placePanel);
+      window.visualViewport?.removeEventListener("resize", placePanel);
+    };
+  }, [settingsOpen, clampSettingsPosition]);
+
+  React.useEffect(() => {
+    if (settingsOpen) setGrainDraft(playerPrefs.grain);
+  }, [settingsOpen, playerPrefs.grain]);
+
+  const commitGrain = React.useCallback(() => {
+    const safeValue = Number.isFinite(grainDraft) ? Math.max(1.5, Math.min(6, grainDraft)) : 2.5;
+    setPlayerPrefs((current) => current.grain === safeValue ? current : { ...current, grain: safeValue });
+  }, [grainDraft]);
 
   const raf = useRafLoop(cardRef);
   const engine = useAudioEngine(tracks, autoPlay, onTrackChange, {
@@ -3561,6 +3623,7 @@ export function MusicPlayer({
               {Math.round(engine.state.volume * 100)}%
             </span>
             <button
+              ref={settingsButtonRef}
               type="button"
               onClick={() => setSettingsOpen((open) => !open)}
               aria-label="Настройки плеера"
@@ -3575,18 +3638,63 @@ export function MusicPlayer({
             </button>
           </div>
 
-          <AnimatePresence>
-            {settingsOpen ? (
-              <motion.div
-                key="player-settings"
-                initial={{ opacity: 0, y: 8, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.985 }}
-                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                onPointerDown={(event) => event.stopPropagation()}
-                className="absolute bottom-[76px] right-3 z-40 w-[min(320px,calc(100%-24px))] rounded-[24px] border border-white/[0.12] bg-[#111114]/95 p-4 shadow-[0_18px_65px_rgba(0,0,0,.72)] backdrop-blur-2xl"
-              >
-                <div className="mb-4 flex items-center justify-between">
+          {typeof document !== "undefined"
+            ? createPortal(
+                <AnimatePresence>
+                  {settingsOpen ? (
+                    <motion.div
+                      ref={settingsPanelRef}
+                      key="player-settings"
+                      initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.985 }}
+                      transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      style={{
+                        position: "fixed",
+                        left: settingsPosition.left,
+                        top: settingsPosition.top,
+                        zIndex: 10000,
+                        width: "min(320px, calc(100vw - 24px))",
+                        maxHeight: "calc(100dvh - 24px)",
+                        overflowY: "auto",
+                        overscrollBehavior: "contain",
+                      }}
+                      className="rounded-[24px] border border-white/[0.12] bg-[#111114]/95 p-4 shadow-[0_18px_65px_rgba(0,0,0,.72)] backdrop-blur-2xl"
+                    >
+                      <div
+                        className="mb-4 flex items-center justify-between cursor-grab active:cursor-grabbing select-none touch-none"
+                        onPointerDown={(event) => {
+                          if ((event.target as HTMLElement).closest("button")) return;
+                          const drag = {
+                            pointerId: event.pointerId,
+                            startX: event.clientX,
+                            startY: event.clientY,
+                            left: settingsPosition.left,
+                            top: settingsPosition.top,
+                          };
+                          settingsDragRef.current = drag;
+                          event.currentTarget.setPointerCapture(event.pointerId);
+                        }}
+                        onPointerMove={(event) => {
+                          const drag = settingsDragRef.current;
+                          if (!drag || drag.pointerId !== event.pointerId) return;
+                          setSettingsPosition(
+                            clampSettingsPosition(
+                              drag.left + event.clientX - drag.startX,
+                              drag.top + event.clientY - drag.startY
+                            )
+                          );
+                        }}
+                        onPointerUp={(event) => {
+                          if (settingsDragRef.current?.pointerId === event.pointerId) {
+                            settingsDragRef.current = null;
+                          }
+                        }}
+                        onPointerCancel={() => {
+                          settingsDragRef.current = null;
+                        }}
+                      >
                   <div>
                     <div className="text-[12px] font-semibold tracking-wide text-white/90">Настройки плеера</div>
                     <div className="mt-1 text-[10px] text-white/40">Сохраняются автоматически</div>
@@ -3632,7 +3740,7 @@ export function MusicPlayer({
                 <div className="mb-4">
                   <div className="mb-2 flex items-center justify-between">
                     <label htmlFor="mp-grain" className="text-[10px] font-medium text-white/65">Плотность визуального эффекта</label>
-                    <span className="text-[10px] tabular-nums text-white/45">{playerPrefs.grain.toFixed(1)}</span>
+                    <span className="text-[10px] tabular-nums text-white/45">{grainDraft.toFixed(1)}</span>
                   </div>
                   <input
                     id="mp-grain"
@@ -3640,11 +3748,14 @@ export function MusicPlayer({
                     min="1.5"
                     max="6"
                     step="0.1"
-                    value={playerPrefs.grain}
-                    onChange={(event) => setPlayerPrefs((current) => ({ ...current, grain: Number(event.currentTarget.value) }))}
+                    value={grainDraft}
+                    onChange={(event) => setGrainDraft(Number(event.currentTarget.value))}
+                    onPointerUp={commitGrain}
+                    onKeyUp={commitGrain}
+                    onBlur={commitGrain}
                     className="mp-range w-full"
                     style={{
-                      background: `linear-gradient(90deg, ${playerPrefs.color} 0%, ${playerPrefs.color} ${((playerPrefs.grain - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) ${((playerPrefs.grain - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) 100%)`,
+                      background: `linear-gradient(90deg, ${playerPrefs.color} 0%, ${playerPrefs.color} ${((grainDraft - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) ${((grainDraft - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) 100%)`,
                     }}
                   />
                   <div className="mt-1 flex justify-between text-[9px] text-white/30">
@@ -3673,9 +3784,12 @@ export function MusicPlayer({
                     />
                   </span>
                 </button>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>,
+                document.body
+              )
+            : null}
         </div>
       </Squircle>
     </motion.section>
