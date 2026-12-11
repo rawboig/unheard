@@ -1075,12 +1075,6 @@
   .album-track-option input{accent-color:var(--accent);width:18px;height:18px}
   .album-track-option span{display:grid;gap:3px}.album-track-option small{color:var(--muted);font-size:10px}
   .album-detail-art{width:min(100%,260px);aspect-ratio:1;margin:0 auto 18px;overflow:hidden;border-radius:18px;background:#202027;box-shadow:0 12px 35px #0008}
-  .album-detail-art{position:relative;isolation:isolate;overflow:visible!important;z-index:0}
-  .album-detail-art:before{content:"";position:absolute;z-index:-1;inset:10% 7%;border-radius:24px;background-image:var(--ambient-cover);background-position:center;background-size:cover;filter:blur(42px) saturate(1.9);opacity:.62;transform:scale(1.12);animation:ambientDrift 7s ease-in-out infinite;transition:opacity .5s ease,filter .5s ease}
-  .album-detail-art.is-playing:before{opacity:.82;filter:blur(50px) saturate(2.2);animation-duration:3.2s}
-  .album-detail-art img{position:relative;z-index:1;display:block;border-radius:inherit}
-  @keyframes ambientDrift{0%,100%{transform:scale(1.08);opacity:.52}50%{transform:scale(1.2);opacity:.78}}
-  @media(prefers-reduced-motion:reduce){.album-detail-art:before{animation:none}}
   .album-detail-art img{width:100%;height:100%;object-fit:cover}
   .album-fallback{height:100%;display:grid;place-items:center;color:#ddd;font-weight:900;letter-spacing:.2em}
   .album-track-list{display:grid;gap:7px;margin-top:18px}
@@ -2172,7 +2166,6 @@ nav[aria-label="Основные разделы"]{z-index:30}
     album={...album,tracks:await signedTrackRows(album.tracks||[],{includeAudio:true})};
     currentAlbum=album;returnPage=currentPage==="album"?returnPage:currentPage;
     $("#album-detail-art").innerHTML=album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':'<div class="album-fallback">UNHEARD</div>';
-    const ambientArt=$("#album-detail-art");ambientArt.classList.remove("is-playing");ambientArt.style.setProperty("--ambient-cover", "url('" + album.cover_url + "')");
     $("#album-detail-title").textContent=album.title;$("#album-detail-artist").textContent=album.artist_name;$("#album-detail-description").textContent=album.description||"";
     $("#album-detail-score").textContent=Number(album.rating_count)?Number(album.average_score).toFixed(1):"—";$("#album-detail-rating-count").textContent=Number(album.rating_count||0)+" оценок";
     const singleTrack=album.tracks[0];
@@ -2182,9 +2175,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
       const time=v=>{if(!Number.isFinite(v)||v<0)return"0:00";return Math.floor(v/60)+":"+String(Math.floor(v%60)).padStart(2,"0");};
       play.addEventListener("click",()=>audio.paused?audio.play().catch(()=>toast("Не удалось воспроизвести аудио.")):audio.pause());
       audio.addEventListener("play",()=>{play.setAttribute("aria-label","Пауза");icon.innerHTML='<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>';});
-      audio.addEventListener("play",()=>ambientArt.classList.add("is-playing"));
       audio.addEventListener("pause",()=>{play.setAttribute("aria-label","Воспроизвести");icon.innerHTML='<path d="M8 5v14l11-7z"/>';});
-      audio.addEventListener("pause",()=>ambientArt.classList.remove("is-playing"));
       audio.addEventListener("loadedmetadata",()=>{seek.disabled=!(audio.duration>0);duration.textContent=time(audio.duration);});
       seek.addEventListener("input",()=>{if(audio.duration>0)audio.currentTime=Number(seek.value)/1000*audio.duration;});
       audio.addEventListener("timeupdate",()=>{if(audio.duration>0){seek.value=String(Math.round(audio.currentTime/audio.duration*1000));seek.style.setProperty("--progress",(audio.currentTime/audio.duration*100)+"%");current.textContent=time(audio.currentTime);}});
