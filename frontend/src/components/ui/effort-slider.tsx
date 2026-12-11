@@ -13,6 +13,7 @@ export interface EffortSliderProps
   min?: number;
   max?: number;
   disabled?: boolean;
+  lang?: string;
 }
 
 /**
@@ -27,6 +28,7 @@ export function EffortSlider({
   min = 0,
   max = 20,
   disabled = false,
+  lang = "ru",
   className,
   ...props
 }: EffortSliderProps) {
@@ -88,7 +90,7 @@ export function EffortSlider({
           value={score}
           disabled={disabled}
           aria-label={label}
-          aria-valuetext={`${label}: ${score} из ${safeMax}`}
+          aria-valuetext={`${label}: ${score} ${lang === "en" ? "out of" : "из"} ${safeMax}`}
           onChange={(event) => onValueChange(Number(event.currentTarget.value))}
         />
       </div>
