@@ -3366,7 +3366,7 @@ export function MusicPlayer({
         width: "100%",
         maxWidth: 400,
         containerType: "inline-size",
-        filter: "drop-shadow(0 30px 60px rgba(0, 0, 0, 0.8))",
+        filter: "drop-shadow(0 18px 42px rgba(0, 0, 0, 0.42))",
         perspective: 900,
         x: playerDragX,
         y: playerDragY,
@@ -3376,7 +3376,7 @@ export function MusicPlayer({
         touchAction: "pan-y",
         ...style,
       }}
-      className={`relative select-none text-white ${className ?? ""}`}
+      className={`relative select-none text-white glass3d ${className ?? ""}`}
     >
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&display=swap');
@@ -3391,7 +3391,7 @@ export function MusicPlayer({
         topHighlightColor="rgba(255, 255, 255, 0.14)"
         className="w-full overflow-hidden"
         style={{
-          backgroundColor: "#0b0b0b",
+          backgroundColor: "rgba(11, 11, 14, 0.62)",
           padding: "clamp(16px, 7cqw, 28px)",
         }}
       >
