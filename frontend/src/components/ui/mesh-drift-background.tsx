@@ -115,7 +115,7 @@ vec3 linearToSrgb(vec3 c) {
 vec3 linToOklab(vec3 c) {
   float l = 0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b;
   float m = 0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b;
-  float s = 0.0883020371 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b;
+  float s = 0.0883020863 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b;
   l = pow(max(l, 0.0), 1.0 / 3.0);
   m = pow(max(m, 0.0), 1.0 / 3.0);
   s = pow(max(s, 0.0), 1.0 / 3.0);
@@ -291,9 +291,26 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string):
 
 export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const colorsRef = useRef(colors);
   const [webglFailed, setWebglFailed] = useState(false);
-  colorsRef.current = colors;
+  const initialPalette = colors.map(hexToRgb);
+  const displayedPaletteRef = useRef<number[][]>(initialPalette);
+  const transitionRef = useRef({
+    from: initialPalette,
+    to: initialPalette,
+    startedAt: 0,
+    duration: 0,
+  });
+
+  useEffect(() => {
+    const current = displayedPaletteRef.current.map((color) => [...color]);
+    const target = colors.map(hexToRgb);
+    transitionRef.current = {
+      from: current,
+      to: target,
+      startedAt: performance.now(),
+      duration: 1800,
+    };
+  }, [colors]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -367,8 +384,27 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
         }
       };
 
-      const uploadColors = () => {
-        const palette = colorsRef.current.map(hexToRgb);
+      const srgbToLinear = (value: number) =>
+        value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+      const linearToSrgb = (value: number) =>
+        value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(Math.max(0, value), 1 / 2.4) - 0.055;
+
+      const uploadColors = (now: number) => {
+        const transition = transitionRef.current;
+        const rawProgress = transition.duration > 0
+          ? Math.min(1, Math.max(0, (now - transition.startedAt) / transition.duration))
+          : 1;
+        const easedProgress = rawProgress * rawProgress * (3 - 2 * rawProgress);
+        const palette = transition.to.map((target, index) => {
+          const from = transition.from[index] || target;
+          return target.map((value, channel) => {
+            const start = srgbToLinear(from[channel] ?? value);
+            const end = srgbToLinear(value);
+            return linearToSrgb(start + (end - start) * easedProgress);
+          });
+        });
+        displayedPaletteRef.current = palette;
+
         const packed: number[] = [];
         for (let index = 0; index < 8; index++) {
           const color = palette[Math.min(index, palette.length - 1)] || [0, 0, 0];
@@ -383,7 +419,7 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
         gl.useProgram(program);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-        uploadColors();
+        uploadColors(now);
 
         const elapsed = (now - startTime) / 1000;
         if (locations.scene) gl.uniform4f(locations.scene, canvas.width, canvas.height, elapsed * -0.57, 4.0);
