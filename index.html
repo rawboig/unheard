@@ -1575,6 +1575,43 @@ nav[aria-label="Основные разделы"]{z-index:30}
     .toast, .modal-backdrop, .credits-backdrop { animation: none !important; transition: none !important; }
   }
 
+
+  /* Living artwork ambience on the focused track screen */
+  #track { isolation: isolate; }
+  #track .uh-track-live-bg {
+    position: fixed;
+    z-index: -1;
+    inset: -5vh -5vw;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .65s ease;
+    background: radial-gradient(ellipse at 50% 20%, #282b20 0%, #111214 58%, #09090b 100%);
+  }
+  #track .uh-track-live-bg.has-artwork { opacity: 1; }
+  #track .uh-track-bg-image {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    height: 116%;
+    object-fit: cover;
+    opacity: 0;
+    filter: blur(58px) brightness(.36) saturate(1.45);
+    transform: scale(1.12);
+    transition: opacity 1.15s ease, transform 9s ease;
+    will-change: opacity, transform;
+  }
+  #track .uh-track-bg-image.is-active { opacity: .8; transform: scale(1.2); }
+  #track .uh-track-bg-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg,rgba(8,9,11,.48) 0%,rgba(8,9,11,.72) 48%,#09090b 100%),linear-gradient(90deg,rgba(8,9,11,.32),transparent 50%,rgba(8,9,11,.32));
+  }
+  #track > :not(.uh-track-live-bg) { position: relative; z-index: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    #track .uh-track-live-bg, #track .uh-track-bg-image { transition: none !important; }
+  }
+
 </style>
 </head>
 <body>
@@ -1800,6 +1837,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
     <section id="album" class="page"><button class="back" id="album-back-button" type="button">← Назад</button><div class="panel"><div class="album-detail-art" id="album-detail-art"></div><div class="track-type">АЛЬБОМ</div><h1 id="album-detail-title"></h1><p class="artist" id="album-detail-artist"></p><p class="small-note" id="album-detail-description"></p><div class="track-summary"><strong id="album-detail-score">—</strong><span>из 100<br><span id="album-detail-rating-count">0 оценок</span></span></div><div class="album-track-list" id="album-detail-tracks"></div></div><form id="album-review-form" class="panel"><h2>Оценить альбом целиком</h2><p class="small-note">Оцени релиз как единое произведение. Рейтинги отдельных песен не меняются.</p><div id="album-criteria" class="criteria"></div><div class="total-row"><span class="muted">Твоя оценка</span><div><div class="total-number"><output id="album-total-score">50</output><small> / 100</small></div><div class="ten-score"><output id="album-ten-score">5,0</output> / 10</div></div></div><button class="primary" id="album-submit-rating" type="submit">Оценить альбом</button><p class="message" id="album-form-message" aria-live="polite"></p></form></section>
 
     <section id="track" class="page">
+      <div class="uh-track-live-bg" id="uh-track-live-bg" aria-hidden="true"><img class="uh-track-bg-image is-active" id="uh-track-bg-a" alt=""><img class="uh-track-bg-image" id="uh-track-bg-b" alt=""><div class="uh-track-bg-shade"></div></div>
       <button class="back" id="back-button"><span aria-hidden="true">←</span> Назад</button>
       <div class="panel">
         <div class="track-intro">
@@ -1939,6 +1977,23 @@ nav[aria-label="Основные разделы"]{z-index:30}
       ? `<img src="${escapeHtml(track.cover_url)}" alt="" loading="lazy" decoding="async">`
       : `<span>${escapeHtml((track.title || "U").slice(0, 2).toUpperCase())}</span>`;
     return `<div class="cover ${extraClass}">${art}</div>`;
+  }
+
+  function setTrackAmbientBackground(url) {
+    const root = $("#uh-track-live-bg");
+    const active = root?.querySelector(".uh-track-bg-image.is-active");
+    const incoming = root?.querySelector(".uh-track-bg-image:not(.is-active)");
+    if (!root || !active || !incoming) return;
+    if (!url) { root.classList.remove("has-artwork"); return; }
+    if (active.getAttribute("src") === url) { root.classList.add("has-artwork"); return; }
+    incoming.onload = () => {
+      incoming.classList.add("is-active");
+      active.classList.remove("is-active");
+      root.classList.add("has-artwork");
+      incoming.onload = null;
+    };
+    incoming.onerror = () => { root.classList.remove("has-artwork"); incoming.onload = null; };
+    incoming.src = url;
   }
 
   function showPage(id) {
@@ -2173,6 +2228,7 @@ function renderReviews() {
     }
     if (currentPage !== "track") returnPage = currentPage;
     currentTrack = track;
+    setTrackAmbientBackground(track.cover_url || "");
     listenedMilliseconds = 0;
     lastPlaybackPosition = null;
     trackDuration = 0;
