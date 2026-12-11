@@ -872,7 +872,7 @@ button, input, textarea, select { font-family: inherit; }
 /* The visible card itself is the glass surface. It owns the only outline. */
 .catalog-shell .spotlight-release-card > .release-card.glass3d,
 .catalog-shell.profile-open .artist-profile-view .release-card-shell .spotlight-release-card > .release-card.glass3d {
-  --filter-glass3d: blur(5px) brightness(0.83) saturate(3.7);
+  --filter-glass3d: blur(13px) brightness(1) saturate(1);
   --color-glass3d: transparent;
   --noise-glass3d: none;
 
@@ -1002,7 +1002,7 @@ button, input, textarea, select { font-family: inherit; }
 /* The real glass plate: clear, cool-tinted, with visible edge reflections. */
 .catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d,
 .catalog-shell.profile-open .artist-profile-view .release-card-shell > .spotlight-release-card > .release-card.glass3d:hover {
-  --filter-glass3d: blur(7px) brightness(1.08) saturate(1.65);
+  --filter-glass3d: blur(13px) brightness(1) saturate(1);
   --color-glass3d: transparent;
   --noise-glass3d: none;
 
@@ -1234,4 +1234,307 @@ button, input, textarea, select { font-family: inherit; }
   .catalog-shell.profile-open .artist-profile-view .release-card-shell .card-info-row {
     gap: 8px;
   }
+}
+
+
+
+/* ── UNHEARD glass system: supplied 13px glass3d treatment ── */
+.glass3d {
+  --filter-glass3d: blur(13px) brightness(1) saturate(1);
+  --color-glass3d: transparent;
+  --noise-glass3d: none;
+  position: relative;
+  z-index: 4;
+  isolation: isolate;
+}
+
+.glass3d::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+  z-index: 3;
+  -webkit-backdrop-filter: var(--filter-glass3d);
+  backdrop-filter: var(--filter-glass3d);
+  background-color: var(--color-glass3d);
+  background-image: var(--noise-glass3d);
+  background-size: 100px;
+  background-repeat: repeat;
+}
+
+.glass3d::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+  z-index: 5;
+  box-shadow:
+    inset 2px 2px 1px -3px hsl(205 20% 90% / .8),
+    inset 4px 4px 2px -6px hsl(205 20% 90% / .3),
+    inset 1.5px 1.5px 1.5px -.75px hsl(205 20% 90% / .15),
+    inset 1.5px 1.5px .25px hsl(205 20% 90% / .03),
+    inset 0 0 .25px .5px hsl(205 20% 90% / .03);
+}
+
+.glass3d > * {
+  position: relative;
+  z-index: 6;
+}
+
+/* Keep modal close controls pinned above the glass reflection layers. */
+.glass3d > .detail-close,
+.glass3d > .social-close {
+  position: absolute !important;
+  z-index: 8 !important;
+}
+
+/* All dialogs use the same translucent glass surface and blurred page behind them. */
+.detail-backdrop,
+.social-backdrop,
+.studio-backdrop {
+  background: rgba(3, 3, 7, .54) !important;
+  -webkit-backdrop-filter: blur(13px) brightness(.88);
+  backdrop-filter: blur(13px) brightness(.88);
+}
+
+.detail-backdrop {
+  z-index: 90 !important;
+  padding: 22px;
+  gap: 20px;
+}
+
+.detail-panel.glass3d,
+.social-dialog.glass3d,
+.studio-dialog.glass3d {
+  border: 1px solid rgba(198, 215, 232, .24) !important;
+  background: linear-gradient(145deg,
+    rgba(34, 37, 46, .74),
+    rgba(15, 16, 22, .66) 58%,
+    rgba(10, 11, 16, .72)) !important;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, .48),
+    inset 0 1px 0 rgba(255,255,255,.13),
+    inset 1px 0 0 rgba(220,237,246,.045) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.detail-panel.glass3d {
+  width: min(100%, 520px);
+  max-height: min(90vh, 850px);
+  border-radius: 22px;
+}
+
+.social-dialog.glass3d {
+  border-radius: 20px;
+}
+
+.studio-dialog.glass3d {
+  border-radius: 20px;
+}
+
+/* Track detail + player form one intentional two-column composition. */
+.catalog-shell:has(.detail-backdrop) .detail-panel {
+  transform: translateX(-212px);
+}
+
+.catalog-shell:has(.detail-backdrop) .unheard-player-dock {
+  z-index: 95;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  left: calc(50% + 72px);
+  width: min(400px, calc(100vw - 24px));
+  transform: translateY(-50%);
+}
+
+.unheard-player-dock > section {
+  filter: drop-shadow(0 16px 38px rgba(0, 0, 0, .42));
+}
+
+/* On smaller screens the modal occupies the top and the player stays docked below it. */
+@media (max-width: 1099px) {
+  .detail-backdrop {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    overflow-y: auto;
+    padding: 14px 12px 0;
+  }
+  .catalog-shell:has(.detail-backdrop) .detail-panel {
+    width: min(100%, 560px);
+    max-height: min(calc(100dvh - 390px), 620px);
+    margin: 0 auto 14px;
+    transform: none;
+  }
+  .catalog-shell:has(.detail-backdrop) .unheard-player-dock {
+    top: auto;
+    right: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: 50%;
+    width: min(400px, calc(100vw - 20px));
+    transform: translateX(-50%);
+  }
+}
+
+/* Cleaner community rating: direct labels, calm numbers, no glossy gradients. */
+.rating-editor {
+  margin-top: 20px;
+  padding: 18px 18px 16px;
+  border: 1px solid rgba(214, 224, 235, .12);
+  border-radius: 16px;
+  background: rgba(8, 9, 13, .30);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+}
+
+.rating-editor > .eyebrow {
+  color: #a9a4b1;
+  letter-spacing: .14em;
+}
+
+.rating-editor h3 {
+  font-size: 19px;
+  font-weight: 760;
+  letter-spacing: -.045em;
+}
+
+.rating-explainer {
+  margin: 7px 0 18px;
+  color: #92919a;
+  font-size: 11px;
+}
+
+.rating-criterion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin: 15px 0;
+  color: #d3d0d8;
+  font-size: 12px;
+}
+
+.rating-criterion > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rating-criterion strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  color: #f0edf4;
+  font-size: 13px;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-criterion strong small {
+  color: #777783;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.rating-criterion input {
+  width: 100%;
+  height: 4px;
+  accent-color: #c5b7df;
+  cursor: pointer;
+}
+
+.rating-total {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,.10);
+}
+
+.rating-total strong {
+  color: #f5f2f8;
+  font-size: 26px;
+  font-weight: 820;
+  letter-spacing: -.055em;
+}
+
+.rating-submit {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 11px 18px;
+  border: 1px solid rgba(207, 194, 228, .24);
+  border-radius: 12px;
+  background: rgba(225, 216, 240, .09);
+  color: #f5f2f8;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .005em;
+}
+
+.rating-submit:hover:not(:disabled) {
+  background: rgba(225, 216, 240, .15);
+  border-color: rgba(207, 194, 228, .40);
+}
+
+/* Consistent button alignment across navigation, forms, dialogs and actions. */
+.catalog-shell button,
+.social-backdrop button,
+.detail-backdrop button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.15;
+  vertical-align: middle;
+}
+
+.catalog-shell .album-track-list button {
+  display: grid;
+  justify-content: initial;
+  text-align: left;
+}
+
+.catalog-shell .social-user {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.catalog-shell .mini-social-counts button {
+  display: grid;
+  justify-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.catalog-shell .detail-close,
+.catalog-shell .social-close {
+  display: grid !important;
+  place-items: center;
+  line-height: 1;
+}
+
+.catalog-shell .social-dialog button,
+.catalog-shell .detail-panel button,
+.catalog-shell .studio-dialog button {
+  min-height: 36px;
+}
+
+.catalog-shell .detail-panel .social-close,
+.catalog-shell .social-dialog .social-close {
+  min-height: 32px;
+}
+
+/* Dialog content should not shift when the glass pseudo-layers are enabled. */
+.detail-panel > .detail-close,
+.social-dialog > .social-close {
+  position: absolute !important;
+  top: 14px;
+  right: 14px;
 }
