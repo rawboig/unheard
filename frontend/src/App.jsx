@@ -64,6 +64,24 @@ export default function App() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
 
+  const [studioOpen,setStudioOpen]=useState(false);
+  const [studioTab,setStudioTab]=useState("upload");
+  const [uploadAudio,setUploadAudio]=useState(null);
+  const [uploadCover,setUploadCover]=useState(null);
+  const [uploadTitle,setUploadTitle]=useState("");
+  const [uploadArtist,setUploadArtist]=useState("");
+  const [uploadFeat,setUploadFeat]=useState("");
+  const [uploadGenre,setUploadGenre]=useState("");
+  const [uploadDescription,setUploadDescription]=useState("");
+  const [uploadBusy,setUploadBusy]=useState(false);
+  const [uploadStatus,setUploadStatus]=useState("");
+  const [mySubmissions,setMySubmissions]=useState([]);
+  const [moderationItems,setModerationItems]=useState({tracks:[],albums:[]});
+  const [moderationNotes,setModerationNotes]=useState({});
+  const [telegramCode,setTelegramCode]=useState("");
+  const [telegramBusy,setTelegramBusy]=useState(false);
+  const canModerate=!!profile?.roles?.some(role=>["moderator","ceo"].includes(role));
+
   useEffect(() => {
     let alive = true;
     async function boot() {
@@ -291,6 +309,94 @@ export default function App() {
     return()=>{window.removeEventListener("hashchange",route);window.removeEventListener("popstate",route);};
   },[supabase]);
 
+
+  const AUDIO_TYPES={mp3:"audio/mpeg",flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",aac:"audio/aac",ogg:"audio/ogg",opus:"audio/opus"};
+  async function loadStudioSubmissions(){
+    if(!supabase||!currentUser)return;
+    const {data,error}=await supabase.from("tracks").select("id,title,artist_name,feat,genre,status,moderation_note,audio_path,created_at").eq("artist_id",currentUser.id).in("status",["pending","rejected"]).order("created_at",{ascending:false});
+    if(error)throw error;
+    const rows=data||[],paths=rows.map(x=>x.audio_path).filter(Boolean);
+    const signed=paths.length?await supabase.storage.from("track-files").createSignedUrls(paths,3600):{data:[]};
+    const map=new Map((signed.data||[]).map(x=>[x.path,x.signedUrl]));
+    setMySubmissions(rows.map(x=>({...x,audio_url:map.get(x.audio_path)||null})));
+  }
+  async function loadStudioModeration(){
+    if(!supabase||!currentUser||!canModerate)return;
+    const [{data:albumsData,error:ae},{data:tracksData,error:te}]=await Promise.all([
+      supabase.from("albums").select("id,title,artist_name,description,created_at,album_tracks(position,tracks(id,title,file_name,file_size,audio_path,cover_path,mime_type))").eq("status","pending").order("created_at",{ascending:true}),
+      supabase.from("tracks").select("id,title,artist_name,feat,genre,file_name,file_size,audio_path,created_at").eq("status","pending").order("created_at",{ascending:true})
+    ]);
+    if(ae)throw ae;if(te)throw te;
+    const albumIds=new Set((albumsData||[]).flatMap(a=>(a.album_tracks||[]).map(x=>String(x.tracks?.id||""))));
+    const tracks=(tracksData||[]).filter(t=>!albumIds.has(String(t.id)));
+    const all=[...tracks,...(albumsData||[]).flatMap(a=>(a.album_tracks||[]).map(x=>x.tracks).filter(Boolean))];
+    const paths=[...new Set(all.map(x=>x.audio_path).filter(Boolean))];
+    const signed=paths.length?await supabase.storage.from("track-files").createSignedUrls(paths,3600):{data:[]};
+    const map=new Map((signed.data||[]).map(x=>[x.path,x.signedUrl]));
+    setModerationItems({tracks:tracks.map(x=>({...x,audio_url:map.get(x.audio_path)})),albums:(albumsData||[]).map(a=>({...a,tracks:(a.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(x=>({...x.tracks,audio_url:map.get(x.tracks?.audio_path)})).filter(x=>x.id)}))});
+  }
+  async function uploadStudioTrack(e){
+    e.preventDefault();
+    if(!supabase||!currentUser){setUploadStatus("Сначала войди в аккаунт.");return;}
+    if(!uploadAudio){setUploadStatus("Выбери аудиофайл.");return;}
+    const ext=(uploadAudio.name.split(".").pop()||"").toLowerCase();
+    if(!AUDIO_TYPES[ext]){setUploadStatus("Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG и OPUS.");return;}
+    if(uploadAudio.size>20*1024*1024){setUploadStatus("Аудиофайл больше 20 МБ.");return;}
+    if(uploadCover&&(!uploadCover.type.startsWith("image/")||uploadCover.size>5*1024*1024)){setUploadStatus("Обложка должна быть изображением до 5 МБ.");return;}
+    if(!uploadTitle.trim()||!uploadArtist.trim()){setUploadStatus("Заполни название и исполнителя.");return;}
+    setUploadBusy(true);setUploadStatus("Проверяем сессию…");let trackId=null;const uploaded=[];let finalized=false;
+    try{
+      const {data:auth,error:authError}=await supabase.auth.getUser();if(authError||!auth?.user)throw new Error("Сессия не подтверждена. Войди снова.");
+      const uid=auth.user.id;
+      const {data:created,error:createError}=await supabase.from("tracks").insert({artist_id:uid,title:uploadTitle.trim().slice(0,100),artist_name:uploadArtist.trim().slice(0,80),feat:uploadFeat.trim()||null,genre:uploadGenre.trim()||null,description:uploadDescription.trim()||null,file_name:uploadAudio.name,file_size:uploadAudio.size,mime_type:AUDIO_TYPES[ext],status:"pending"}).select("id").single();
+      if(createError)throw createError;trackId=created.id;
+      const audioPath=trackId+"/audio."+ext;setUploadStatus("Загружаем аудио…");
+      const {error:audioError}=await supabase.storage.from("track-files").upload(audioPath,uploadAudio,{cacheControl:"3600",upsert:false,contentType:AUDIO_TYPES[ext]});if(audioError)throw audioError;uploaded.push(audioPath);
+      let coverPath=null;
+      if(uploadCover){
+        setUploadStatus("Обрабатываем обложку…");
+        const bitmap=await createImageBitmap(uploadCover),canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2000;
+        const ctx=canvas.getContext("2d"),scale=Math.max(2000/bitmap.width,2000/bitmap.height),w=2000/scale,h=2000/scale;
+        ctx.drawImage(bitmap,(bitmap.width-w)/2,(bitmap.height-h)/2,w,h,0,0,2000,2000);bitmap.close();
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.9));if(!blob)throw new Error("Не удалось обработать обложку.");
+        coverPath=trackId+"/cover.webp";const {error:coverError}=await supabase.storage.from("track-files").upload(coverPath,blob,{cacheControl:"31536000",upsert:false,contentType:"image/webp"});if(coverError)throw coverError;uploaded.push(coverPath);
+      }
+      setUploadStatus("Отправляем на модерацию…");
+      const {data:linked,error:linkError}=await supabase.from("tracks").update({audio_path:audioPath,cover_path:coverPath}).eq("id",trackId).eq("artist_id",uid).select("id,audio_path").maybeSingle();
+      if(linkError)throw linkError;if(!linked||linked.audio_path!==audioPath)throw new Error("База не подтвердила привязку аудио.");
+      finalized=true;setUploadAudio(null);setUploadCover(null);setUploadTitle("");setUploadFeat("");setUploadGenre("");setUploadDescription("");setUploadStatus("Заявка отправлена. После одобрения трек появится в каталоге.");
+      await loadStudioSubmissions();
+    }catch(err){
+      if(!finalized){if(uploaded.length)await supabase.storage.from("track-files").remove(uploaded).catch(()=>{});if(trackId)await supabase.rpc("cleanup_failed_track_upload",{p_track_id:trackId}).catch(()=>{});}
+      setUploadStatus((finalized?"Трек отправлен, но список заявок не обновился: ":"Не удалось отправить трек: ")+(err.message||"Неизвестная ошибка"));
+    }finally{setUploadBusy(false);}
+  }
+  async function reviewStudioTrack(id,decision){
+    const note=(moderationNotes[id]||"").trim();
+    const {error}=await supabase.from("tracks").update({status:decision==="approve"?"approved":"rejected",moderation_note:decision==="approve"?null:(note||"Не соответствует правилам публикации."),reviewed_at:new Date().toISOString(),reviewed_by:currentUser.id}).eq("id",id).eq("status","pending");
+    if(error){setAuthMessage("Не удалось изменить статус: "+error.message);return;}
+    await Promise.all([loadStudioModeration(),loadStudioSubmissions()]);
+    setAuthMessage(decision==="approve"?"Трек опубликован.":"Трек отклонён.");
+  }
+  async function reviewStudioAlbum(id,decision){
+    const {error}=await supabase.rpc("review_album_submission",{p_album_id:id,p_decision:decision,p_note:(moderationNotes[id]||"").trim()||null});
+    if(error){setAuthMessage("Не удалось изменить статус альбома: "+error.message);return;}
+    await Promise.all([loadStudioModeration(),loadStudioSubmissions()]);
+    setAuthMessage(decision==="approve"?"Альбом опубликован.":"Альбом отклонён.");
+  }
+  async function createTelegramCode(){
+    if(!supabase)return;setTelegramBusy(true);setTelegramCode("");
+    try{const {data,error}=await supabase.rpc("create_telegram_link_code");if(error)throw error;setTelegramCode(String(data||"").trim());}
+    catch(e){setAuthMessage("Не удалось создать код Telegram: "+e.message);}
+    finally{setTelegramBusy(false);}
+  }
+  function openStudio(tab="upload"){
+    if(!currentUser){setAuthMessage("Войди в аккаунт, чтобы открыть студию.");return;}
+    setStudioTab(tab);setStudioOpen(true);
+    if(tab==="submissions")loadStudioSubmissions().catch(e=>setAuthMessage(e.message));
+    if(tab==="moderation")loadStudioModeration().catch(e=>setAuthMessage(e.message));
+  }
+
   const genres = useMemo(() => ["Все", ...new Set(tracks.map((track) => track.genre).filter(Boolean))], [tracks]);
   const visibleTracks = useMemo(() => tracks.filter((track) =>
     (genre === "Все" || track.genre === genre) &&
@@ -351,6 +457,33 @@ export default function App() {
         </section>
       </div>}
 
+
+
+      {currentUser && !viewedProfile && <button className="header-studio-button" type="button" onClick={()=>openStudio("upload")}>Студия артиста</button>}
+      {studioOpen && <div className="social-backdrop studio-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setStudioOpen(false);}}>
+        <section className="social-dialog studio-dialog" role="dialog" aria-modal="true" aria-label="Студия артиста">
+          <button className="social-close" type="button" onClick={()=>setStudioOpen(false)}>×</button>
+          <p className="eyebrow">UNHEARD CREATOR SPACE</p><h2>Студия артиста</h2>
+          <div className="studio-tabs"><button className={studioTab==="upload"?"active":""} onClick={()=>setStudioTab("upload")}>Загрузка</button><button className={studioTab==="submissions"?"active":""} onClick={()=>{setStudioTab("submissions");loadStudioSubmissions().catch(e=>setAuthMessage(e.message));}}>Мои заявки</button>{canModerate&&<button className={studioTab==="moderation"?"active":""} onClick={()=>{setStudioTab("moderation");loadStudioModeration().catch(e=>setAuthMessage(e.message));}}>Модерация</button>}</div>
+          {studioTab==="upload" && <><form className="studio-upload-form" onSubmit={uploadStudioTrack}>
+            <label className="studio-field">Аудиофайл · до 20 МБ<input type="file" accept=".mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,audio/*" required onChange={e=>setUploadAudio(e.target.files?.[0]||null)}/>{uploadAudio&&<small>{uploadAudio.name} · {(uploadAudio.size/1048576).toFixed(1)} МБ</small>}</label>
+            <div className="studio-field-grid"><label className="studio-field">Название трека<input value={uploadTitle} maxLength={100} onChange={e=>setUploadTitle(e.target.value)} required/></label><label className="studio-field">Исполнитель<input value={uploadArtist} maxLength={80} onChange={e=>setUploadArtist(e.target.value)} required placeholder={profile?.username||"Имя артиста"}/></label></div>
+            <label className="studio-field">Feat. · совместный исполнитель<input value={uploadFeat} maxLength={120} onChange={e=>setUploadFeat(e.target.value)} placeholder="@username или любой текст"/></label>
+            <label className="studio-field">Жанр<input value={uploadGenre} maxLength={40} onChange={e=>setUploadGenre(e.target.value)} placeholder="Например, Hip-hop"/></label>
+            <label className="studio-field">Описание<textarea value={uploadDescription} maxLength={1000} rows={3} onChange={e=>setUploadDescription(e.target.value)}/></label>
+            <label className="studio-field">Обложка · до 5 МБ<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={e=>setUploadCover(e.target.files?.[0]||null)}/>{uploadCover&&<small>{uploadCover.name} · будет приведена к квадрату 2000×2000 WebP</small>}</label>
+            {uploadAudio&&<audio controls preload="metadata" src={URL.createObjectURL(uploadAudio)} className="studio-audio-preview"/>}
+            <button className="profile-save-button" type="submit" disabled={uploadBusy}>{uploadBusy?"Загружаем…":"Отправить на модерацию"}</button>
+          </form><p className="studio-status">{uploadStatus}</p>
+          <div className="telegram-studio"><h3>Загрузка через Telegram</h3><p>Привяжи Telegram и отправляй альбомы боту. Код действует 10 минут.</p><button type="button" className="profile-edit-button" disabled={telegramBusy} onClick={createTelegramCode}>{telegramBusy?"Создаём код…":"Создать код привязки"}</button>{telegramCode&&<p className="telegram-code">Код: <strong>{telegramCode}</strong> · <a href={"https://t.me/unheard_upload_bot?start="+encodeURIComponent(telegramCode)} target="_blank" rel="noreferrer">Открыть бота →</a></p>}</div></>}
+          {studioTab==="submissions" && <div className="studio-list">{mySubmissions.length?mySubmissions.map(t=><article className="studio-submission" key={t.id}><strong>{t.title}</strong><p>{t.artist_name}{t.feat?" feat. "+t.feat:""} · {t.genre||"Жанр не указан"}</p><span className={"studio-status-pill "+t.status}>{t.status==="pending"?"На проверке":"Отклонён"}</span>{t.moderation_note&&<small>Причина: {t.moderation_note}</small>}{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}</article>):<p className="state-message">Пока нет заявок на проверке или отклонённых заявок.</p>}</div>}
+          {studioTab==="moderation" && canModerate && <div className="studio-list">
+            {moderationItems.albums.map(a=><article className="studio-submission" key={"a"+a.id}><strong>АЛЬБОМ · {a.title}</strong><p>{a.artist_name} · {a.tracks.length} треков</p>{a.tracks.map((t,i)=><div className="studio-track-line" key={t.id}>{i+1}. {t.title}{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}</div>)}<textarea placeholder="Причина отклонения" value={moderationNotes[a.id]||""} onChange={e=>setModerationNotes(v=>({...v,[a.id]:e.target.value}))}/><div className="studio-review-actions"><button onClick={()=>reviewStudioAlbum(a.id,"approve")}>Одобрить альбом</button><button onClick={()=>reviewStudioAlbum(a.id,"reject")}>Отклонить альбом</button></div></article>)}
+            {moderationItems.tracks.map(t=><article className="studio-submission" key={t.id}><strong>{t.title}</strong><p>{t.artist_name} · {t.genre||"Без жанра"} · {((t.file_size||0)/1048576).toFixed(1)} МБ</p>{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}<textarea placeholder="Причина отклонения" value={moderationNotes[t.id]||""} onChange={e=>setModerationNotes(v=>({...v,[t.id]:e.target.value}))}/><div className="studio-review-actions"><button onClick={()=>reviewStudioTrack(t.id,"approve")}>Одобрить</button><button onClick={()=>reviewStudioTrack(t.id,"reject")}>Отклонить</button></div></article>)}
+            {!moderationItems.albums.length&&!moderationItems.tracks.length&&<p className="state-message">Очередь модерации пуста.</p>}
+          </div>}
+        </section>
+      </div>}
 
       {viewedProfile && <section className="artist-profile-view">
         <button className="profile-back" type="button" onClick={()=>{history.pushState(null,"",location.pathname);setViewedProfile(null);}}>← Назад к каталогу</button>
