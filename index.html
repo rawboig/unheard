@@ -586,6 +586,10 @@
   .portfolio-head h2 { font-size:18px; }
   .portfolio-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .portfolio-card { min-width:0; overflow:hidden; padding:5px; border:1px solid var(--border); border-radius:17px; background:linear-gradient(145deg,#1b1b1e,#111113); }
+  .portfolio-album-card { position:relative; }
+  .portfolio-delete-album { position:absolute; top:10px; right:10px; z-index:8; display:grid; place-items:center; width:30px; height:30px; padding:0; border:1px solid #ffffff35; border-radius:50%; background:#111c; color:#fff; font-size:15px; line-height:1; backdrop-filter:blur(10px); }
+  .portfolio-delete-album:hover { border-color:#ef6479; background:#ef647922; color:#ff8797; }
+  .portfolio-delete-album:disabled { opacity:.55; }
   .portfolio-art { aspect-ratio:1; border-radius:12px; }
   .portfolio-overlay { position:absolute; right:7px; bottom:7px; left:7px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 9px; border:1px solid #ffffff1a; border-radius:10px; background:#101012a8; backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
   .portfolio-overlay span { color:#d0d0d6; font-size:9px; }
@@ -1492,6 +1496,146 @@ nav[aria-label="Основные разделы"]{z-index:30}
  #profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong{font-size:18px!important}
 }
 
+
+  /* UNHEARD interaction polish: focused player, soft overlays and refined notices */
+  .modal-backdrop,
+  .credits-backdrop {
+    background: rgba(3,3,5,.72) !important;
+    -webkit-backdrop-filter: blur(13px) saturate(115%) !important;
+    backdrop-filter: blur(13px) saturate(115%) !important;
+    animation: uh-overlay-in .22s ease both;
+  }
+  .modal-sheet,
+  .credits-dialog {
+    border-color: #ffffff20 !important;
+    box-shadow: 0 28px 100px #000b, 0 0 0 1px #ffffff08 !important;
+  }
+  .toast {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    padding: 14px 18px;
+    border: 1px solid #c8ff3540;
+    border-radius: 15px;
+    background: linear-gradient(145deg, #242629ed, #111215f2);
+    box-shadow: 0 14px 45px #0009, inset 0 1px #ffffff12;
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+    opacity: 0;
+    transform: translateY(10px) scale(.985);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.toast-visible { opacity: 1; transform: translateY(0) scale(1); }
+  #track .track-intro { display: none !important; }
+  #track > .panel:first-of-type {
+    padding: 13px;
+    border-color: #ffffff1c;
+    background: radial-gradient(ellipse at 12% 0%, #c8ff3510, transparent 48%), linear-gradient(145deg,#191a1d,#101013 78%);
+    box-shadow: 0 16px 42px #0005, inset 0 1px #ffffff08;
+  }
+  #track .track-player { margin: 0; }
+  #track .uh-player {
+    margin: 0;
+    padding: 14px;
+    border: 1px solid #ffffff1b;
+    border-radius: 17px;
+    position: relative;
+    background: linear-gradient(145deg,rgba(37,38,42,.74) 0%,rgba(23,24,27,.68) 55%,rgba(17,17,20,.78) 100%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+    backdrop-filter: blur(20px) saturate(135%);
+    box-shadow: inset 0 1px #ffffff0b, 0 12px 30px #0004, 0 0 46px #ffffff08;
+  }
+  #track .uh-player-top { gap: 12px; align-items: center; }
+  #track .uh-player-copy { min-width: 0; flex: 1 1 auto; }
+  #track .uh-player-title { margin: 0; font-size: 15px; letter-spacing: -.2px; }
+  #track .uh-player-artist { margin-top: 5px; font-size: 11px; }
+  #track .uh-player-rating { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-left: auto; text-align: right; }
+  #track .uh-player-rating strong { color: var(--accent); font-size: 24px; font-weight: 850; line-height: 1; letter-spacing: -.8px; }
+  #track .uh-player-rating > span { color: #b7b7c0; font-size: 9px; line-height: 1.35; white-space: nowrap; }
+  #track .uh-player-rating small { color: #85858f; font-size: 9px; }
+  #track .uh-player-main { gap: 13px; margin-top: 17px; }
+  #track .uh-player-play { flex-basis: 46px; width: 46px; height: 46px; box-shadow: 0 0 22px #c8ff3525; }
+  #track .uh-player-timeline { padding-right: 2px; }
+  #track .uh-player-seek { height: 5px !important; }
+  #track .track-controls { display: flex; gap: 8px; margin-top: 11px; }
+  #track #track-toggle-play { display: none; }
+  #track #track-next,
+  #track #track-favorite,
+  #track #track-delete {
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid #ffffff18;
+    border-radius: 11px;
+    background: #ffffff08;
+    color: #c9c9d0;
+    font-size: 11px;
+  }
+  #track #track-playback-status {
+    margin: 10px 2px 0;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  #track #review-form { margin-top: 13px; }
+  @keyframes uh-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .toast, .modal-backdrop, .credits-backdrop { animation: none !important; transition: none !important; }
+  }
+
+
+  /* Living artwork ambience on the focused track screen */
+  #album > .panel { position:relative; border-color:#ffffff20; background:linear-gradient(145deg,rgba(25,26,29,.72),rgba(12,13,16,.68)); -webkit-backdrop-filter:blur(18px) saturate(135%); backdrop-filter:blur(18px) saturate(135%); box-shadow:0 16px 42px #0005,inset 0 1px #ffffff0a; }
+  #album .track-summary[hidden] { display:none !important; }
+  .single-player-row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;margin-top:14px;padding:12px;border:1px solid #ffffff20;border-radius:16px;background:linear-gradient(145deg,rgba(31,32,36,.68),rgba(14,15,18,.62));-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);box-shadow:inset 0 1px #ffffff0a,0 8px 26px #0004}
+  .single-player-art{flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#25252b}
+  .single-player-art img{display:block;width:100%;height:100%;object-fit:cover}
+  .single-player-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+  .single-player-play{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0b;color:#f5f5f0}
+  .single-player-play svg{width:15px;height:15px}
+  .single-player-timeline{flex:1;min-width:0}
+  .single-player-seek{display:block;width:100%;height:4px;margin:0;border:0;border-radius:8px;appearance:none;-webkit-appearance:none;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--progress,0%),#414148 var(--progress,0%),#414148 100%);cursor:pointer}
+  .single-player-seek::-webkit-slider-thumb{width:10px;height:10px;border:0;border-radius:50%;appearance:none;-webkit-appearance:none;background:var(--accent)}
+  .single-player-times{display:flex;justify-content:space-between;margin-top:6px;color:#85858e;font-size:9px;font-variant-numeric:tabular-nums}
+  .single-player-rating{flex:0 0 auto;min-width:48px;padding-left:10px;border-left:1px solid #ffffff18;text-align:right}
+  .single-player-rating strong{display:block;color:#f5f5f0;font-size:16px;font-weight:750}
+  .single-player-rating small{display:block;margin-top:3px;color:#85858e;font-size:9px;white-space:nowrap}
+  .single-player-audio{display:none}
+  .profile-banner{position:relative}
+  .profile-banner-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+  .profile-banner>*:not(.profile-banner-video){position:relative;z-index:2}
+  #track, #album { isolation: isolate; }
+  #track .uh-track-live-bg, #album .uh-track-live-bg {
+    position: fixed;
+    z-index: -1;
+    inset: -5vh -5vw;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .65s ease;
+    background: radial-gradient(ellipse at 50% 20%, #282b20 0%, #111214 58%, #09090b 100%);
+  }
+  #track .uh-track-live-bg.has-artwork, #album .uh-track-live-bg.has-artwork { opacity: 1; }
+  #track .uh-track-live-bg.has-artwork .uh-track-bg-image.is-active, #album .uh-track-live-bg.has-artwork .uh-track-bg-image.is-active { opacity: .9; }
+  #track .uh-track-bg-image, #album .uh-track-bg-image {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    height: 116%;
+    object-fit: cover;
+    opacity: 0;
+    filter: blur(58px) brightness(.36) saturate(1.45);
+    transform: scale(1.12);
+    transition: opacity 1.15s ease, transform 9s ease;
+    will-change: opacity, transform;
+  }
+  #track .uh-track-bg-image.is-active, #album .uh-track-bg-image.is-active { opacity: .8; transform: scale(1.2); }
+  #track .uh-track-bg-shade, #album .uh-track-bg-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg,rgba(8,9,11,.48) 0%,rgba(8,9,11,.72) 48%,#09090b 100%),linear-gradient(90deg,rgba(8,9,11,.32),transparent 50%,rgba(8,9,11,.32));
+  }
+  #track > :not(.uh-track-live-bg), #album > :not(.uh-track-live-bg) { position: relative; z-index: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    #track .uh-track-live-bg, #track .uh-track-bg-image, #album .uh-track-live-bg, #album .uh-track-bg-image { transition: none !important; }
+  }
+
 </style>
 </head>
 <body>
@@ -1521,7 +1665,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
     <section id="top" class="page">
       <div class="section-head"><h1>Топ</h1></div>
-      <div class="filters" id="top-types"><button class="filter active" data-top-type="tracks">Треки</button><button class="filter" data-top-type="albums">Альбомы</button></div>
+      <div class="filters" id="top-types"><button class="filter active" data-top-type="tracks">Треки</button><button class="filter" data-top-type="albums">Синглы</button></div>
       <div class="filters" id="top-periods">
         <button class="filter active" data-period="week">Неделя</button>
         <button class="filter" data-period="month">Месяц</button>
@@ -1558,7 +1702,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
         <div class="profile-banner" id="profile-banner">
           <div class="profile-banner-tools">
             <label class="profile-upload">Обложка
-              <input id="profile-banner-input" type="file" accept="image/*">
+              <input id="profile-banner-input" type="file" accept="image/*,video/mp4,video/quicktime,video/webm">
             </label>
           </div>
         </div>
@@ -1714,20 +1858,12 @@ nav[aria-label="Основные разделы"]{z-index:30}
       </div>
     </section>
 
-    <section id="album" class="page"><button class="back" id="album-back-button" type="button">← Назад</button><div class="panel"><div class="album-detail-art" id="album-detail-art"></div><div class="track-type">АЛЬБОМ</div><h1 id="album-detail-title"></h1><p class="artist" id="album-detail-artist"></p><p class="small-note" id="album-detail-description"></p><div class="track-summary"><strong id="album-detail-score">—</strong><span>из 100<br><span id="album-detail-rating-count">0 оценок</span></span></div><div class="album-track-list" id="album-detail-tracks"></div></div><form id="album-review-form" class="panel"><h2>Оценить альбом целиком</h2><p class="small-note">Оцени релиз как единое произведение. Рейтинги отдельных песен не меняются.</p><div id="album-criteria" class="criteria"></div><div class="total-row"><span class="muted">Твоя оценка</span><div><div class="total-number"><output id="album-total-score">50</output><small> / 100</small></div><div class="ten-score"><output id="album-ten-score">5,0</output> / 10</div></div></div><button class="primary" id="album-submit-rating" type="submit">Оценить альбом</button><p class="message" id="album-form-message" aria-live="polite"></p></form></section>
+    <section id="album" class="page"><div class="uh-track-live-bg" id="uh-album-live-bg" aria-hidden="true"><img class="uh-track-bg-image is-active" id="uh-album-bg-a" alt=""><img class="uh-track-bg-image" id="uh-album-bg-b" alt=""><div class="uh-track-bg-shade"></div></div><button class="back" id="album-back-button" type="button">← Назад</button><div class="panel"><div class="album-detail-art" id="album-detail-art"></div><div class="track-type">СИНГЛ</div><h1 id="album-detail-title"></h1><p class="artist" id="album-detail-artist"></p><p class="small-note" id="album-detail-description"></p><div class="track-summary" hidden><strong id="album-detail-score">—</strong><span>из 100<br><span id="album-detail-rating-count">0 оценок</span></span></div><div class="album-track-list" id="album-detail-tracks"></div></div><form id="album-review-form" class="panel"><h2>Оценить сингл</h2><p class="small-note">Оцени этот сингл.</p><div id="album-criteria" class="criteria"></div><div class="total-row"><span class="muted">Твоя оценка</span><div><div class="total-number"><output id="album-total-score">50</output><small> / 100</small></div><div class="ten-score"><output id="album-ten-score">5,0</output> / 10</div></div></div><button class="primary" id="album-submit-rating" type="submit">Оценить сингл</button><p class="message" id="album-form-message" aria-live="polite"></p></form></section>
 
     <section id="track" class="page">
+      <div class="uh-track-live-bg" id="uh-track-live-bg" aria-hidden="true"><img class="uh-track-bg-image is-active" id="uh-track-bg-a" alt=""><img class="uh-track-bg-image" id="uh-track-bg-b" alt=""><div class="uh-track-bg-shade"></div></div>
       <button class="back" id="back-button"><span aria-hidden="true">←</span> Назад</button>
       <div class="panel">
-        <div class="track-intro">
-          <div id="track-cover"></div>
-          <div class="track-info">
-            <div class="track-type">ТРЕК</div>
-            <h1 id="track-title"></h1>
-            <p class="artist" id="track-artist"></p>
-            <div class="track-summary"><strong id="track-score">—</strong><span>из 100<br><span id="track-rating-count">0 оценок</span></span></div>
-          </div>
-        </div>
         <div id="track-player" class="track-player"></div>
         <div class="track-controls">
           <button class="studio-secondary" id="track-toggle-play" type="button">Воспроизвести</button>
@@ -1858,6 +1994,23 @@ nav[aria-label="Основные разделы"]{z-index:30}
     return `<div class="cover ${extraClass}">${art}</div>`;
   }
 
+  function setTrackAmbientBackground(url, rootId = "uh-track-live-bg") {
+    const root = document.getElementById(rootId);
+    const active = root?.querySelector(".uh-track-bg-image.is-active");
+    const incoming = root?.querySelector(".uh-track-bg-image:not(.is-active)");
+    if (!root || !active || !incoming) return;
+    if (!url) { root.classList.remove("has-artwork"); return; }
+    if (active.getAttribute("src") === url) { root.classList.add("has-artwork"); return; }
+    incoming.onload = () => {
+      incoming.classList.add("is-active");
+      active.classList.remove("is-active");
+      root.classList.add("has-artwork");
+      incoming.onload = null;
+    };
+    incoming.onerror = () => { root.classList.remove("has-artwork"); incoming.onload = null; };
+    incoming.src = url;
+  }
+
   function showPage(id) {
     if (currentPage === "track") saveDraft();
     currentPage = id;
@@ -1873,15 +2026,21 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
   function toast(message) {
     clearTimeout(toastTimer);
-    $("#toast").textContent = message;
-    $("#toast").hidden = false;
-    toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 2800);
+    const node = $("#toast");
+    node.textContent = message;
+    node.hidden = false;
+    node.classList.remove("toast-visible");
+    requestAnimationFrame(() => node.classList.add("toast-visible"));
+    toastTimer = setTimeout(() => {
+      node.classList.remove("toast-visible");
+      setTimeout(() => { node.hidden = true; }, 220);
+    }, 3200);
   }
 
   function renderReleases(genre = activeGenre) {
     activeGenre = genre;
     const filtered = tracks.filter((track) => (genre === "Все" || track.genre === genre) && (!homeSearchQuery || [track.title, track.artist, track.genre].join(" ").toLocaleLowerCase().includes(homeSearchQuery)));
-    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть альбом '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">АЛЬБОМ · '+album.tracks.length+' ТРЕКОВ</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок альбома</span></div></div></article>').join("");
+    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть релиз '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">'+"СИНГЛ"+' · '+1+' ТРЕК(А/ОВ)</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок сингла</span></div></div></article>').join("");
     $("#releases").innerHTML = albumCards + filtered.map((track) => `
       <article class="release" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
         ${cover(track)}
@@ -1982,7 +2141,11 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
   async function loadPublicAlbums() {
     if (!unheardSupabase) return;
-    const {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
+    let {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
+    if(error && (error.code==="42703" || /release_type|schema cache/i.test(error.message||""))){
+      const fallback=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
+      if(!fallback.error){data=(fallback.data||[]).map(album=>({...album,release_type:"single"}));error=null;}
+    }
     if(error){console.warn("UNHEARD albums:",error.message);return;}
     const raw=(data||[]).map(album=>({...album,tracks:(album.album_tracks||[]).sort((a,b)=>a.position-b.position).map(row=>row.tracks).filter(Boolean)}));
     const signed=await signedTrackRows(raw.flatMap(album=>album.tracks),{includeAudio:false});
@@ -1992,13 +2155,28 @@ nav[aria-label="Основные разделы"]{z-index:30}
   }
 
 
-  function openAlbum(id) {
-    const album=albums.find(item=>String(item.id)===String(id));if(!album)return;
+  async function openAlbum(id) {
+    let album=albums.find(item=>String(item.id)===String(id));if(!album)return;
+    album={...album,tracks:await signedTrackRows(album.tracks||[],{includeAudio:true})};
     currentAlbum=album;returnPage=currentPage==="album"?returnPage:currentPage;
+    setTrackAmbientBackground(album.cover_url || "", "uh-album-live-bg");
     $("#album-detail-art").innerHTML=album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':'<div class="album-fallback">UNHEARD</div>';
     $("#album-detail-title").textContent=album.title;$("#album-detail-artist").textContent=album.artist_name;$("#album-detail-description").textContent=album.description||"";
     $("#album-detail-score").textContent=Number(album.rating_count)?Number(album.average_score).toFixed(1):"—";$("#album-detail-rating-count").textContent=Number(album.rating_count||0)+" оценок";
-    $("#album-detail-tracks").innerHTML=album.tracks.map((track,index)=>'<button class="album-track-row" type="button" data-track="'+escapeHtml(track.id)+'"><span class="album-track-number">'+(index+1)+'</span>'+cover(track,"album-track-cover")+'<span><strong>'+escapeHtml(track.title)+'</strong><small>'+escapeHtml(track.artist||album.artist_name)+'</small></span><span class="album-track-score">'+(Number(track.rating_count)?Number(track.average_score).toFixed(0):"—")+'</span></button>').join("");
+    const singleTrack=album.tracks[0];
+    $("#album-detail-tracks").innerHTML=singleTrack?'<div class="single-player-row" data-single-player="'+escapeHtml(singleTrack.id)+'"><div class="single-player-main"><button class="single-player-play" type="button" aria-label="Воспроизвести" '+(!singleTrack.audio_signed_url?'disabled':'')+'><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><div class="single-player-timeline"><input class="single-player-seek" type="range" min="0" max="1000" value="0" disabled aria-label="Позиция воспроизведения"><div class="single-player-times"><span class="single-player-current">0:00</span><span class="single-player-duration">0:00</span></div></div></div><div class="single-player-rating"><strong>'+(Number(singleTrack.rating_count)?Number(singleTrack.average_score).toFixed(1):"—")+'</strong><small>'+Number(singleTrack.rating_count||0)+' оценок</small></div><audio class="single-player-audio" preload="metadata" src="'+escapeHtml(singleTrack.audio_signed_url||"")+'"></audio></div>':'';
+    if(singleTrack){
+      const row=$("#album-detail-tracks .single-player-row"),audio=row.querySelector("audio"),play=row.querySelector(".single-player-play"),seek=row.querySelector(".single-player-seek"),current=row.querySelector(".single-player-current"),duration=row.querySelector(".single-player-duration"),icon=play.querySelector("svg");
+      const time=v=>{if(!Number.isFinite(v)||v<0)return"0:00";return Math.floor(v/60)+":"+String(Math.floor(v%60)).padStart(2,"0");};
+      play.addEventListener("click",()=>audio.paused?audio.play().catch(()=>toast("Не удалось воспроизвести аудио.")):audio.pause());
+      audio.addEventListener("play",()=>{play.setAttribute("aria-label","Пауза");icon.innerHTML='<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>';});
+      audio.addEventListener("pause",()=>{play.setAttribute("aria-label","Воспроизвести");icon.innerHTML='<path d="M8 5v14l11-7z"/>';});
+      audio.addEventListener("loadedmetadata",()=>{seek.disabled=!(audio.duration>0);duration.textContent=time(audio.duration);});
+      seek.addEventListener("input",()=>{if(audio.duration>0)audio.currentTime=Number(seek.value)/1000*audio.duration;});
+      audio.addEventListener("timeupdate",()=>{if(audio.duration>0){seek.value=String(Math.round(audio.currentTime/audio.duration*1000));seek.style.setProperty("--progress",(audio.currentTime/audio.duration*100)+"%");current.textContent=time(audio.currentTime);}});
+      if(activeAudio){activeAudio.pause();activeAudio.removeAttribute("src");activeAudio.load();}
+      activeAudio=audio;
+    }
     renderAlbumCriteria([10,10,10,10,10]);$("#album-form-message").textContent="";showPage("album");
     if(unheardCurrentUser)unheardSupabase.from("album_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("album_id",album.id).eq("user_id",unheardCurrentUser.id).maybeSingle().then(({data,error})=>{if(!error&&data&&currentAlbum?.id===album.id)renderAlbumCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);});
   }
@@ -2021,7 +2199,7 @@ function renderReviews() {
     if(topType==="albums"){
       const now=Date.now(),periodMs=topPeriod==="week"?7*86400000:topPeriod==="month"?30*86400000:null;
       const ranked=albums.filter(album=>Number(album.rating_count)>0&&(periodMs===null||new Date(album.created_at).getTime()>=now-periodMs)).sort((a,b)=>Number(b.average_score)-Number(a.average_score));
-      $("#rankings").innerHTML=ranked.length?ranked.map((album,index)=>'<button class="ranking" data-album="'+album.id+'"><span class="rank-number">'+(index+1)+'</span><span class="rank-cover album-rank-cover">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':"UH")+'</span><span class="rank-text"><strong>'+escapeHtml(album.title)+'</strong><small>'+escapeHtml(album.artist_name)+' · альбом</small></span><span class="rank-score">'+Number(album.average_score).toFixed(0)+'</span></button>').join(""):'<p class="small-note">Топ альбомов появится после первых оценок.</p>';
+      $("#rankings").innerHTML=ranked.length?ranked.map((album,index)=>'<button class="ranking" data-album="'+album.id+'"><span class="rank-number">'+(index+1)+'</span><span class="rank-cover album-rank-cover">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':"UH")+'</span><span class="rank-text"><strong>'+escapeHtml(album.title)+'</strong><small>'+escapeHtml(album.artist_name)+' · '+"сингл"+'</small></span><span class="rank-score">'+Number(album.average_score).toFixed(0)+'</span></button>').join(""):'<p class="small-note">Топ синглов появится после первых оценок.</p>';
       return;
     }
     const now = Date.now();
@@ -2084,15 +2262,11 @@ function renderReviews() {
     }
     if (currentPage !== "track") returnPage = currentPage;
     currentTrack = track;
+    setTrackAmbientBackground(track.cover_url || "");
     listenedMilliseconds = 0;
     lastPlaybackPosition = null;
     trackDuration = 0;
     listenUnlocks.delete(String(track.id));
-    $("#track-cover").innerHTML = cover(track, "track-cover");
-    $("#track-title").textContent = track.title;
-    $("#track-artist").textContent = track.artist;
-    $("#track-score").textContent = Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—";
-    $("#track-rating-count").textContent = Number(track.rating_count || 0) + " оценок";
     $("#form-message").textContent = "";
     $("#track-playback-status").textContent = track.audio_signed_url
       ? "Прослушай не менее 30 секунд, чтобы открыть оценку."
@@ -2104,15 +2278,21 @@ function renderReviews() {
     playerRoot.innerHTML = `
       <div class="uh-player" aria-label="Плеер UNHEARD">
         <div class="uh-player-top">
-          ${track.cover_url ? '<img class="uh-player-cover" src="' + escapeHtml(track.cover_url) + '" alt="Обложка">' : '<div class="uh-player-cover uh-player-cover-fallback">UN</div>'}
           <div class="uh-player-copy">
-            <div class="uh-player-title">${escapeHtml(track.title)}</div>
-            <div class="uh-player-artist">${escapeHtml(track.artist || "Неизвестный артист")}</div>
+            <div class="uh-player-title" id="track-title">${escapeHtml(track.title)}</div>
+            <div class="uh-player-artist" id="track-artist">${escapeHtml(track.artist || "Неизвестный артист")}</div>
+          </div>
+          <div class="uh-player-rating" aria-label="Средняя оценка трека">
+            <strong id="track-score">${Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—"}</strong>
+            <span>/ 100<br><small id="track-rating-count">${Number(track.rating_count || 0)} оценок</small></span>
           </div>
         </div>
         <div class="uh-player-main">
           <button class="uh-player-play" id="uh-player-play" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24" id="uh-player-play-icon"><path d="M8 5v14l11-7z"/></svg></button>
-
+          <div class="uh-player-timeline">
+            <input class="uh-player-seek" id="uh-player-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Позиция воспроизведения" disabled>
+            <div class="uh-player-times"><span id="uh-player-current-time">0:00</span><span id="uh-player-duration">0:00</span></div>
+          </div>
         </div>
       </div>`;
     const audio = document.createElement("audio");
@@ -2138,9 +2318,31 @@ function renderReviews() {
       playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
       $("#track-toggle-play").textContent = "Продолжить";
     });
-    audio.addEventListener("ended", () => { lastPlaybackPosition = null; });
+    const seek = $("#uh-player-seek");
+    const currentTimeLabel = $("#uh-player-current-time");
+    const durationLabel = $("#uh-player-duration");
+    const formatPlayerTime = (seconds) => {
+      if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return mins + ":" + String(secs).padStart(2, "0");
+    };
+    audio.addEventListener("loadedmetadata", () => {
+      seek.disabled = !Number.isFinite(audio.duration) || audio.duration <= 0;
+      durationLabel.textContent = formatPlayerTime(audio.duration);
+    });
+    seek.addEventListener("input", () => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
+    });
     audio.addEventListener("timeupdate", () => {
       const position = Number(audio.currentTime) || 0;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        seek.value = String(Math.round(position / audio.duration * 1000));
+        seek.style.setProperty("--player-progress", (position / audio.duration * 100) + "%");
+        currentTimeLabel.textContent = formatPlayerTime(position);
+        durationLabel.textContent = formatPlayerTime(audio.duration);
+      }
       if (lastPlaybackPosition !== null) {
         const delta = position - lastPlaybackPosition;
         if (delta > 0 && delta <= 2.5) listenedMilliseconds += delta * 1000;
@@ -2229,6 +2431,13 @@ function renderReviews() {
   });
 
   document.addEventListener("click", (event) => {
+    const deleteAlbumButton = event.target.closest("[data-delete-album]");
+    if (deleteAlbumButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      deleteAlbumFromCard(deleteAlbumButton.dataset.deleteAlbum, deleteAlbumButton);
+      return;
+    }
     const albumButton=event.target.closest("[data-album]");
     if(albumButton){openAlbum(albumButton.dataset.album);return;}
     const favoriteButton = event.target.closest("[data-favorite]");
@@ -2260,11 +2469,11 @@ function renderReviews() {
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
   $("#top-types").addEventListener("click",event=>{const button=event.target.closest("[data-top-type]");if(!button)return;topType=button.dataset.topType;$("#top-types").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));renderRankings();});
   $("#album-review-form").addEventListener("submit",async event=>{
-    event.preventDefault();if(!currentAlbum||!unheardCurrentUser||!unheardSupabase){$("#album-form-message").textContent="Войди в аккаунт, чтобы оценить альбом.";return;}
+    event.preventDefault();if(!currentAlbum||!unheardCurrentUser||!unheardSupabase){$("#album-form-message").textContent="Войди в аккаунт, чтобы оценить сингл.";return;}
     const values=[...document.querySelectorAll("[data-album-criterion]")].map(input=>Number(input.value));$("#album-submit-rating").disabled=true;$("#album-form-message").textContent="Сохраняем оценку…";
     const {error}=await unheardSupabase.from("album_ratings").upsert({album_id:currentAlbum.id,user_id:unheardCurrentUser.id,rhymes:values[0],structure:values[1],style:values[2],charisma:values[3],atmosphere:values[4]},{onConflict:"album_id,user_id"});
     $("#album-submit-rating").disabled=false;if(error){$("#album-form-message").textContent="Не удалось сохранить: "+error.message;return;}
-    $("#album-form-message").textContent="Оценка альбома сохранена отдельно от оценок треков.";await loadPublicAlbums();currentAlbum=albums.find(album=>String(album.id)===String(currentAlbum.id))||currentAlbum;
+    $("#album-form-message").textContent="Оценка сингла сохранена.";await loadPublicAlbums();currentAlbum=albums.find(album=>String(album.id)===String(currentAlbum.id))||currentAlbum;
     $("#album-detail-score").textContent=Number(currentAlbum.average_score).toFixed(1);$("#album-detail-rating-count").textContent=currentAlbum.rating_count+" оценок";
   });
 
@@ -2420,17 +2629,44 @@ function renderReviews() {
       '</div>'
     ).join("");
     return `
-      <article class="portfolio-card portfolio-album-card" data-album="${escapeHtml(album.id)}" role="button" tabindex="0" aria-label="Открыть альбом ${escapeHtml(album.title)}">
+      <article class="portfolio-card portfolio-album-card" data-album="${escapeHtml(album.id)}" role="button" tabindex="0" aria-label="Открыть релиз ${escapeHtml(album.title)}">
         <div class="portfolio-album-stack">
           ${backCards}
           <div class="portfolio-album-front">${album.cover_url ? '<img src="' + escapeHtml(album.cover_url) + '" alt="">' : '<span>UNHEARD</span>'}</div>
         </div>
+        ${isCEOAccount() ? '<button class="portfolio-delete-album" type="button" data-delete-album="' + escapeHtml(album.id) + '" aria-label="Удалить релиз" title="Удалить релиз">✕</button>' : ''}
         <div class="portfolio-card-overlay">
           <div class="portfolio-card-title">${escapeHtml(album.title)}</div>
           <div class="portfolio-card-artist">${escapeHtml(album.artist_name || "UNHEARD artist")}</div>
-          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>АЛЬБОМ · ${(album.tracks || []).length} ТРЕКОВ</span></div>
+          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>${"СИНГЛ"} · 1 ТРЕК</span></div>
         </div>
       </article>`;
+  }
+
+  async function deleteAlbumFromCard(id, button) {
+    if (!isCEOAccount() || !unheardSupabase) { toast("Удаление доступно только CEO."); return; }
+    const target = albums.find(item => String(item.id) === String(id));
+    if (!target) { toast("Релиз не найден."); return; }
+    if (!window.confirm("Удалить релиз «" + target.title + "» вместе со всеми его треками? Это действие нельзя отменить.")) return;
+    if (button) { button.disabled = true; button.textContent = "…"; }
+    try {
+      const paths = [...new Set((target.tracks || []).flatMap(track => [track.audio_path, track.cover_path]).filter(Boolean))];
+      const { error } = await unheardSupabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
+      if (error) throw error;
+      let storageWarning = "";
+      if (paths.length) {
+        const { error: storageError } = await unheardSupabase.storage.from("track-files").remove(paths);
+        if (storageError) storageWarning = " Файлы в хранилище не удалены: " + storageError.message;
+      }
+      albums = albums.filter(item => String(item.id) !== String(target.id));
+      const removedTrackIds = new Set((target.tracks || []).map(track => String(track.id)));
+      tracks = tracks.filter(track => !removedTrackIds.has(String(track.id)));
+      await Promise.all([loadPublicTracks(), loadPublicAlbums()]);
+      toast("Релиз и его треки удалены." + storageWarning);
+    } catch (error) {
+      toast("Не удалось удалить релиз: " + error.message);
+      if (button) { button.disabled = false; button.textContent = "✕"; }
+    }
   }
 
   function renderPortfolio() {
@@ -2461,9 +2697,7 @@ function renderReviews() {
     $("#profile-avatar-view").innerHTML = profileData.avatarImage
       ? `<img src="${profileData.avatarImage}" alt="Аватар профиля">`
       : escapeHtml(profileData.avatar || "U");
-    $("#profile-banner").style.backgroundImage = profileData.bannerImage
-      ? `linear-gradient(180deg,transparent,#09090b66),url("${profileData.bannerImage}")`
-      : "";
+    setProfileBannerMedia($("#profile-banner"), profileData.bannerImage);
     $("#profile-name-input").value = profileData.name;
     $("#profile-handle-input").value = profileData.handle || "";
     $("#profile-bio-input").value = profileData.bio;
@@ -2534,10 +2768,46 @@ function renderReviews() {
   let pendingProfileImageTarget = null;
   let pendingProfilePreviewUrl = null;
 
+  function isProfileVideoUrl(url){return /\.(mp4|mov|webm)(?:[?#]|$)/i.test(String(url||""));}
+  function setProfileBannerMedia(container,url){
+    if(!container)return;
+    const old=container.querySelector(".profile-banner-video");
+    if(isProfileVideoUrl(url)){
+      container.style.backgroundImage="";
+      const video=old||document.createElement("video");
+      video.className="profile-banner-video";video.autoplay=true;video.loop=true;video.muted=true;video.playsInline=true;video.setAttribute("playsinline","");
+      if(video.src!==url)video.src=url;
+      if(!old)container.insertBefore(video,container.firstChild);
+      video.play().catch(()=>{});
+    }else{
+      old?.remove();
+      container.style.backgroundImage=url?'linear-gradient(180deg,transparent,#09090b66),url("'+url+'")':"";
+    }
+  }
+  async function uploadProfileBannerVideo(file){
+    if(file.size>30*1024*1024)throw new Error("Видео должно быть не больше 30 МБ.");
+    const ext=file.type==="video/quicktime"?"mov":file.type==="video/webm"?"webm":"mp4";
+    const objectPath=unheardCurrentUser.id+"/banner."+ext;
+    const {error:uploadError}=await unheardSupabase.storage.from("profile-media").upload(objectPath,file,{upsert:true,contentType:file.type||"video/mp4",cacheControl:"31536000"});
+    if(uploadError)throw uploadError;
+    const {data}=unheardSupabase.storage.from("profile-media").getPublicUrl(objectPath);
+    const url=data?.publicUrl?data.publicUrl+"?v="+Date.now():"";
+    if(!url)throw new Error("Не удалось получить ссылку на видео.");
+    const {error}=await unheardSupabase.from("profiles").update({banner_url:url}).eq("id",unheardCurrentUser.id);
+    if(error)throw error;
+    profileData.bannerImage=url;persistProfile();renderProfile();
+  }
   async function readProfileImage(file, target) {
     if (!file) return;
     if (!unheardSupabase || !unheardCurrentUser) { $("#profile-message").textContent = "Войди в аккаунт, чтобы загрузить изображение."; return; }
-    if (!file.type.startsWith("image/")) { $("#profile-message").textContent = "Выбери файл изображения."; return; }
+    if(target==="bannerImage" && file.type.startsWith("video/")){
+      const input=$("#profile-banner-input");input.disabled=true;$("#profile-message").textContent="Загружаем Live Photo / видеообои…";
+      try{await uploadProfileBannerVideo(file);$("#profile-message").textContent="Живые обои сохранены в профиле.";}
+      catch(error){$("#profile-message").textContent="Не удалось загрузить видеообои: "+error.message;}
+      finally{input.disabled=false;input.value="";}
+      return;
+    }
+    if (!file.type.startsWith("image/")) { $("#profile-message").textContent = "Выбери изображение или видео для обложки профиля."; return; }
     if (file.size > 8 * 1024 * 1024) { $("#profile-message").textContent = "Исходное изображение должно быть не больше 8 МБ."; return; }
     const input = target === "avatarImage" ? $("#profile-avatar-file") : $("#profile-banner-input");
     input.disabled = true;
@@ -2656,9 +2926,9 @@ function renderReviews() {
   async function openPublicProfile(profile) {
     workspaceModalTitle.textContent = profile.username || "Профиль";
     Object.values(workspacePanels).forEach(node => { node.hidden = true; });
-    workspaceModalContent.innerHTML = '<div class="profile-shell"><div class="profile-banner" style="' +
-      (profile.banner_url ? 'background-image:url(&quot;' + escapeHtml(profile.banner_url) + '&quot;)' : '') +
-      '"></div><div class="profile-identity"><div class="profile-identity-row"><div class="profile-avatar-wrap"><div class="profile-avatar-large">' +
+    const publicBanner = profile.banner_url && isProfileVideoUrl(profile.banner_url) ? '<video class="profile-banner-video" autoplay muted loop playsinline src="' + escapeHtml(profile.banner_url) + '"></video>' : '';
+    const publicBannerStyle = profile.banner_url && !isProfileVideoUrl(profile.banner_url) ? 'background-image:url(&quot;' + escapeHtml(profile.banner_url) + '&quot;)' : '';
+    workspaceModalContent.innerHTML = '<div class="profile-shell"><div class="profile-banner" style="' + publicBannerStyle + '">' + publicBanner + '</div><div class="profile-identity"><div class="profile-identity-row"><div class="profile-avatar-wrap"><div class="profile-avatar-large">' +
       (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="">' : 'U') +
       '</div></div><div class="profile-name-block"><h2>' + escapeHtml(profile.username || "Artist") +
       '</h2><div class="profile-handle">@' + escapeHtml(profile.handle || "") +
@@ -2941,11 +3211,12 @@ function renderReviews() {
     $("#moderation-count").textContent=String(total);
     $("#moderation-latest").textContent=total?"Последняя заявка: "+(albumRows[albumRows.length-1]?.title||trackRows[trackRows.length-1]?.title||"Без названия"):"Новых заявок нет";
     const albumHtml=albumRows.map(album=>{const list=(album.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean);
-      return `<article class="moderation-item"><strong>АЛЬБОМ · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · ${list.length} треков</div>
+      const releaseLabel="СИНГЛ";
+      return `<article class="moderation-item"><strong>${releaseLabel} · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · 1 трек</div>
        ${album.description?`<p class="small-note">${escapeHtml(album.description)}</p>`:""}
        ${list.map((track,i)=>`<div class="submission-meta">${i+1}. ${escapeHtml(track.title)} · ${escapeHtml(track.file_name||"")}</div>${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:7px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}`).join("")}
        <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-album-note="${album.id}"></textarea>
-       <div class="moderation-actions"><button class="primary" type="button" data-moderate-album="approve" data-album-id="${album.id}">Одобрить весь альбом</button><button class="studio-secondary" type="button" data-moderate-album="reject" data-album-id="${album.id}">Отклонить весь альбом</button></div></article>`;
+       <div class="moderation-actions"><button class="primary" type="button" data-moderate-album="approve" data-album-id="${album.id}">Одобрить релиз</button><button class="studio-secondary" type="button" data-moderate-album="reject" data-album-id="${album.id}">Отклонить релиз</button></div></article>`;
     }).join("");
     const trackHtml=trackRows.map(track=>`<article class="moderation-item"><strong>${escapeHtml(track.title)}</strong><div class="submission-meta">${escapeHtml(track.artist_name||"")} · ${escapeHtml(track.genre||"Без жанра")} · ${(Number(track.file_size||0)/1048576).toFixed(1)} МБ</div><div class="submission-meta">${escapeHtml(track.file_name||"")}</div>
       ${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:10px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}
@@ -2975,9 +3246,9 @@ function renderReviews() {
   async function moderateAlbum(id,decision) {
     const noteNode=document.querySelector('[data-album-note="'+id+'"]');
     const {error}=await unheardSupabase.rpc("review_album_submission",{p_album_id:id,p_decision:decision,p_note:(noteNode?.value||"").trim()||null});
-    if(error){toast("Не удалось изменить статус альбома: "+error.message);return;}
+    if(error){toast("Не удалось изменить статус сингла: "+error.message);return;}
     await Promise.all([loadPublicTracks(),loadPublicAlbums(),loadMySubmissions(),loadModerationQueue()]);
-    toast(decision==="approve"?"Альбом и все его треки опубликованы.":"Альбом и все его треки отклонены.");
+    toast(decision==="approve"?"Релиз и все его треки опубликованы.":"Релиз и все его треки отклонены.");
   }
 
   async function moderateTrack(id,decision) {
