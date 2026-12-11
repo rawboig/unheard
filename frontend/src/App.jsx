@@ -382,6 +382,7 @@ export default function App() {
   const [playerMountKey, setPlayerMountKey] = useState(0);
   const lastPlaybackPosition = useRef(null);
   const listenedMilliseconds = useRef(0);
+  const queuePrefetchEpoch = useRef(0);
   const [listenedSeconds, setListenedSeconds] = useState(0);
   const [listenUnlocked, setListenUnlocked] = useState(false);
   const [ratingValues, setRatingValues] = useState([10, 10, 10, 10, 10]);
@@ -973,6 +974,49 @@ export default function App() {
   const iqProgress = iqLevel >= 10 ? 100 : Math.max(0, Math.min(100, (iqValue - iqFloor) / (iqCeiling - iqFloor) * 100));
   const roleLabels = language === "en" ? { ceo: "CEO", moderator: "Moderator", artist: "Artist", curator: "Curator", reviewer: "Reviewer", critic: "Critic", listener: "Listener" } : { ceo: "CEO", moderator: "Модератор", artist: "Артист", curator: "Куратор", reviewer: "Рецензент", critic: "Критик", listener: "Слушатель" };
 
+  async function prefetchNextQueueTracks(queue, fromIndex, epoch) {
+    if (!supabase || !Array.isArray(queue) || epoch !== queuePrefetchEpoch.current) return;
+    const expiresSoon = Date.now() + 30_000;
+    const candidates = queue.slice(fromIndex + 1, fromIndex + 5).filter((track) =>
+      track?.audio_path &&
+      (!track.audio_signed_url || Number(track.audio_signed_expires_at || 0) <= expiresSoon)
+    );
+    const paths = [...new Set(candidates.map((track) => track.audio_path))];
+    if (!paths.length) return;
+
+    try {
+      // Only sign the next few songs; never wait for the full catalogue.
+      const { data, error } = await supabase.storage.from("track-files").createSignedUrls(paths, 3600);
+      if (error) throw error;
+      if (epoch !== queuePrefetchEpoch.current) return;
+
+      const signedByPath = new Map((data || []).filter((row) => row.signedUrl).map((row) => [row.path, row.signedUrl]));
+      if (!signedByPath.size) return;
+      const expiresAt = Date.now() + 55 * 60 * 1000;
+      const addAudio = (track) => {
+        const signedUrl = signedByPath.get(track.audio_path);
+        return signedUrl ? {
+          ...track,
+          audio_signed_url: signedUrl,
+          audio_signed_expires_at: expiresAt
+        } : track;
+      };
+
+      setPlayerQueue((rows) => rows.map(addAudio));
+      setTracks((rows) => rows.map(addAudio));
+      setAlbums((rows) => rows.map((album) => ({
+        ...album,
+        tracks: (album.tracks || []).map(addAudio)
+      })));
+      setSelected((current) => current?.kind === "album" ? ({
+        ...current,
+        tracks: (current.tracks || []).map(addAudio)
+      }) : current);
+    } catch (error) {
+      console.warn("UNHEARD next-track prefetch failed:", error);
+    }
+  }
+
   async function openItem(item, isAlbum = false) {
     setPlaying(false);
     if (!isAlbum) {
@@ -984,6 +1028,7 @@ export default function App() {
         Number(activeTrack.audio_signed_expires_at || 0) > Date.now() + 30_000;
       const preparedQueue = nextQueue.map((track) => ({ ...track }));
       const audioUrl = hasFreshAudio ? activeTrack.audio_signed_url : "";
+      const prefetchEpoch = ++queuePrefetchEpoch.current;
 
       // Open the detail and player shell immediately; never wait for the rest of the playlist.
       setPlayerQueue(preparedQueue);
@@ -998,6 +1043,9 @@ export default function App() {
       setPlayerTrack({ ...activeTrack, audioUrl });
       setPlayerPlaying(true);
       setSelected({ ...activeTrack, kind: "track", audioUrl });
+
+      // Sign the next four songs in parallel while the selected song starts.
+      void prefetchNextQueueTracks(preparedQueue, index, prefetchEpoch);
 
       if (!hasFreshAudio && supabase && activeTrack.audio_path) {
         void supabase.storage.from("track-files").createSignedUrl(activeTrack.audio_path, 3600)
@@ -1294,7 +1342,8 @@ export default function App() {
                 listenedMilliseconds.current = 0;
                 setListenedSeconds(0);
                 setListenUnlocked(false);
-                // Background signing normally has the next track ready; recover gracefully if not.
+                void prefetchNextQueueTracks(playerQueue, index, queuePrefetchEpoch.current);
+                // Recovery path if a URL could not be prepared ahead of time.
                 if (!active.audio_signed_url && active.audio_path && supabase) {
                   void supabase.storage.from("track-files").createSignedUrl(active.audio_path, 3600)
                     .then(({ data, error }) => {
