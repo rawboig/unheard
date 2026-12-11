@@ -347,7 +347,7 @@ export default function App() {
           {socialBusy ? <p className="state-message">Загружаем список…</p> : socialList.error ? <p className="state-message error-state">{socialList.error}</p> : socialList.users.length ? <div className="social-user-list">{socialList.users.map(user=><button type="button" className="social-user" key={user.id} onClick={()=>{setSocialList(null);navigateProfile(user.handle);}}>
             <div className="social-user-avatar">{user.avatar_url?<img src={user.avatar_url} alt=""/>:(user.username||"U").slice(0,1).toUpperCase()}</div>
             <div><strong>{user.username||"UNHEARD user"}</strong><span>{user.handle?"@"+user.handle:"Участник UNHEARD"}</span></div>
-          </div>)}</div> : <p className="state-message">Пока здесь никого нет.</p>}
+          </button>)}</div> : <p className="state-message">Пока здесь никого нет.</p>}
         </section>
       </div>}
 
