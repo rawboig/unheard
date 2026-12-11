@@ -383,28 +383,6 @@ export default function App() {
     return () => window.removeEventListener("popstate", syncPath);
   }, []);
 
-  useEffect(() => {
-    const match = routePath.match(/^\/(album|track)\/([^/]+)\/?$/i);
-    if (!match) {
-      setSelected(null);
-      return;
-    }
-    const kind = match[1].toLowerCase();
-    const source = kind === "album" ? albums : tracks;
-    const idSuffix = match[2].match(/--([a-f0-9]{8})$/i)?.[1];
-    const routeSlug = match[2].replace(/--[a-f0-9]{8}$/i, "").toLowerCase();
-    const item = (idSuffix
-      ? source.find((release) => String(release.id).toLowerCase().startsWith(idSuffix.toLowerCase()))
-      : null) || source.find((release) => slugifyRelease(release.title) === routeSlug);
-    if (!item) return;
-    setSelected((current) => {
-      if (!current || current.kind !== kind || String(current.id) !== String(item.id)) {
-        return { ...item, kind };
-      }
-      return { ...current, ...item, kind, audioUrl: current.audioUrl || item.audio_signed_url || "" };
-    });
-  }, [routePath, albums, tracks]);
-
   function navigateRelease(item, kind) {
     const collection = kind === "album" ? albums : tracks;
     const nextPath = getReleasePath(item, kind, collection);
@@ -511,6 +489,29 @@ export default function App() {
   const [moderationNotes,setModerationNotes]=useState({});
   const [telegramCode,setTelegramCode]=useState("");
   const [telegramBusy,setTelegramBusy]=useState(false);
+
+  useEffect(() => {
+    const match = routePath.match(/^\/(album|track)\/([^/]+)\/?$/i);
+    if (!match) {
+      setSelected(null);
+      return;
+    }
+    const kind = match[1].toLowerCase();
+    const source = kind === "album" ? albums : tracks;
+    const idSuffix = match[2].match(/--([a-f0-9]{8})$/i)?.[1];
+    const routeSlug = match[2].replace(/--[a-f0-9]{8}$/i, "").toLowerCase();
+    const item = (idSuffix
+      ? source.find((release) => String(release.id).toLowerCase().startsWith(idSuffix.toLowerCase()))
+      : null) || source.find((release) => slugifyRelease(release.title) === routeSlug);
+    if (!item) return;
+    setSelected((current) => {
+      if (!current || current.kind !== kind || String(current.id) !== String(item.id)) {
+        return { ...item, kind };
+      }
+      return { ...current, ...item, kind, audioUrl: current.audioUrl || item.audio_signed_url || "" };
+    });
+  }, [routePath, albums, tracks]);
+
   const canModerate=!!profile?.roles?.some(role=>["moderator","ceo"].includes(role));
   const canWriteExpertReview = !!expertReviewPermission && !!profile?.roles?.includes("reviewer");
 
