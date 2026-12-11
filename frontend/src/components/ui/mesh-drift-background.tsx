@@ -302,7 +302,7 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
   });
 
   useEffect(() => {
-    const current = displayedPaletteRef.current.map((color) => [...color]);
+    const current: [number, number, number][] = displayedPaletteRef.current.map((color) => [color[0], color[1], color[2]]);
     const target = colors.map(hexToRgb);
     transitionRef.current = {
       from: current,
