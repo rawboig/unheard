@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MusicPlayer } from "@/components/ui/dither-music-player";
 import { GlowCard } from "@/components/ui/spotlight-card";
+import EffortSlider from "@/components/ui/effort-slider";
 
 function Cover({ src, title, className = "" }) {
   return (
@@ -761,10 +762,17 @@ export default function App() {
             <p className="eyebrow">МОЯ ОЦЕНКА</p>
             <h3>{selected.kind === "album" ? "Оценить альбом целиком" : "Оценить трек"}</h3>
             <p className="rating-explainer">Пять критериев · до 20 баллов за каждый.</p>
-            {["Текст", "Ритм", "Подача", "Харизма", "Атмосфера"].map((name, index) => <label className="rating-criterion" key={name}>
-              <span>{name}<strong>{ratingValues[index]}<small>/20</small></strong></span>
-              <input type="range" min="0" max="20" step="1" value={ratingValues[index]} onChange={(event) => setRatingValues((values) => values.map((value, i) => i === index ? Number(event.target.value) : value))} />
-            </label>)}
+            {["Текст", "Ритм", "Подача", "Харизма", "Атмосфера"].map((name, index) => (
+              <EffortSlider
+                key={name}
+                label={name}
+                min={0}
+                max={20}
+                value={ratingValues[index]}
+                disabled={ratingBusy}
+                onValueChange={(nextValue) => setRatingValues((values) => values.map((value, i) => i === index ? nextValue : value))}
+              />
+            ))}
             <div className="rating-total"><span>Твоя оценка</span><strong>{ratingValues.reduce((sum, value) => sum + value, 0)} <small>/ 100</small></strong></div>
             {selected.kind === "track" && !listenUnlocked && <p className="rating-lock">Оценка откроется после 30 секунд реального прослушивания.</p>}
             <button type="button" className="rating-submit" disabled={ratingBusy || !currentUser || (selected.kind === "track" && !listenUnlocked)} onClick={submitRating}>{ratingBusy ? "Сохраняем…" : "Сохранить оценку"}</button>
