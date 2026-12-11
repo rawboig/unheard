@@ -2161,8 +2161,9 @@ nav[aria-label="Основные разделы"]{z-index:30}
   }
 
 
-  function openAlbum(id) {
-    const album=albums.find(item=>String(item.id)===String(id));if(!album)return;
+  async function openAlbum(id) {
+    let album=albums.find(item=>String(item.id)===String(id));if(!album)return;
+    album={...album,tracks:await signedTrackRows(album.tracks||[],{includeAudio:true})};
     currentAlbum=album;returnPage=currentPage==="album"?returnPage:currentPage;
     $("#album-detail-art").innerHTML=album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':'<div class="album-fallback">UNHEARD</div>';
     $("#album-detail-title").textContent=album.title;$("#album-detail-artist").textContent=album.artist_name;$("#album-detail-description").textContent=album.description||"";
