@@ -167,12 +167,13 @@ export default function App() {
   }
 
   async function showSocialList(kind) {
-    if (!supabase || !profile?.id) return;
+    const targetProfile = viewedProfile || profile;
+    if (!supabase || !targetProfile?.id) return;
     setSocialBusy(true); setSocialList({ kind, users: [], error: "" });
     try {
       const field = kind === "followers" ? "follower_id" : "followed_id";
       const targetField = kind === "followers" ? "followed_id" : "follower_id";
-      const { data: links, error } = await supabase.from("follows").select(field).eq(targetField, profile.id).limit(500);
+      const { data: links, error } = await supabase.from("follows").select(field).eq(targetField, targetProfile.id).limit(500);
       if (error) throw error;
       const ids = [...new Set((links || []).map(row => row[field]).filter(Boolean))];
       if (!ids.length) { setSocialList({ kind, users: [], error: "" }); return; }
@@ -186,19 +187,20 @@ export default function App() {
   }
 
   async function toggleFollow() {
-    if (!supabase || !currentUser || !profile || currentUser.id === profile.id) return;
+    const targetProfile = viewedProfile || profile;
+    if (!supabase || !currentUser || !targetProfile || currentUser.id === targetProfile.id) return;
     setFollowBusy(true);
     try {
       const { data: existing, error: checkError } = await supabase.from("follows").select("follower_id")
-        .eq("follower_id", currentUser.id).eq("followed_id", profile.id).maybeSingle();
+        .eq("follower_id", currentUser.id).eq("followed_id", targetProfile.id).maybeSingle();
       if (checkError) throw checkError;
       const result = existing
-        ? await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("followed_id", profile.id)
-        : await supabase.from("follows").insert({ follower_id: currentUser.id, followed_id: profile.id });
+        ? await supabase.from("follows").delete().eq("follower_id", currentUser.id).eq("followed_id", targetProfile.id)
+        : await supabase.from("follows").insert({ follower_id: currentUser.id, followed_id: targetProfile.id });
       if (result.error) throw result.error;
       const { data: updated } = await supabase.from("profiles")
-        .select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("id", profile.id).maybeSingle();
-      if (updated) setProfile(updated);
+        .select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("id", targetProfile.id).maybeSingle();
+      if (updated) { if(profile?.id===updated.id)setProfile(updated); setViewedProfile(updated); }
     } catch (e) { setAuthMessage(e.message || "Не удалось изменить подписку."); }
     finally { setFollowBusy(false); }
   }
@@ -207,19 +209,20 @@ export default function App() {
   useEffect(() => {
     let active = true;
     async function refreshSocial() {
-      if (!supabase || !profile?.id) { setSocialCounts({followers:0,following:0,isFollowing:false}); return; }
+      const targetProfile = viewedProfile || profile;
+      if (!supabase || !targetProfile?.id) { setSocialCounts({followers:0,following:0,isFollowing:false}); return; }
       const [followers, following, mine] = await Promise.all([
-        supabase.from("follows").select("follower_id", {count:"exact",head:true}).eq("followed_id",profile.id),
-        supabase.from("follows").select("followed_id", {count:"exact",head:true}).eq("follower_id",profile.id),
+        supabase.from("follows").select("follower_id", {count:"exact",head:true}).eq("followed_id",targetProfile.id),
+        supabase.from("follows").select("followed_id", {count:"exact",head:true}).eq("follower_id",targetProfile.id),
         currentUser && currentUser.id !== profile.id
-          ? supabase.from("follows").select("follower_id").eq("follower_id",currentUser.id).eq("followed_id",profile.id).maybeSingle()
+          ? supabase.from("follows").select("follower_id").eq("follower_id",currentUser.id).eq("followed_id",targetProfile.id).maybeSingle()
           : Promise.resolve({data:null,error:null})
       ]);
       if(active) setSocialCounts({followers:followers.count||0,following:following.count||0,isFollowing:!!mine.data});
     }
     refreshSocial();
     return () => { active=false; };
-  }, [supabase, profile?.id, currentUser?.id, profile?.followers]);
+  }, [supabase, profile?.id, viewedProfile?.id, currentUser?.id]);
 
 
   async function loadArtistProfile(handle) {
@@ -313,7 +316,7 @@ export default function App() {
   }
 
   return (
-    <main className="catalog-shell">
+    <main className={`catalog-shell ${viewedProfile ? "profile-open" : ""}`}>
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
         <button className="header-profile-link" type="button" onClick={()=>profile?.handle&&navigateProfile(profile.handle)}>Профиль</button>
