@@ -28,11 +28,15 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
             {album && <span className="album-stamp">ALBUM · {item.tracks?.length || 0} TRACKS</span>}
           </div>
           <div className="card-copy">
-            <div className="card-title-row">
-              <h2>{item.title}</h2>
-              <span className={`card-score ${count ? "has-score" : ""}`}>{count ? score.toFixed(1) : "—"}</span>
+            <div className="card-info-row">
+              <div className="card-text-stack">
+                <h2>{item.title}</h2>
+                <p className="card-artist">{item.artist_name || item.artist || "UNHEARD artist"}{item.feat ? ` feat. ${item.feat}` : ""}</p>
+              </div>
+              <div className="card-score-column">
+                <span className={`card-score ${count ? "has-score" : ""}`}>{count ? score.toFixed(1) : "—"}</span>
+              </div>
             </div>
-            <p className="card-artist">{item.artist_name || item.artist || "UNHEARD artist"}{item.feat ? ` feat. ${item.feat}` : ""}</p>
             <div className="card-meta">
               <span>{album ? "АЛЬБОМ" : item.genre || "ТРЕК"}</span>
               <span>{count ? `${count} оценок` : "Пока без оценок"}</span>
