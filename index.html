@@ -3153,7 +3153,8 @@ function renderReviews() {
     $("#moderation-count").textContent=String(total);
     $("#moderation-latest").textContent=total?"Последняя заявка: "+(albumRows[albumRows.length-1]?.title||trackRows[trackRows.length-1]?.title||"Без названия"):"Новых заявок нет";
     const albumHtml=albumRows.map(album=>{const list=(album.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean);
-      return `<article class="moderation-item"><strong>АЛЬБОМ · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · ${list.length} треков</div>
+      const releaseLabel=({single:"СИНГЛ",multi_single:"MULTI-SINGLE",ep:"EP",album:"АЛЬБОМ"}[album.release_type]||"РЕЛИЗ");
+      return `<article class="moderation-item"><strong>${releaseLabel} · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · ${list.length} треков</div>
        ${album.description?`<p class="small-note">${escapeHtml(album.description)}</p>`:""}
        ${list.map((track,i)=>`<div class="submission-meta">${i+1}. ${escapeHtml(track.title)} · ${escapeHtml(track.file_name||"")}</div>${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:7px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}`).join("")}
        <textarea class="field moderation-note" rows="2" maxlength="500" placeholder="Причина отклонения" data-album-note="${album.id}"></textarea>
@@ -3169,7 +3170,7 @@ function renderReviews() {
   async function loadModerationQueue() {
     if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
     const [{data:albumsData,error:albumsError},{data:tracksData,error:tracksError}]=await Promise.all([
-      unheardSupabase.from("albums").select("id,title,artist_name,description,created_at,album_tracks(position,tracks(id,title,file_name,file_size,audio_path,cover_path,mime_type))").eq("status","pending").order("created_at",{ascending:true}),
+      unheardSupabase.from("albums").select("id,title,artist_name,description,release_type,created_at,album_tracks(position,tracks(id,title,file_name,file_size,audio_path,cover_path,mime_type))").eq("status","pending").order("created_at",{ascending:true}),
       unheardSupabase.from("tracks").select("id,title,artist_name,feat,genre,file_name,file_size,audio_path,created_at").eq("status","pending").order("created_at",{ascending:true})
     ]);
     if(albumsError)throw albumsError;if(tracksError)throw tracksError;
