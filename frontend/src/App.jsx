@@ -398,6 +398,15 @@ export default function App() {
   const [ratingValues, setRatingValues] = useState([10, 10, 10, 10, 10]);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingMessage, setRatingMessage] = useState("");
+  const [releaseReviews, setReleaseReviews] = useState([]);
+  const [reviewReactions, setReviewReactions] = useState({});
+  const [reviewType, setReviewType] = useState("ordinary");
+  const [ordinaryReviewTitle, setOrdinaryReviewTitle] = useState("");
+  const [ordinaryReviewBody, setOrdinaryReviewBody] = useState("");
+  const [expertReviewFields, setExpertReviewFields] = useState({ first_impression:"", sound_instrumental:"", vocals_performance:"", strengths:"", improvements:"", overall_opinion:"" });
+  const [expertReviewPermission, setExpertReviewPermission] = useState(false);
+  const [reviewsBusy, setReviewsBusy] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState("");
   const [favoriteIds, setFavoriteIds] = useState([]);
   const [playing, setPlaying] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
@@ -437,6 +446,52 @@ export default function App() {
   const [telegramCode,setTelegramCode]=useState("");
   const [telegramBusy,setTelegramBusy]=useState(false);
   const canModerate=!!profile?.roles?.some(role=>["moderator","ceo"].includes(role));
+  const canWriteExpertReview = !!expertReviewPermission && !!profile?.roles?.includes("reviewer");
+
+  useEffect(() => {
+    let active = true;
+    async function loadExpertPermission() {
+      if (!supabase || !currentUser || !profile?.roles?.includes("reviewer")) {
+        setExpertReviewPermission(false);
+        return;
+      }
+      const { data, error } = await supabase.from("expert_review_permissions").select("active").eq("user_id", currentUser.id).maybeSingle();
+      if (active) setExpertReviewPermission(!error && data?.active === true);
+    }
+    void loadExpertPermission();
+    return () => { active = false; };
+  }, [supabase, currentUser?.id, profile?.roles?.join("|")]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReleaseReviews() {
+      if (!supabase || !selected?.id) { setReleaseReviews([]); setReviewReactions({}); return; }
+      const targetColumn = selected.kind === "album" ? "album_id" : "track_id";
+      const { data, error } = await supabase.from("reviews")
+        .select("*, author:profiles!reviews_reviewer_id_fkey(username,avatar_url)")
+        .eq(targetColumn, selected.id).eq("status", "published")
+        .order("created_at", { ascending: false }).limit(50);
+      if (!active) return;
+      if (error) { setReviewMessage("Не удалось загрузить рецензии: " + error.message); return; }
+      const rows = data || [];
+      setReleaseReviews(rows);
+      const expertIds = rows.filter((row) => row.review_type === "expert").map((row) => row.id);
+      if (!expertIds.length) { setReviewReactions({}); return; }
+      const { data: reactions, error: reactionError } = await supabase.from("review_reactions")
+        .select("review_id,user_id,reaction_type").in("review_id", expertIds);
+      if (!active) return;
+      if (reactionError) { setReviewReactions({}); return; }
+      const grouped = {};
+      (reactions || []).forEach((reaction) => {
+        if (!grouped[reaction.review_id]) grouped[reaction.review_id] = { counts:{}, mine:null };
+        grouped[reaction.review_id].counts[reaction.reaction_type] = (grouped[reaction.review_id].counts[reaction.reaction_type] || 0) + 1;
+        if (reaction.user_id === currentUser?.id) grouped[reaction.review_id].mine = reaction.reaction_type;
+      });
+      setReviewReactions(grouped);
+    }
+    void loadReleaseReviews();
+    return () => { active = false; };
+  }, [supabase, selected?.id, selected?.kind, currentUser?.id]);
 
   const ditherTracks = useMemo(() => playerQueue.map((track) => ({
     src: track.audio_signed_url || "",
@@ -701,6 +756,53 @@ export default function App() {
       setSelected(null);
       setAuthMessage("Трек удалён." + warning);
     } catch (e) { setAuthMessage("Не удалось удалить трек: " + e.message); }
+  }
+
+  async function submitReleaseReview() {
+    if (!supabase || !currentUser || !selected) { setReviewMessage("Войди в аккаунт, чтобы написать рецензию."); return; }
+    setReviewsBusy(true); setReviewMessage("");
+    try {
+      const target = selected.kind === "album" ? { album_id:selected.id, track_id:null } : { track_id:selected.id, album_id:null };
+      const payload = reviewType === "expert"
+        ? { ...target, reviewer_id:currentUser.id, title:ordinaryReviewTitle.trim(), review_type:"expert", ...expertReviewFields, body:"", status:"published" }
+        : { ...target, reviewer_id:currentUser.id, title:ordinaryReviewTitle.trim(), body:ordinaryReviewBody.trim(), review_type:"ordinary", status:"published" };
+      if (reviewType === "expert" && !canWriteExpertReview) throw new Error("Нет роли рецензента или отдельного разрешения.");
+      const { error } = await supabase.from("reviews").insert(payload);
+      if (error) throw error;
+      setOrdinaryReviewTitle(""); setOrdinaryReviewBody("");
+      setExpertReviewFields({ first_impression:"", sound_instrumental:"", vocals_performance:"", strengths:"", improvements:"", overall_opinion:"" });
+      setReviewMessage("Рецензия опубликована.");
+      const targetColumn = selected.kind === "album" ? "album_id" : "track_id";
+      const { data, error: refreshError } = await supabase.from("reviews")
+        .select("*, author:profiles!reviews_reviewer_id_fkey(username,avatar_url)")
+        .eq(targetColumn, selected.id).eq("status","published").order("created_at",{ascending:false}).limit(50);
+      if (refreshError) throw refreshError;
+      setReleaseReviews(data || []);
+      setReviewType("ordinary");
+    } catch (error) { setReviewMessage("Не удалось опубликовать рецензию: " + (error.message || "ошибка")); }
+    finally { setReviewsBusy(false); }
+  }
+
+  async function reactToExpertReview(review, reactionType) {
+    if (!supabase || !currentUser) { setReviewMessage("Войди в аккаунт, чтобы реагировать."); return; }
+    const current = reviewReactions[review.id]?.mine;
+    try {
+      if (current === reactionType) {
+        const { error } = await supabase.from("review_reactions").delete().eq("review_id",review.id).eq("user_id",currentUser.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("review_reactions").upsert({ review_id:review.id,user_id:currentUser.id,reaction_type:reactionType }, { onConflict:"review_id,user_id" });
+        if (error) throw error;
+      }
+      const { data, error } = await supabase.from("review_reactions").select("review_id,user_id,reaction_type").eq("review_id",review.id);
+      if (error) throw error;
+      const next = { counts:{}, mine:null };
+      (data || []).forEach((row) => {
+        next.counts[row.reaction_type] = (next.counts[row.reaction_type] || 0) + 1;
+        if (row.user_id === currentUser.id) next.mine = row.reaction_type;
+      });
+      setReviewReactions((value) => ({ ...value, [review.id]:next }));
+    } catch (error) { setReviewMessage("Не удалось сохранить реакцию: " + error.message); }
   }
 
   async function submitRating() {
@@ -1334,6 +1436,47 @@ export default function App() {
             {selected.kind === "track" && !listenUnlocked && <p className="rating-lock">Оценка откроется после 30 секунд реального прослушивания.</p>}
             <button type="button" className="rating-submit" disabled={ratingBusy || !currentUser || (selected.kind === "track" && !listenUnlocked)} onClick={submitRating}>{ratingBusy ? "Сохраняем…" : "Сохранить оценку"}</button>
             {ratingMessage && <p className="rating-message" role="status">{ratingMessage}</p>}
+          </section>
+
+          <section className="release-reviews glass3d">
+            <div className="reviews-heading"><div><p className="eyebrow">UNHEARD COMMUNITY</p><h3>Рецензии сообщества</h3></div><span>{releaseReviews.length} / 50</span></div>
+            {currentUser ? <>
+              <div className="review-mode-switch">
+                <button type="button" className={reviewType==="ordinary"?"active":""} onClick={()=>setReviewType("ordinary")}>Обычная рецензия</button>
+                {canWriteExpertReview && <button type="button" className={reviewType==="expert"?"active":""} onClick={()=>setReviewType("expert")}>Написать экспертную рецензию</button>}
+              </div>
+              <div className="review-composer">
+                <label className="review-field"><span>Заголовок <small>необязательно</small></span><input maxLength={120} value={ordinaryReviewTitle} onChange={(event)=>setOrdinaryReviewTitle(event.target.value)} placeholder="Коротко о главном"/></label>
+                {reviewType==="ordinary" ? <label className="review-field"><span>Твоё мнение</span><textarea maxLength={3000} rows={4} value={ordinaryReviewBody} onChange={(event)=>setOrdinaryReviewBody(event.target.value)} placeholder="Что понравилось, что не зашло, что показалось интересным…"/></label> :
+                  <div className="expert-review-fields">
+                    {[
+                      ["first_impression","Первое впечатление и настроение","Опиши атмосферу и первое ощущение от прослушивания."],
+                      ["sound_instrumental","Звук и инструментал","Разбери аранжировку, сведение, звук и музыкальные решения."],
+                      ["vocals_performance","Вокал и исполнение","Оцени подачу, интонации, дикцию и выразительность."],
+                      ["strengths","Сильные стороны","Выдели наиболее удачные элементы релиза."],
+                      ["improvements","Что можно улучшить","Конкретно укажи, что можно доработать и почему."],
+                      ["overall_opinion","Общее мнение","Сформулируй итоговую оценку и кому может подойти релиз."]
+                    ].map(([key,label,hint])=><label className="review-field" key={key}><span>{label}</span><textarea rows={3} maxLength={1800} value={expertReviewFields[key]} onChange={(event)=>setExpertReviewFields((value)=>({...value,[key]:event.target.value}))} placeholder={hint}/><small>{expertReviewFields[key].trim().length} символов · минимум 20</small></label>)}
+                    <p className="expert-review-note">Экспертная рецензия публикуется только при заполнении всех шести разделов. Общий объём — от 360 символов.</p>
+                  </div>}
+                <button type="button" className="rating-submit" disabled={reviewsBusy || (reviewType==="ordinary" ? ordinaryReviewBody.trim().length<20 : !canWriteExpertReview || Object.values(expertReviewFields).some((value)=>value.trim().length<20) || Object.values(expertReviewFields).reduce((sum,value)=>sum+value.trim().length,0)<360)} onClick={submitReleaseReview}>{reviewsBusy?"Публикуем…":reviewType==="expert"?"Опубликовать экспертную рецензию":"Опубликовать рецензию"}</button>
+              </div>
+            </> : <p className="review-login-note">Войди в аккаунт, чтобы оставить рецензию. Читать опубликованные рецензии можно без входа.</p>}
+            {reviewMessage && <p className="rating-message" role="status">{reviewMessage}</p>}
+            <div className="review-list">
+              {releaseReviews.map((review)=><article className={"review-card glass3d "+(review.review_type==="expert"?"expert":"ordinary")} key={review.id}>
+                <div className="review-author-line"><div><strong>{review.author?.username || "UNHEARD user"}</strong><span>{review.review_type==="expert"?"ЭКСПЕРТНАЯ РЕЦЕНЗИЯ":"РЕЦЕНЗИЯ СЛУШАТЕЛЯ"} · {new Date(review.created_at).toLocaleDateString(language==="en"?"en":"ru-RU")}</span></div>{review.title&&<b>{review.title}</b>}</div>
+                {review.review_type==="expert" ? <div className="expert-review-content">
+                  {[["Первое впечатление и настроение",review.first_impression],["Звук и инструментал",review.sound_instrumental],["Вокал и исполнение",review.vocals_performance],["Сильные стороны",review.strengths],["Что можно улучшить",review.improvements],["Общее мнение",review.overall_opinion]].map(([label,value])=><section key={label}><h4>{label}</h4><p>{value}</p></section>)}
+                </div> : <p className="review-body">{review.body}</p>}
+                {review.review_type==="expert" && <div className="review-reactions">
+                  {[
+                    ["useful","Полезный"],["interesting","Интересный разбор"],["substantive","Содержательно"],["dislike","Не понравилось"]
+                  ].map(([key,label])=><button type="button" key={key} disabled={!currentUser || currentUser.id===review.reviewer_id} className={(reviewReactions[review.id]?.mine===key?"active ":"")+(key==="dislike"?"negative":"")} onClick={()=>reactToExpertReview(review,key)}>{label}<span>{reviewReactions[review.id]?.counts?.[key]||0}</span></button>)}
+                </div>}
+              </article>)}
+              {!releaseReviews.length && <p className="state-message">Пока нет рецензий. Стань первым, кто поделится мнением.</p>}
+            </div>
           </section>
         </section>
       </div>}
