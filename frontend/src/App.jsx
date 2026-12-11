@@ -288,7 +288,8 @@ export default function App() {
 
   async function submitAuth(mode) {
     if (!supabase) return;
-    if (!authEmail.trim() || authPassword.length < 8) { setAuthMessage("Укажи почту и пароль не короче 8 символов."); return; }
+    if (!authEmail.trim() || !authPassword) { setAuthMessage("Укажи почту и пароль."); return; }
+    if (mode === "signup" && authPassword.length < 8) { setAuthMessage("Для регистрации пароль должен содержать не менее 8 символов."); return; }
     setAuthBusy(true); setAuthMessage("");
     try {
       const result = mode === "signup"
