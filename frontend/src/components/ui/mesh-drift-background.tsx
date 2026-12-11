@@ -7,14 +7,14 @@ interface MeshDriftBackgroundProps {
   colors: MeshDriftColors;
 }
 
-const VERTEX_SHADER = \`
+const VERTEX_SHADER = `
 attribute vec2 a_position;
 void main() {
   gl_Position = vec4(a_position, 0.0, 1.0);
 }
-\`;
+`;
 
-const FRAGMENT_SHADER = \`
+const FRAGMENT_SHADER = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -264,7 +264,7 @@ void main() {
       gl_FragCoord.xy + vec2(u_seed * 17.0, u_seed * 31.0)) - 0.5) * u_grain;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
-\`;
+`;
 
 function hexToRgb(hex: string): [number, number, number] {
   const normalized = hex.replace("#", "").trim();
@@ -439,7 +439,7 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
       {webglFailed && (
         <div
           className="mesh-drift-fallback"
-          style={{ background: \`radial-gradient(ellipse at 18% 20%, \${colors[3]}55, transparent 42%), radial-gradient(ellipse at 78% 72%, \${colors[2]}66, transparent 48%), radial-gradient(ellipse at 50% 50%, \${colors[1]}66, \${colors[0]} 82%)\` }}
+          style={{ background: `radial-gradient(ellipse at 18% 20%, \${colors[3]}55, transparent 42%), radial-gradient(ellipse at 78% 72%, \${colors[2]}66, transparent 48%), radial-gradient(ellipse at 50% 50%, \${colors[1]}66, \${colors[0]} 82%)` }}
         />
       )}
     </div>
