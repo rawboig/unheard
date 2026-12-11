@@ -2,10 +2,10 @@ import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } fr
 import { MusicPlayer } from "@/components/ui/dither-music-player";
 import { GlowCard } from "@/components/ui/spotlight-card";
 import EffortSlider from "@/components/ui/effort-slider";
-import MeshDriftBackground from "@/components/ui/mesh-drift-background";
+import MeshDriftBackground, { type MeshDriftColors } from "@/components/ui/mesh-drift-background";
 
 
-const DEFAULT_MESH_COLORS = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
+const DEFAULT_MESH_COLORS: MeshDriftColors = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
 
 const EN_UI = {
   "Профиль":"Profile","Выйти":"Sign out","Фон включён":"Background on","Фон выключен":"Background off",
@@ -78,15 +78,15 @@ const EN_UI = {
 function translateUiText(value, language) {
   if (language !== "en" || typeof value !== "string") return value;
   if (Object.prototype.hasOwnProperty.call(EN_UI, value)) return EN_UI[value];
-  let match = value.match(/^(\\d+) оценок$/);
+  let match = value.match(/^(\d+) оценок$/);
   if (match) return `${match[1]} ${Number(match[1]) === 1 ? "rating" : "ratings"}`;
-  match = value.match(/^(\\d+) РЕЗУЛЬТАТОВ$/);
+  match = value.match(/^(\d+) РЕЗУЛЬТАТОВ$/);
   if (match) return `${match[1]} RESULTS`;
-  match = value.match(/^(\\d+) РЕЛИЗОВ$/);
+  match = value.match(/^(\d+) РЕЛИЗОВ$/);
   if (match) return `${match[1]} RELEASES`;
-  match = value.match(/^Прослушано (\\d+) из 30 секунд\\.$/);
+  match = value.match(/^Прослушано (\d+) из 30 секунд\.$/);
   if (match) return `Listened: ${match[1]} of 30 seconds.`;
-  match = value.match(/^До уровня (\\d+) · ([\\d,]+) IQ$/);
+  match = value.match(/^До уровня (\d+) · ([\d,]+) IQ$/);
   if (match) return `To level ${match[1]} · ${match[2]} IQ`;
   match = value.match(/^Обложка: (.+)$/);
   if (match) return `Cover: ${match[1]}`;
@@ -165,11 +165,11 @@ export default function App() {
     try { return localStorage.getItem("unheard-mesh-enabled") !== "false"; }
     catch { return true; }
   });
-  const [backgroundColors, setBackgroundColors] = useState(() => {
+  const [backgroundColors, setBackgroundColors] = useState<MeshDriftColors>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("unheard-mesh-colors") || "null");
       return Array.isArray(saved) && saved.length === 4 && saved.every((color) => /^#[0-9a-f]{6}$/i.test(color))
-        ? saved : DEFAULT_MESH_COLORS;
+        ? saved as MeshDriftColors : DEFAULT_MESH_COLORS;
     } catch { return DEFAULT_MESH_COLORS; }
   });
   const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
@@ -771,7 +771,7 @@ export default function App() {
           {["Глубокая тьма", "Розовый", "Коралловый", "Светлый"].map((label, index) => (
             <label className="background-color-row" key={label}>
               <span>{label}</span>
-              <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color))} />
+              <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color) as MeshDriftColors)} />
               <code>{backgroundColors[index].toUpperCase()}</code>
             </label>
           ))}
