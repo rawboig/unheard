@@ -62,11 +62,11 @@ export function EffortSlider({
             className="effort-slider-fill"
             style={{ width: `${progress}%` }}
           />
-          <div className="effort-slider-ticks">
-            {ticks.map((tick) => (
+          <div className="effort-slider-dots" />
+          <div className="effort-slider-major-stops">
+            {ticks.filter((tick) => tick === min || tick === safeMax || tick % 5 === 0).map((tick) => (
               <span
                 key={tick}
-                className={tick <= score ? "is-lit" : ""}
                 style={{ left: `${((tick - min) / (safeMax - min)) * 100}%` }}
               />
             ))}
