@@ -1838,7 +1838,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
       </div>
     </section>
 
-    <section id="album" class="page"><button class="back" id="album-back-button" type="button">← Назад</button><div class="panel"><div class="album-detail-art" id="album-detail-art"></div><div class="track-type">АЛЬБОМ</div><h1 id="album-detail-title"></h1><p class="artist" id="album-detail-artist"></p><p class="small-note" id="album-detail-description"></p><div class="track-summary"><strong id="album-detail-score">—</strong><span>из 100<br><span id="album-detail-rating-count">0 оценок</span></span></div><div class="album-track-list" id="album-detail-tracks"></div></div><form id="album-review-form" class="panel"><h2>Оценить альбом целиком</h2><p class="small-note">Оцени релиз как единое произведение. Рейтинги отдельных песен не меняются.</p><div id="album-criteria" class="criteria"></div><div class="total-row"><span class="muted">Твоя оценка</span><div><div class="total-number"><output id="album-total-score">50</output><small> / 100</small></div><div class="ten-score"><output id="album-ten-score">5,0</output> / 10</div></div></div><button class="primary" id="album-submit-rating" type="submit">Оценить альбом</button><p class="message" id="album-form-message" aria-live="polite"></p></form></section>
+    <section id="album" class="page"><button class="back" id="album-back-button" type="button">← Назад</button><div class="panel"><div class="album-detail-art" id="album-detail-art"></div><div class="track-type">СИНГЛ</div><h1 id="album-detail-title"></h1><p class="artist" id="album-detail-artist"></p><p class="small-note" id="album-detail-description"></p><div class="track-summary"><strong id="album-detail-score">—</strong><span>из 100<br><span id="album-detail-rating-count">0 оценок</span></span></div><div class="album-track-list" id="album-detail-tracks"></div></div><form id="album-review-form" class="panel"><h2>Оценить сингл</h2><p class="small-note">Оцени этот сингл.</p><div id="album-criteria" class="criteria"></div><div class="total-row"><span class="muted">Твоя оценка</span><div><div class="total-number"><output id="album-total-score">50</output><small> / 100</small></div><div class="ten-score"><output id="album-ten-score">5,0</output> / 10</div></div></div><button class="primary" id="album-submit-rating" type="submit">Оценить сингл</button><p class="message" id="album-form-message" aria-live="polite"></p></form></section>
 
     <section id="track" class="page">
       <div class="uh-track-live-bg" id="uh-track-live-bg" aria-hidden="true"><img class="uh-track-bg-image is-active" id="uh-track-bg-a" alt=""><img class="uh-track-bg-image" id="uh-track-bg-b" alt=""><div class="uh-track-bg-shade"></div></div>
@@ -2029,7 +2029,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
   function renderReleases(genre = activeGenre) {
     activeGenre = genre;
     const filtered = tracks.filter((track) => (genre === "Все" || track.genre === genre) && (!homeSearchQuery || [track.title, track.artist, track.genre].join(" ").toLocaleLowerCase().includes(homeSearchQuery)));
-    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть релиз '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">'+({single:"СИНГЛ",multi_single:"MULTI-SINGLE",ep:"EP",album:"АЛЬБОМ"}[album.release_type]||"РЕЛИЗ")+' · '+album.tracks.length+' ТРЕК(А/ОВ)</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок альбома</span></div></div></article>').join("");
+    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть релиз '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">'+"СИНГЛ"+' · '+album.tracks.length+' ТРЕК(А/ОВ)</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок альбома</span></div></div></article>').join("");
     $("#releases").innerHTML = albumCards + filtered.map((track) => `
       <article class="release" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
         ${cover(track)}
@@ -2130,7 +2130,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
   async function loadPublicAlbums() {
     if (!unheardSupabase) return;
-    let {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
+    let {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
     if(error && (error.code==="42703" || /release_type|schema cache/i.test(error.message||""))){
       const fallback=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
       if(!fallback.error){data=(fallback.data||[]).map(album=>({...album,release_type:"album"}));error=null;}
@@ -2173,7 +2173,7 @@ function renderReviews() {
     if(topType==="albums"){
       const now=Date.now(),periodMs=topPeriod==="week"?7*86400000:topPeriod==="month"?30*86400000:null;
       const ranked=albums.filter(album=>Number(album.rating_count)>0&&(periodMs===null||new Date(album.created_at).getTime()>=now-periodMs)).sort((a,b)=>Number(b.average_score)-Number(a.average_score));
-      $("#rankings").innerHTML=ranked.length?ranked.map((album,index)=>'<button class="ranking" data-album="'+album.id+'"><span class="rank-number">'+(index+1)+'</span><span class="rank-cover album-rank-cover">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':"UH")+'</span><span class="rank-text"><strong>'+escapeHtml(album.title)+'</strong><small>'+escapeHtml(album.artist_name)+' · '+({single:"сингл",multi_single:"multi-single",ep:"EP",album:"альбом"}[album.release_type]||"релиз")+'</small></span><span class="rank-score">'+Number(album.average_score).toFixed(0)+'</span></button>').join(""):'<p class="small-note">Топ альбомов появится после первых оценок.</p>';
+      $("#rankings").innerHTML=ranked.length?ranked.map((album,index)=>'<button class="ranking" data-album="'+album.id+'"><span class="rank-number">'+(index+1)+'</span><span class="rank-cover album-rank-cover">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':"UH")+'</span><span class="rank-text"><strong>'+escapeHtml(album.title)+'</strong><small>'+escapeHtml(album.artist_name)+' · '+"сингл"+'</small></span><span class="rank-score">'+Number(album.average_score).toFixed(0)+'</span></button>').join(""):'<p class="small-note">Топ синглов появится после первых оценок.</p>';
       return;
     }
     const now = Date.now();
@@ -2614,7 +2614,7 @@ function renderReviews() {
         <div class="portfolio-card-overlay">
           <div class="portfolio-card-title">${escapeHtml(album.title)}</div>
           <div class="portfolio-card-artist">${escapeHtml(album.artist_name || "UNHEARD artist")}</div>
-          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>${({single:"СИНГЛ",multi_single:"MULTI-SINGLE",ep:"EP",album:"АЛЬБОМ"}[album.release_type]||"РЕЛИЗ")} · ${(album.tracks || []).length} ТРЕК(А/ОВ)</span></div>
+          <div class="portfolio-card-rating"><strong>${Number(album.rating_count) ? Number(album.average_score || 0).toFixed(1) : "—"}</strong><span>${"СИНГЛ"} · ${(album.tracks || []).length} ТРЕК(А/ОВ)</span></div>
         </div>
       </article>`;
   }
@@ -3153,7 +3153,7 @@ function renderReviews() {
     $("#moderation-count").textContent=String(total);
     $("#moderation-latest").textContent=total?"Последняя заявка: "+(albumRows[albumRows.length-1]?.title||trackRows[trackRows.length-1]?.title||"Без названия"):"Новых заявок нет";
     const albumHtml=albumRows.map(album=>{const list=(album.album_tracks||[]).slice().sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean);
-      const releaseLabel=({single:"СИНГЛ",multi_single:"MULTI-SINGLE",ep:"EP",album:"АЛЬБОМ"}[album.release_type]||"РЕЛИЗ");
+      const releaseLabel="СИНГЛ";
       return `<article class="moderation-item"><strong>${releaseLabel} · ${escapeHtml(album.title)}</strong><div class="submission-meta">${escapeHtml(album.artist_name||"")} · ${list.length} треков</div>
        ${album.description?`<p class="small-note">${escapeHtml(album.description)}</p>`:""}
        ${list.map((track,i)=>`<div class="submission-meta">${i+1}. ${escapeHtml(track.title)} · ${escapeHtml(track.file_name||"")}</div>${track.audio_signed_url?`<audio controls preload="none" style="width:100%;margin-top:7px" src="${escapeHtml(track.audio_signed_url)}"></audio>`:""}`).join("")}
@@ -3170,7 +3170,7 @@ function renderReviews() {
   async function loadModerationQueue() {
     if(!unheardSupabase||!unheardCurrentUser||!verifiedCloudRoles.some((role)=>["moderator","ceo"].includes(role))) return;
     const [{data:albumsData,error:albumsError},{data:tracksData,error:tracksError}]=await Promise.all([
-      unheardSupabase.from("albums").select("id,title,artist_name,description,release_type,created_at,album_tracks(position,tracks(id,title,file_name,file_size,audio_path,cover_path,mime_type))").eq("status","pending").order("created_at",{ascending:true}),
+      unheardSupabase.from("albums").select("id,title,artist_name,description,created_at,album_tracks(position,tracks(id,title,file_name,file_size,audio_path,cover_path,mime_type))").eq("status","pending").order("created_at",{ascending:true}),
       unheardSupabase.from("tracks").select("id,title,artist_name,feat,genre,file_name,file_size,audio_path,created_at").eq("status","pending").order("created_at",{ascending:true})
     ]);
     if(albumsError)throw albumsError;if(tracksError)throw tracksError;
