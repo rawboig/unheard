@@ -2847,7 +2847,56 @@ export interface MusicPlayerProps {
   style?: React.CSSProperties;
 }
 
+
+type PlayerPreferences = {
+  color: string;
+  grain: number;
+  volume: number;
+  muted: boolean;
+  autoAdvance: boolean;
+};
+
+const PLAYER_PREFERENCES_KEY = "unheard-player-preferences-v1";
+const PLAYER_COLOR_PRESETS = [
+  { label: "Белый", value: "#ffffff" },
+  { label: "Лаванда", value: "#c7a6ff" },
+  { label: "Лёд", value: "#83d5ff" },
+  { label: "Роза", value: "#ff9fbd" },
+  { label: "Мята", value: "#a9e8c1" },
+  { label: "Янтарь", value: "#f0c27b" },
+] as const;
+
+function loadPlayerPreferences(fallback: PlayerPreferences): PlayerPreferences {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(PLAYER_PREFERENCES_KEY);
+    if (!raw) return fallback;
+    const saved = JSON.parse(raw) as Partial<PlayerPreferences>;
+    const validColor =
+      typeof saved.color === "string" && /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(saved.color)
+        ? saved.color
+        : fallback.color;
+    return {
+      color: validColor,
+      grain:
+        typeof saved.grain === "number" && Number.isFinite(saved.grain)
+          ? Math.max(1.5, Math.min(6, saved.grain))
+          : fallback.grain,
+      volume:
+        typeof saved.volume === "number" && Number.isFinite(saved.volume)
+          ? Math.max(0, Math.min(1, saved.volume))
+          : fallback.volume,
+      muted: typeof saved.muted === "boolean" ? saved.muted : fallback.muted,
+      autoAdvance:
+        typeof saved.autoAdvance === "boolean" ? saved.autoAdvance : fallback.autoAdvance,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 /** Rolling time readout: only the changing character slides 6px vertically (220ms ease-out). */
+
 function RollingTime({
   seconds,
   instant,
@@ -3022,12 +3071,47 @@ export function MusicPlayer({
   const thumbWrapRef = React.useRef<HTMLDivElement | null>(null);
   const playBtnRef = React.useRef<HTMLButtonElement | null>(null);
 
+  const [playerPrefs, setPlayerPrefs] = React.useState<PlayerPreferences>(() =>
+    loadPlayerPreferences({
+      color,
+      grain,
+      volume: volume ?? 0.85,
+      muted: muted ?? false,
+      autoAdvance,
+    })
+  );
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+
   const raf = useRafLoop(cardRef);
   const engine = useAudioEngine(tracks, autoPlay, onTrackChange, {
-    volume,
-    muted,
+    volume: volume ?? playerPrefs.volume,
+    muted: muted ?? playerPrefs.muted,
     defaultTrackIndex,
   });
+
+  React.useEffect(() => {
+    setPlayerPrefs((current) => {
+      const nextVolume = volume === undefined ? engine.state.volume : current.volume;
+      const nextMuted = muted === undefined ? engine.state.muted : current.muted;
+      if (current.volume === nextVolume && current.muted === nextMuted) return current;
+      return { ...current, volume: nextVolume, muted: nextMuted };
+    });
+  }, [engine.state.volume, engine.state.muted, volume, muted]);
+
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        PLAYER_PREFERENCES_KEY,
+        JSON.stringify({
+          ...playerPrefs,
+          volume: engine.state.volume,
+          muted: engine.state.muted,
+        })
+      );
+    } catch {
+      // Player preferences remain available for the current session if storage is blocked.
+    }
+  }, [playerPrefs, engine.state.volume, engine.state.muted]);
   const { status, trackIndex, duration, isBuffering } = engine.state;
   const activeTrack = tracks[trackIndex];
   const [artError, setArtError] = React.useState(false);
@@ -3045,11 +3129,11 @@ export function MusicPlayer({
   }, [isPlaying, status, onPlaybackStateChange]);
 
   React.useEffect(() => {
-    if (autoAdvance && isEnded && trackIndex + 1 < tracks.length) {
+    if (playerPrefs.autoAdvance && isEnded && trackIndex + 1 < tracks.length) {
       engine.next();
       engine.play();
     }
-  }, [autoAdvance, isEnded, trackIndex, tracks.length, engine.next, engine.play]);
+  }, [playerPrefs.autoAdvance, isEnded, trackIndex, tracks.length, engine.next, engine.play]);
 
   const [isHovered, setIsHovered] = React.useState(false);
   const [shockwaveKey, setShockwaveKey] = React.useState(0);
@@ -3196,7 +3280,13 @@ export function MusicPlayer({
       }}
       className={`relative select-none text-white ${className ?? ""}`}
     >
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&display=swap');`}</style>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&display=swap');
+        .mp-range { appearance:none; -webkit-appearance:none; height:4px; border-radius:999px; outline:none; cursor:pointer; }
+        .mp-range::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid rgba(15,15,18,.9); box-shadow:0 0 0 1px rgba(255,255,255,.35),0 2px 8px #0008; }
+        .mp-range::-moz-range-thumb { width:9px; height:9px; border-radius:50%; background:#fff; border:2px solid rgba(15,15,18,.9); box-shadow:0 0 0 1px rgba(255,255,255,.35),0 2px 8px #0008; }
+        .mp-range:focus-visible { box-shadow:0 0 0 2px rgba(255,255,255,.24); }
+      `}</style>
       <Squircle
         radius={40}
         strokeColor="rgba(255, 255, 255, 0.08)"
@@ -3218,8 +3308,8 @@ export function MusicPlayer({
         >
           <DitherBackground
             artworkSrc={activeTrack.artwork}
-            color={color}
-            grain={grain}
+            color={playerPrefs.color}
+            grain={playerPrefs.grain}
             isPlaying={isPlaying}
             isHovered={isHovered}
             reducedMotion={reducedMotion}
@@ -3324,7 +3414,7 @@ export function MusicPlayer({
           {/* Middle: Layer 3 (Bar canvas, 64px) */}
           <div className="mt-[24px]">
             <ProgressDots
-              color={color}
+              color={playerPrefs.color}
               duration={duration}
               isPlaying={isPlaying}
               isEnded={isEnded}
@@ -3394,7 +3484,7 @@ export function MusicPlayer({
                 isPlaying={isPlaying}
                 isBuffering={isBuffering}
                 isError={isError}
-                color={color}
+                color={playerPrefs.color}
                 reducedMotion={reducedMotion}
                 onClick={handleTogglePlay}
                 raf={raf}
@@ -3422,6 +3512,170 @@ export function MusicPlayer({
               {formatTime(duration)}
             </div>
           </div>
+
+          {/* Volume and quick settings */}
+          <div className="mt-2 flex items-center gap-3 px-1" style={{ minHeight: 34 }}>
+            <button
+              type="button"
+              onClick={() => {
+                const nextMuted = !engine.state.muted;
+                engine.setMuted(nextMuted);
+                setPlayerPrefs((current) => ({ ...current, muted: nextMuted }));
+              }}
+              aria-label={engine.state.muted ? "Unmute" : "Mute"}
+              title={engine.state.muted ? "Включить звук" : "Выключить звук"}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+                {engine.state.muted || engine.state.volume === 0 ? (
+                  <><path d="m16 9 5 6" /><path d="m21 9-5 6" /></>
+                ) : (
+                  <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.5 5.5a9 9 0 0 1 0 13" /></>
+                )}
+              </svg>
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={engine.state.volume}
+              aria-label="Громкость"
+              onChange={(event) => {
+                const nextVolume = Number(event.currentTarget.value);
+                engine.setVolume(nextVolume);
+                if (nextVolume > 0 && engine.state.muted) engine.setMuted(false);
+                setPlayerPrefs((current) => ({
+                  ...current,
+                  volume: nextVolume,
+                  muted: nextVolume > 0 ? false : current.muted,
+                }));
+              }}
+              className="mp-range min-w-0 flex-1"
+              style={{
+                background: `linear-gradient(90deg, ${playerPrefs.color} 0%, ${playerPrefs.color} ${Math.round(engine.state.volume * 100)}%, rgba(255,255,255,.16) ${Math.round(engine.state.volume * 100)}%, rgba(255,255,255,.16) 100%)`,
+              }}
+            />
+            <span className="w-9 shrink-0 text-right text-[10px] tabular-nums text-white/45">
+              {Math.round(engine.state.volume * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((open) => !open)}
+              aria-label="Настройки плеера"
+              aria-expanded={settingsOpen}
+              title="Настройки плеера"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.045] text-white/65 transition hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+                <path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" />
+              </svg>
+            </button>
+          </div>
+
+          <AnimatePresence>
+            {settingsOpen ? (
+              <motion.div
+                key="player-settings"
+                initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.985 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                onPointerDown={(event) => event.stopPropagation()}
+                className="absolute bottom-[76px] right-3 z-40 w-[min(320px,calc(100%-24px))] rounded-[24px] border border-white/[0.12] bg-[#111114]/95 p-4 shadow-[0_18px_65px_rgba(0,0,0,.72)] backdrop-blur-2xl"
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <div className="text-[12px] font-semibold tracking-wide text-white/90">Настройки плеера</div>
+                    <div className="mt-1 text-[10px] text-white/40">Сохраняются автоматически</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(false)}
+                    aria-label="Закрыть настройки"
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-white/55 transition hover:bg-white/[0.12] hover:text-white"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                      <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="mb-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[10px] font-medium text-white/65">Акцентный цвет</span>
+                    <span className="text-[9px] text-white/35">{PLAYER_COLOR_PRESETS.find((item) => item.value === playerPrefs.color)?.label ?? "Свой"}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {PLAYER_COLOR_PRESETS.map((preset) => (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => setPlayerPrefs((current) => ({ ...current, color: preset.value }))}
+                        aria-label={preset.label}
+                        aria-pressed={playerPrefs.color === preset.value}
+                        title={preset.label}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border transition"
+                        style={{
+                          borderColor: playerPrefs.color === preset.value ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.12)",
+                          background: playerPrefs.color === preset.value ? "rgba(255,255,255,.12)" : "transparent",
+                        }}
+                      >
+                        <span className="h-[17px] w-[17px] rounded-full shadow-[0_1px_8px_rgba(0,0,0,.45)]" style={{ backgroundColor: preset.value }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mb-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <label htmlFor="mp-grain" className="text-[10px] font-medium text-white/65">Плотность визуального эффекта</label>
+                    <span className="text-[10px] tabular-nums text-white/45">{playerPrefs.grain.toFixed(1)}</span>
+                  </div>
+                  <input
+                    id="mp-grain"
+                    type="range"
+                    min="1.5"
+                    max="6"
+                    step="0.1"
+                    value={playerPrefs.grain}
+                    onChange={(event) => setPlayerPrefs((current) => ({ ...current, grain: Number(event.currentTarget.value) }))}
+                    className="mp-range w-full"
+                    style={{
+                      background: `linear-gradient(90deg, ${playerPrefs.color} 0%, ${playerPrefs.color} ${((playerPrefs.grain - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) ${((playerPrefs.grain - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) 100%)`,
+                    }}
+                  />
+                  <div className="mt-1 flex justify-between text-[9px] text-white/30">
+                    <span>Мелкие точки</span><span>Крупные точки</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={playerPrefs.autoAdvance}
+                  onClick={() => setPlayerPrefs((current) => ({ ...current, autoAdvance: !current.autoAdvance }))}
+                  className="flex w-full items-center justify-between border-t border-white/[0.08] pt-3 text-left"
+                >
+                  <span>
+                    <span className="block text-[10px] font-medium text-white/70">Автопереход к следующему треку</span>
+                    <span className="mt-1 block text-[9px] text-white/35">Продолжать очередь автоматически</span>
+                  </span>
+                  <span
+                    className="relative h-[20px] w-[36px] shrink-0 rounded-full transition-colors"
+                    style={{ background: playerPrefs.autoAdvance ? playerPrefs.color : "rgba(255,255,255,.16)" }}
+                  >
+                    <span
+                      className="absolute top-[3px] h-[14px] w-[14px] rounded-full bg-[#101014] shadow transition-transform"
+                      style={{ transform: playerPrefs.autoAdvance ? "translateX(19px)" : "translateX(3px)" }}
+                    />
+                  </span>
+                </button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
       </Squircle>
     </motion.section>
