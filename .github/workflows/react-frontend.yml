@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - react-migration
+      - react-full-migration
+      - react-current-main
     paths:
       - "frontend/**"
       - "package.json"
