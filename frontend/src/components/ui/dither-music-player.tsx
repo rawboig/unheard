@@ -2861,7 +2861,9 @@ const PLAYER_VOLUME_KEY = "unheard-player-volume-v1";
 function readStoredPlayerVolume(fallback: number): number {
   if (typeof window === "undefined") return fallback;
   try {
-    const saved = Number(window.localStorage.getItem(PLAYER_VOLUME_KEY));
+    const raw = window.localStorage.getItem(PLAYER_VOLUME_KEY);
+    if (raw === null) return fallback;
+    const saved = Number(raw);
     return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : fallback;
   } catch {
     return fallback;
