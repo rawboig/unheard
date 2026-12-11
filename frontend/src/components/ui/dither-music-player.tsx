@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 
 // --- utils.ts ---
@@ -2857,48 +2856,89 @@ export interface MusicPlayerProps {
 }
 
 
-type PlayerPreferences = {
-  color: string;
-  grain: number;
-  volume: number;
-  muted: boolean;
-  autoAdvance: boolean;
-};
+const PLAYER_VOLUME_KEY = "unheard-player-volume-v1";
 
-const PLAYER_PREFERENCES_KEY = "unheard-player-preferences-v1";
-const PLAYER_COLOR_PRESETS = [
-  { label: "Белый", value: "#ffffff" },
-  { label: "Лаванда", value: "#c7a6ff" },
-  { label: "Лёд", value: "#83d5ff" },
-  { label: "Роза", value: "#ff9fbd" },
-  { label: "Мята", value: "#a9e8c1" },
-  { label: "Янтарь", value: "#f0c27b" },
-] as const;
-
-function loadPlayerPreferences(fallback: PlayerPreferences): PlayerPreferences {
+function readStoredPlayerVolume(fallback: number): number {
   if (typeof window === "undefined") return fallback;
   try {
-    const raw = window.localStorage.getItem(PLAYER_PREFERENCES_KEY);
-    if (!raw) return fallback;
-    const saved = JSON.parse(raw) as Partial<PlayerPreferences>;
-    const validColor =
-      typeof saved.color === "string" && /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(saved.color)
-        ? saved.color
-        : fallback.color;
-    return {
-      color: validColor,
-      grain:
-        typeof saved.grain === "number" && Number.isFinite(saved.grain)
-          ? Math.max(1.5, Math.min(6, saved.grain))
-          : fallback.grain,
-      volume:
-        typeof saved.volume === "number" && Number.isFinite(saved.volume)
-          ? Math.max(0, Math.min(1, saved.volume))
-          : fallback.volume,
-      muted: typeof saved.muted === "boolean" ? saved.muted : fallback.muted,
-      autoAdvance:
-        typeof saved.autoAdvance === "boolean" ? saved.autoAdvance : fallback.autoAdvance,
-    };
+    const saved = Number(window.localStorage.getItem(PLAYER_VOLUME_KEY));
+    return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const chroma = (1 - Math.abs(2 * l - 1)) * s;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - chroma / 2;
+  const [r, g, b] =
+    hue < 60 ? [chroma, x, 0] :
+    hue < 120 ? [x, chroma, 0] :
+    hue < 180 ? [0, chroma, x] :
+    hue < 240 ? [0, x, chroma] :
+    hue < 300 ? [x, 0, chroma] : [chroma, 0, x];
+  return "#" + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+}
+
+async function extractArtworkAccent(src: string, fallback: string): Promise<string> {
+  if (!src || typeof window === "undefined") return fallback;
+  try {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.decoding = "async";
+    image.src = src;
+    await image.decode();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 48;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return fallback;
+    context.drawImage(image, 0, 0, 48, 48);
+
+    const pixels = context.getImageData(0, 0, 48, 48).data;
+    const hueWeights = new Float64Array(36);
+    const hueSaturation = new Float64Array(36);
+    let totalColorWeight = 0;
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 160) continue;
+      const r = pixels[i] / 255;
+      const g = pixels[i + 1] / 255;
+      const b = pixels[i + 2] / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const delta = max - min;
+      if (delta < 0.075) continue;
+
+      let hue = 0;
+      if (max === r) hue = 60 * (((g - b) / delta) % 6);
+      else if (max === g) hue = 60 * ((b - r) / delta + 2);
+      else hue = 60 * ((r - g) / delta + 4);
+      hue = (hue + 360) % 360;
+
+      const lightness = (max + min) / 2;
+      const saturation = delta / (1 - Math.abs(2 * lightness - 1) || 1);
+      const bin = Math.min(35, Math.floor(hue / 10));
+      const weight = saturation * (0.4 + 0.6 * (1 - Math.abs(lightness - 0.5)));
+      hueWeights[bin] += weight;
+      hueSaturation[bin] += saturation * weight;
+      totalColorWeight += weight;
+    }
+
+    if (totalColorWeight < 1) return fallback;
+    let dominantBin = 0;
+    for (let i = 1; i < hueWeights.length; i += 1) {
+      if (hueWeights[i] > hueWeights[dominantBin]) dominantBin = i;
+    }
+    const averageSaturation = hueSaturation[dominantBin] / Math.max(0.001, hueWeights[dominantBin]);
+    return hslToHex(
+      dominantBin * 10 + 5,
+      Math.max(0.56, Math.min(0.78, averageSaturation)),
+      0.66
+    );
   } catch {
     return fallback;
   }
@@ -3080,102 +3120,37 @@ export function MusicPlayer({
   const thumbWrapRef = React.useRef<HTMLDivElement | null>(null);
   const playBtnRef = React.useRef<HTMLButtonElement | null>(null);
 
-  const [playerPrefs, setPlayerPrefs] = React.useState<PlayerPreferences>(() =>
-    loadPlayerPreferences({
-      color,
-      grain,
-      volume: volume ?? 0.85,
-      muted: muted ?? false,
-      autoAdvance,
-    })
-  );
-  const [settingsOpen, setSettingsOpen] = React.useState(false);
-  const [settingsPosition, setSettingsPosition] = React.useState({ left: 12, top: 12 });
-  const [grainDraft, setGrainDraft] = React.useState(playerPrefs.grain);
-  const settingsButtonRef = React.useRef<HTMLButtonElement | null>(null);
-  const settingsPanelRef = React.useRef<HTMLDivElement | null>(null);
-  const settingsDragRef = React.useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    left: number;
-    top: number;
-  } | null>(null);
-
-  const clampSettingsPosition = React.useCallback((left: number, top: number) => {
-    const panel = settingsPanelRef.current;
-    const width = panel?.offsetWidth ?? Math.min(320, window.innerWidth - 24);
-    const height = panel?.offsetHeight ?? 280;
-    const margin = 12;
-    return {
-      left: Math.max(margin, Math.min(left, window.innerWidth - width - margin)),
-      top: Math.max(margin, Math.min(top, window.innerHeight - height - margin)),
-    };
-  }, []);
-
-  React.useLayoutEffect(() => {
-    if (!settingsOpen) return;
-    const placePanel = () => {
-      const trigger = settingsButtonRef.current;
-      const panel = settingsPanelRef.current;
-      if (!trigger || !panel) return;
-      const rect = trigger.getBoundingClientRect();
-      const width = panel.offsetWidth;
-      const height = panel.offsetHeight;
-      const left = rect.right - width;
-      const top = rect.top - height - 12 >= 12 ? rect.top - height - 12 : rect.bottom + 12;
-      setSettingsPosition(clampSettingsPosition(left, top));
-    };
-    placePanel();
-    window.addEventListener("resize", placePanel);
-    window.visualViewport?.addEventListener("resize", placePanel);
-    return () => {
-      window.removeEventListener("resize", placePanel);
-      window.visualViewport?.removeEventListener("resize", placePanel);
-    };
-  }, [settingsOpen, clampSettingsPosition]);
-
-  React.useEffect(() => {
-    if (settingsOpen) setGrainDraft(playerPrefs.grain);
-  }, [settingsOpen, playerPrefs.grain]);
-
-  const commitGrain = React.useCallback(() => {
-    const safeValue = Number.isFinite(grainDraft) ? Math.max(1.5, Math.min(6, grainDraft)) : 2.5;
-    setPlayerPrefs((current) => current.grain === safeValue ? current : { ...current, grain: safeValue });
-  }, [grainDraft]);
+  const [initialVolume] = React.useState(() => readStoredPlayerVolume(volume ?? 0.85));
 
   const raf = useRafLoop(cardRef);
   const engine = useAudioEngine(tracks, autoPlay, onTrackChange, {
-    volume: volume ?? playerPrefs.volume,
-    muted: muted ?? playerPrefs.muted,
+    volume: volume ?? initialVolume,
+    muted,
     defaultTrackIndex,
   });
 
   React.useEffect(() => {
-    setPlayerPrefs((current) => {
-      const nextVolume = volume === undefined ? engine.state.volume : current.volume;
-      const nextMuted = muted === undefined ? engine.state.muted : current.muted;
-      if (current.volume === nextVolume && current.muted === nextMuted) return current;
-      return { ...current, volume: nextVolume, muted: nextMuted };
-    });
-  }, [engine.state.volume, engine.state.muted, volume, muted]);
-
-  React.useEffect(() => {
+    if (volume !== undefined) return;
     try {
-      window.localStorage.setItem(
-        PLAYER_PREFERENCES_KEY,
-        JSON.stringify({
-          ...playerPrefs,
-          volume: engine.state.volume,
-          muted: engine.state.muted,
-        })
-      );
+      window.localStorage.setItem(PLAYER_VOLUME_KEY, String(engine.state.volume));
     } catch {
-      // Player preferences remain available for the current session if storage is blocked.
+      // Volume control remains functional for this session if storage is blocked.
     }
-  }, [playerPrefs, engine.state.volume, engine.state.muted]);
+  }, [engine.state.volume, volume]);
   const { status, trackIndex, duration, isBuffering } = engine.state;
   const activeTrack = tracks[trackIndex];
+  const [accentColor, setAccentColor] = React.useState(color);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void extractArtworkAccent(activeTrack?.artwork ?? "", color).then((nextColor) => {
+      if (!cancelled) setAccentColor(nextColor);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrack?.artwork, color]);
+
   const [artError, setArtError] = React.useState(false);
 
   React.useEffect(() => {
@@ -3191,11 +3166,11 @@ export function MusicPlayer({
   }, [isPlaying, status, onPlaybackStateChange]);
 
   React.useEffect(() => {
-    if (playerPrefs.autoAdvance && isEnded && trackIndex + 1 < tracks.length) {
+    if (autoAdvance && isEnded && trackIndex + 1 < tracks.length) {
       engine.next();
       engine.play();
     }
-  }, [playerPrefs.autoAdvance, isEnded, trackIndex, tracks.length, engine.next, engine.play]);
+  }, [autoAdvance, isEnded, trackIndex, tracks.length, engine.next, engine.play]);
 
   const [isHovered, setIsHovered] = React.useState(false);
   const [shockwaveKey, setShockwaveKey] = React.useState(0);
@@ -3219,6 +3194,16 @@ export function MusicPlayer({
   const bgY = useSpring(bgYRaw, { stiffness: 120, damping: 18 });
   const tiltX = useSpring(tiltXRaw, { stiffness: 120, damping: 18 });
   const tiltY = useSpring(tiltYRaw, { stiffness: 120, damping: 18 });
+  const playerDragX = useMotionValue(0);
+  const playerDragY = useMotionValue(0);
+  const playerDragRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    initialX: number;
+    initialY: number;
+    rect: DOMRect;
+  } | null>(null);
 
   React.useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -3276,7 +3261,49 @@ export function MusicPlayer({
     engine.togglePlay();
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!finePointer || e.pointerType !== "mouse" || e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button, input, textarea, select, a, [role='slider'], [data-player-no-drag]")) return;
+    const rect = cardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    playerDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      initialX: playerDragX.get(),
+      initialY: playerDragY.get(),
+      rect,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (cardRef.current) cardRef.current.style.cursor = "grabbing";
+    e.preventDefault();
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    if (playerDragRef.current?.pointerId !== e.pointerId) return;
+    playerDragRef.current = null;
+    if (cardRef.current) cardRef.current.style.cursor = "grab";
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = playerDragRef.current;
+    if (drag && drag.pointerId === e.pointerId) {
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const margin = 12;
+      const minX = drag.initialX + margin - drag.rect.left;
+      const maxX = drag.initialX + window.innerWidth - margin - drag.rect.right;
+      const minY = drag.initialY + margin - drag.rect.top;
+      const maxY = drag.initialY + window.innerHeight - margin - drag.rect.bottom;
+      playerDragX.set(Math.max(minX, Math.min(maxX, drag.initialX + dx)));
+      playerDragY.set(Math.max(minY, Math.min(maxY, drag.initialY + dy)));
+      bgXRaw.set(0);
+      bgYRaw.set(0);
+      tiltXRaw.set(0);
+      tiltYRaw.set(0);
+      return;
+    }
     if (!finePointer || reducedMotion || raf.getQuality().disablePointerDepth) return;
     const rect = cardRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
@@ -3327,7 +3354,10 @@ export function MusicPlayer({
       ref={cardRef}
       aria-label="Music player"
       onPointerEnter={() => setIsHovered(true)}
+      onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
       style={{
@@ -3336,8 +3366,12 @@ export function MusicPlayer({
         containerType: "inline-size",
         filter: "drop-shadow(0 30px 60px rgba(0, 0, 0, 0.8))",
         perspective: 900,
+        x: playerDragX,
+        y: playerDragY,
         rotateX: reducedMotion ? 0 : tiltX,
         rotateY: reducedMotion ? 0 : tiltY,
+        cursor: "grab",
+        touchAction: "pan-y",
         ...style,
       }}
       className={`relative select-none text-white ${className ?? ""}`}
@@ -3370,8 +3404,8 @@ export function MusicPlayer({
         >
           <DitherBackground
             artworkSrc={activeTrack.artwork}
-            color={playerPrefs.color}
-            grain={playerPrefs.grain}
+            color={accentColor}
+            grain={grain}
             isPlaying={isPlaying}
             isHovered={isHovered}
             reducedMotion={reducedMotion}
@@ -3474,9 +3508,9 @@ export function MusicPlayer({
           </div>
 
           {/* Middle: Layer 3 (Bar canvas, 64px) */}
-          <div className="mt-[24px]">
+          <div className="mt-[24px]" data-player-no-drag="true">
             <ProgressDots
-              color={playerPrefs.color}
+              color={accentColor}
               duration={duration}
               isPlaying={isPlaying}
               isEnded={isEnded}
@@ -3546,7 +3580,7 @@ export function MusicPlayer({
                 isPlaying={isPlaying}
                 isBuffering={isBuffering}
                 isError={isError}
-                color={playerPrefs.color}
+                color={accentColor}
                 reducedMotion={reducedMotion}
                 onClick={handleTogglePlay}
                 raf={raf}
@@ -3582,7 +3616,7 @@ export function MusicPlayer({
               onClick={() => {
                 const nextMuted = !engine.state.muted;
                 engine.setMuted(nextMuted);
-                setPlayerPrefs((current) => ({ ...current, muted: nextMuted }));
+
               }}
               aria-label={engine.state.muted ? "Unmute" : "Mute"}
               title={engine.state.muted ? "Включить звук" : "Выключить звук"}
@@ -3608,188 +3642,20 @@ export function MusicPlayer({
                 const nextVolume = Number(event.currentTarget.value);
                 engine.setVolume(nextVolume);
                 if (nextVolume > 0 && engine.state.muted) engine.setMuted(false);
-                setPlayerPrefs((current) => ({
-                  ...current,
-                  volume: nextVolume,
-                  muted: nextVolume > 0 ? false : current.muted,
-                }));
+
               }}
               className="mp-range min-w-0 flex-1"
               style={{
-                background: `linear-gradient(90deg, ${playerPrefs.color} 0%, ${playerPrefs.color} ${Math.round(engine.state.volume * 100)}%, rgba(255,255,255,.16) ${Math.round(engine.state.volume * 100)}%, rgba(255,255,255,.16) 100%)`,
+                background: `linear-gradient(90deg, ${accentColor} 0%, ${accentColor} ${Math.round(engine.state.volume * 100)}%, rgba(255,255,255,.16) ${Math.round(engine.state.volume * 100)}%, rgba(255,255,255,.16) 100%)`,
               }}
             />
             <span className="w-9 shrink-0 text-right text-[10px] tabular-nums text-white/45">
               {Math.round(engine.state.volume * 100)}%
             </span>
-            <button
-              ref={settingsButtonRef}
-              type="button"
-              onClick={() => setSettingsOpen((open) => !open)}
-              aria-label="Настройки плеера"
-              aria-expanded={settingsOpen}
-              title="Настройки плеера"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.045] text-white/65 transition hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
-                <path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" />
-              </svg>
-            </button>
+
           </div>
 
-          {typeof document !== "undefined"
-            ? createPortal(
-                <AnimatePresence>
-                  {settingsOpen ? (
-                    <motion.div
-                      ref={settingsPanelRef}
-                      key="player-settings"
-                      initial={{ opacity: 0, y: 8, scale: 0.985 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 6, scale: 0.985 }}
-                      transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      style={{
-                        position: "fixed",
-                        left: settingsPosition.left,
-                        top: settingsPosition.top,
-                        zIndex: 10000,
-                        width: "min(320px, calc(100vw - 24px))",
-                        maxHeight: "calc(100dvh - 24px)",
-                        overflowY: "auto",
-                        overscrollBehavior: "contain",
-                      }}
-                      className="rounded-[24px] border border-white/[0.12] bg-[#111114]/95 p-4 shadow-[0_18px_65px_rgba(0,0,0,.72)] backdrop-blur-2xl"
-                    >
-                      <div
-                        className="mb-4 flex items-center justify-between cursor-grab active:cursor-grabbing select-none touch-none"
-                        onPointerDown={(event) => {
-                          if ((event.target as HTMLElement).closest("button")) return;
-                          const drag = {
-                            pointerId: event.pointerId,
-                            startX: event.clientX,
-                            startY: event.clientY,
-                            left: settingsPosition.left,
-                            top: settingsPosition.top,
-                          };
-                          settingsDragRef.current = drag;
-                          event.currentTarget.setPointerCapture(event.pointerId);
-                        }}
-                        onPointerMove={(event) => {
-                          const drag = settingsDragRef.current;
-                          if (!drag || drag.pointerId !== event.pointerId) return;
-                          setSettingsPosition(
-                            clampSettingsPosition(
-                              drag.left + event.clientX - drag.startX,
-                              drag.top + event.clientY - drag.startY
-                            )
-                          );
-                        }}
-                        onPointerUp={(event) => {
-                          if (settingsDragRef.current?.pointerId === event.pointerId) {
-                            settingsDragRef.current = null;
-                          }
-                        }}
-                        onPointerCancel={() => {
-                          settingsDragRef.current = null;
-                        }}
-                      >
-                  <div>
-                    <div className="text-[12px] font-semibold tracking-wide text-white/90">Настройки плеера</div>
-                    <div className="mt-1 text-[10px] text-white/40">Сохраняются автоматически</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(false)}
-                    aria-label="Закрыть настройки"
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-white/55 transition hover:bg-white/[0.12] hover:text-white"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                      <path d="m6 6 12 12M18 6 6 18" />
-                    </svg>
-                  </button>
-                </div>
 
-                <div className="mb-4">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[10px] font-medium text-white/65">Акцентный цвет</span>
-                    <span className="text-[9px] text-white/35">{PLAYER_COLOR_PRESETS.find((item) => item.value === playerPrefs.color)?.label ?? "Свой"}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {PLAYER_COLOR_PRESETS.map((preset) => (
-                      <button
-                        key={preset.value}
-                        type="button"
-                        onClick={() => setPlayerPrefs((current) => ({ ...current, color: preset.value }))}
-                        aria-label={preset.label}
-                        aria-pressed={playerPrefs.color === preset.value}
-                        title={preset.label}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border transition"
-                        style={{
-                          borderColor: playerPrefs.color === preset.value ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.12)",
-                          background: playerPrefs.color === preset.value ? "rgba(255,255,255,.12)" : "transparent",
-                        }}
-                      >
-                        <span className="h-[17px] w-[17px] rounded-full shadow-[0_1px_8px_rgba(0,0,0,.45)]" style={{ backgroundColor: preset.value }} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mb-4">
-                  <div className="mb-2 flex items-center justify-between">
-                    <label htmlFor="mp-grain" className="text-[10px] font-medium text-white/65">Плотность визуального эффекта</label>
-                    <span className="text-[10px] tabular-nums text-white/45">{grainDraft.toFixed(1)}</span>
-                  </div>
-                  <input
-                    id="mp-grain"
-                    type="range"
-                    min="1.5"
-                    max="6"
-                    step="0.1"
-                    value={grainDraft}
-                    onChange={(event) => setGrainDraft(Number(event.currentTarget.value))}
-                    onPointerUp={commitGrain}
-                    onKeyUp={commitGrain}
-                    onBlur={commitGrain}
-                    className="mp-range w-full"
-                    style={{
-                      background: `linear-gradient(90deg, ${playerPrefs.color} 0%, ${playerPrefs.color} ${((grainDraft - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) ${((grainDraft - 1.5) / 4.5) * 100}%, rgba(255,255,255,.16) 100%)`,
-                    }}
-                  />
-                  <div className="mt-1 flex justify-between text-[9px] text-white/30">
-                    <span>Мелкие точки</span><span>Крупные точки</span>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={playerPrefs.autoAdvance}
-                  onClick={() => setPlayerPrefs((current) => ({ ...current, autoAdvance: !current.autoAdvance }))}
-                  className="flex w-full items-center justify-between border-t border-white/[0.08] pt-3 text-left"
-                >
-                  <span>
-                    <span className="block text-[10px] font-medium text-white/70">Автопереход к следующему треку</span>
-                    <span className="mt-1 block text-[9px] text-white/35">Продолжать очередь автоматически</span>
-                  </span>
-                  <span
-                    className="relative h-[20px] w-[36px] shrink-0 rounded-full transition-colors"
-                    style={{ background: playerPrefs.autoAdvance ? playerPrefs.color : "rgba(255,255,255,.16)" }}
-                  >
-                    <span
-                      className="absolute top-[3px] h-[14px] w-[14px] rounded-full bg-[#101014] shadow transition-transform"
-                      style={{ transform: playerPrefs.autoAdvance ? "translateX(19px)" : "translateX(3px)" }}
-                    />
-                  </span>
-                </button>
-                    </motion.div>
-                  ) : null}
-                </AnimatePresence>,
-                document.body
-              )
-            : null}
         </div>
       </Squircle>
     </motion.section>
