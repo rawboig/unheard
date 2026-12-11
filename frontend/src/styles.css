@@ -1986,11 +1986,11 @@ button, input, textarea, select { font-family: inherit; }
 /* Small owner crown beside the account name; the CEO role stays internal. */
 .owner-crown {
   display: inline-block;
-  width: .62em;
-  height: .52em;
-  margin-left: .32em;
+  width: .48em;
+  height: .40em;
+  margin-left: .28em;
   color: #e7c779;
-  vertical-align: .16em;
+  vertical-align: middle;
   filter: drop-shadow(0 1px 3px rgba(231, 199, 121, .24));
   flex: none;
 }
