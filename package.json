@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev:player": "vite --config vite.player.config.ts",
-    "build:player": "vite build --config vite.player.config.ts"
+    "build:player": "vite build --config vite.player.config.ts",
+    "typecheck:player": "tsc --noEmit -p player-preview/tsconfig.json"
   },
   "engines": {
     "node": ">=24 <25"
