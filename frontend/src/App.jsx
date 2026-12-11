@@ -636,7 +636,7 @@ export default function App() {
         {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
       </section>
       {socialList && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSocialList(null);}}>
-        <section className="social-dialog" role="dialog" aria-modal="true" aria-label={socialList.kind==="followers"?"Подписчики":"Подписки"}>
+        <section className="social-dialog glass3d" role="dialog" aria-modal="true" aria-label={socialList.kind==="followers"?"Подписчики":"Подписки"}>
           <button className="social-close" type="button" onClick={()=>setSocialList(null)} aria-label="Закрыть">×</button>
           <p className="eyebrow">UNHEARD COMMUNITY</p><h2>{socialList.kind==="followers"?"Подписчики":"Подписки"}</h2>
           {socialBusy ? <p className="state-message">Загружаем список…</p> : socialList.error ? <p className="state-message error-state">{socialList.error}</p> : socialList.users.length ? <div className="social-user-list">{socialList.users.map(user=><button type="button" className="social-user" key={user.id} onClick={()=>{setSocialList(null);navigateProfile(user.handle);}}>
@@ -650,7 +650,7 @@ export default function App() {
 
       {currentUser && !viewedProfile && <button className="header-studio-button" type="button" onClick={()=>openStudio("upload")}>Студия артиста</button>}
       {studioOpen && <div className="social-backdrop studio-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setStudioOpen(false);}}>
-        <section className="social-dialog studio-dialog" role="dialog" aria-modal="true" aria-label="Студия артиста">
+        <section className="social-dialog studio-dialog glass3d" role="dialog" aria-modal="true" aria-label="Студия артиста">
           <button className="social-close" type="button" onClick={()=>setStudioOpen(false)}>×</button>
           <p className="eyebrow">UNHEARD CREATOR SPACE</p><h2>Студия артиста</h2>
           <div className="studio-tabs"><button className={studioTab==="upload"?"active":""} onClick={()=>setStudioTab("upload")}>Загрузка</button><button className={studioTab==="submissions"?"active":""} onClick={()=>{setStudioTab("submissions");loadStudioSubmissions().catch(e=>setAuthMessage(e.message));}}>Мои заявки</button>{canModerate&&<button className={studioTab==="moderation"?"active":""} onClick={()=>{setStudioTab("moderation");loadStudioModeration().catch(e=>setAuthMessage(e.message));}}>Модерация</button>}</div>
@@ -688,7 +688,7 @@ export default function App() {
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
         {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
       </section>}
-      {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog" role="dialog" aria-modal="true">
+      {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog glass3d" role="dialog" aria-modal="true">
         <button className="social-close" onClick={()=>setEditOpen(false)}>×</button><p className="eyebrow">YOUR IDENTITY</p><h2>Редактировать профиль</h2>
         <label>Имя<input value={editName} maxLength={40} onChange={e=>setEditName(e.target.value)}/></label>
         <label>Уникальный ID<input value={editHandle} maxLength={21} onChange={e=>setEditHandle(e.target.value)}/></label>
@@ -739,7 +739,7 @@ export default function App() {
       </section>
 
       {selected && <div className="detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
-        <section className="detail-panel" role="dialog" aria-modal="true" aria-label={selected.kind === "album" ? "Альбом" : "Трек"}>
+        <section className="detail-panel glass3d" role="dialog" aria-modal="true" aria-label={selected.kind === "album" ? "Альбом" : "Трек"}>
           <button className="detail-close" type="button" onClick={() => setSelected(null)} aria-label="Закрыть">×</button>
           <Cover src={selected.cover_url} title={selected.title} className="detail-art" />
           <p className="eyebrow">{selected.kind === "album" ? "ALBUM" : "TRACK"} · UNHEARD</p>
@@ -758,11 +758,11 @@ export default function App() {
           )}
           <div className="detail-rating"><strong>{Number(selected.rating_count) ? Number(selected.average_score).toFixed(1) : "—"}</strong><span>{Number(selected.rating_count || 0)} оценок</span></div>
           <section className="rating-editor">
-            <p className="eyebrow">{selected.kind === "album" ? "ALBUM REVIEW" : "TRACK REVIEW"}</p>
+            <p className="eyebrow">МОЯ ОЦЕНКА</p>
             <h3>{selected.kind === "album" ? "Оценить альбом целиком" : "Оценить трек"}</h3>
-            <p className="rating-explainer">Пять критериев, каждый от 0 до 20 баллов.</p>
-            {["Рифмы / образы", "Структура / ритмика", "Реализация стиля", "Харизма", "Атмосфера / вайб"].map((name, index) => <label className="rating-criterion" key={name}>
-              <span>{name}<strong>{ratingValues[index]}</strong></span>
+            <p className="rating-explainer">Пять критериев · до 20 баллов за каждый.</p>
+            {["Текст", "Ритм", "Подача", "Харизма", "Атмосфера"].map((name, index) => <label className="rating-criterion" key={name}>
+              <span>{name}<strong>{ratingValues[index]}<small>/20</small></strong></span>
               <input type="range" min="0" max="20" step="1" value={ratingValues[index]} onChange={(event) => setRatingValues((values) => values.map((value, i) => i === index ? Number(event.target.value) : value))} />
             </label>)}
             <div className="rating-total"><span>Твоя оценка</span><strong>{ratingValues.reduce((sum, value) => sum + value, 0)} <small>/ 100</small></strong></div>
