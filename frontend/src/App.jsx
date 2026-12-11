@@ -2,10 +2,10 @@ import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } fr
 import { MusicPlayer } from "@/components/ui/dither-music-player";
 import { GlowCard } from "@/components/ui/spotlight-card";
 import EffortSlider from "@/components/ui/effort-slider";
-import MeshDriftBackground, { type MeshDriftColors } from "@/components/ui/mesh-drift-background";
+import MeshDriftBackground from "@/components/ui/mesh-drift-background";
 
 
-const DEFAULT_MESH_COLORS: MeshDriftColors = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
+const DEFAULT_MESH_COLORS = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
 
 const EN_UI = {
   "Профиль":"Profile","Выйти":"Sign out","Фон включён":"Background on","Фон выключен":"Background off",
@@ -165,11 +165,11 @@ export default function App() {
     try { return localStorage.getItem("unheard-mesh-enabled") !== "false"; }
     catch { return true; }
   });
-  const [backgroundColors, setBackgroundColors] = useState<MeshDriftColors>(() => {
+  const [backgroundColors, setBackgroundColors] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("unheard-mesh-colors") || "null");
       return Array.isArray(saved) && saved.length === 4 && saved.every((color) => /^#[0-9a-f]{6}$/i.test(color))
-        ? saved as MeshDriftColors : DEFAULT_MESH_COLORS;
+        ? saved : DEFAULT_MESH_COLORS;
     } catch { return DEFAULT_MESH_COLORS; }
   });
   const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
@@ -771,7 +771,7 @@ export default function App() {
           {["Глубокая тьма", "Розовый", "Коралловый", "Светлый"].map((label, index) => (
             <label className="background-color-row" key={label}>
               <span>{label}</span>
-              <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color) as MeshDriftColors)} />
+              <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color))} />
               <code>{backgroundColors[index].toUpperCase()}</code>
             </label>
           ))}
