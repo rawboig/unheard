@@ -2278,3 +2278,176 @@ button, input, textarea, select { font-family: inherit; }
     font-size: 32px !important;
   }
 }
+
+
+/* UNHEARD detail — strict minimal surface, no decorative gradients or glow. */
+.detail-backdrop {
+  background: rgba(0,0,0,.78) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel,
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d {
+  background: #101114 !important;
+  color: #f1f1f2 !important;
+  border: 1px solid #292a2e !important;
+  border-radius: 12px !important;
+  box-shadow: 0 18px 60px rgba(0,0,0,.48) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d::before,
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d::after {
+  content: none !important;
+  display: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel > * {
+  z-index: auto !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-art {
+  width: min(100%, 300px) !important;
+  margin: 0 auto 28px !important;
+  border-radius: 5px !important;
+  background: #191a1d !important;
+  box-shadow: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-art img {
+  border-radius: 5px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel > .eyebrow,
+.catalog-shell:has(.detail-backdrop) .detail-panel .rating-editor > .eyebrow,
+.catalog-shell:has(.detail-backdrop) .detail-panel .reviews-heading .eyebrow {
+  color: #777a80 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: .14em !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel > h2 {
+  margin-top: 5px !important;
+  color: #f5f5f6 !important;
+  font-size: clamp(32px, 3vw, 42px) !important;
+  font-weight: 650 !important;
+  letter-spacing: -.045em !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-artist,
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-description,
+.catalog-shell:has(.detail-backdrop) .detail-panel .player-hint,
+.catalog-shell:has(.detail-backdrop) .detail-panel .rating-explainer {
+  color: #a4a5aa !important;
+  font-size: 15px !important;
+  line-height: 1.65 !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-close {
+  width: 40px !important;
+  height: 40px !important;
+  border: 1px solid #33353a !important;
+  border-radius: 8px !important;
+  background: #17181b !important;
+  color: #d7d8db !important;
+  box-shadow: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel button:not(.effort-slider-input) {
+  font-size: 14px !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .favorite-action,
+.catalog-shell:has(.detail-backdrop) .detail-panel .album-delete-action,
+.catalog-shell:has(.detail-backdrop) .detail-panel .rating-submit {
+  min-height: 44px !important;
+  padding: 11px 17px !important;
+  border: 1px solid #3a3b40 !important;
+  border-radius: 7px !important;
+  background: #1b1c20 !important;
+  color: #ededee !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .rating-submit:hover,
+.catalog-shell:has(.detail-backdrop) .detail-panel .favorite-action:hover {
+  background: #25262b !important;
+  border-color: #55575e !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-rating {
+  border-top: 1px solid #292a2e !important;
+  color: #92949a !important;
+  font-size: 14px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .detail-rating strong {
+  color: #f1f1f2 !important;
+  font-size: 30px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .rating-editor,
+.catalog-shell:has(.detail-backdrop) .detail-panel .release-reviews,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-composer,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-card,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-card.expert {
+  border: 1px solid #292a2e !important;
+  border-radius: 9px !important;
+  background: #141518 !important;
+  box-shadow: none !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .release-reviews {
+  padding: 20px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .reviews-heading h3,
+.catalog-shell:has(.detail-backdrop) .detail-panel .rating-editor h3 {
+  color: #f0f0f1 !important;
+  font-size: 22px !important;
+  font-weight: 620 !important;
+  letter-spacing: -.03em !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-mode-switch button,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-reactions button {
+  border: 1px solid #33353a !important;
+  border-radius: 6px !important;
+  background: #191a1e !important;
+  color: #b7b8bd !important;
+  padding: 10px 12px !important;
+  font-size: 12px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-mode-switch button.active,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-reactions button.active {
+  border-color: #777a82 !important;
+  background: #292a2f !important;
+  color: #fff !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-field {
+  color: #c5c6ca !important;
+  font-size: 13px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-field input,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-field textarea {
+  border: 1px solid #33353a !important;
+  border-radius: 6px !important;
+  background: #0e0f11 !important;
+  color: #f0f0f1 !important;
+  font-size: 14px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-author-line strong,
+.catalog-shell:has(.detail-backdrop) .detail-panel .expert-review-content h4 {
+  color: #e8e8ea !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-body,
+.catalog-shell:has(.detail-backdrop) .detail-panel .expert-review-content p {
+  color: #b7b8bd !important;
+  font-size: 13px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .album-track-list button {
+  border-bottom: 1px solid #292a2e !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 14px 8px !important;
+}
+.catalog-shell:has(.detail-backdrop) .detail-panel .album-track-list button:hover {
+  background: #191a1e !important;
+}
+@media (max-width: 760px) {
+  .catalog-shell:has(.detail-backdrop) .detail-panel,
+  .catalog-shell:has(.detail-backdrop) .detail-panel.track-detail-panel {
+    width: 94vw !important;
+    height: 88dvh !important;
+    padding: 20px 16px !important;
+  }
+  .catalog-shell:has(.detail-backdrop) .detail-panel .detail-art {
+    width: min(100%, 240px) !important;
+  }
+}
