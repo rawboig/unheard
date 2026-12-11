@@ -786,3 +786,12 @@ button, input, textarea, select { font-family: inherit; }
   .catalog-shell.profile-open .artist-profile-view .card-copy { padding: 11px 2px 3px; }
   .catalog-shell.profile-open .artist-profile-view .card-meta { font-size: 7px; }
 }
+
+.catalog-shell.profile-open .profile-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+.catalog-shell.profile-open .profile-actions .profile-edit-button{margin:0}
+.catalog-shell.profile-open .profile-dashboard-button{min-height:48px;padding:0 23px;border:1px solid rgba(255,255,255,.13);border-radius:999px;background:#151518;color:#eee;font-size:13px;font-weight:750;transition:background .18s,border-color .18s}
+.catalog-shell.profile-open .profile-dashboard-button:hover{background:#202024;border-color:#ffffff35}
+.catalog-shell.profile-open .artist-stat-static{display:inline-flex;align-items:baseline;gap:7px;color:#99969e;font-size:14px}
+.catalog-shell.profile-open .artist-stat-static strong{color:#f5f4f6;font-size:18px;font-weight:850}
+.catalog-shell.profile-open .artist-stat-static span{color:#99969e}
+@media(max-width:600px){.catalog-shell.profile-open .profile-actions{width:100%;margin:0;flex-wrap:wrap}.catalog-shell.profile-open .profile-actions .profile-edit-button,.catalog-shell.profile-open .profile-dashboard-button{min-height:42px;padding:0 16px}.catalog-shell.profile-open .artist-stat-static{font-size:12px}}
