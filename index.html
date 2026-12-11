@@ -1581,6 +1581,23 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
 
   /* Living artwork ambience on the focused track screen */
+  .single-player-row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;margin-top:14px;padding:12px;border:1px solid #ffffff18;border-radius:16px;background:linear-gradient(145deg,#19191d,#111114);box-shadow:inset 0 1px #ffffff08}
+  .single-player-art{flex:0 0 48px;width:48px;height:48px;overflow:hidden;border-radius:10px;background:#25252b}
+  .single-player-art img{display:block;width:100%;height:100%;object-fit:cover}
+  .single-player-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+  .single-player-play{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0b;color:#f5f5f0}
+  .single-player-play svg{width:15px;height:15px}
+  .single-player-timeline{flex:1;min-width:0}
+  .single-player-seek{display:block;width:100%;height:4px;margin:0;border:0;border-radius:8px;appearance:none;-webkit-appearance:none;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--progress,0%),#414148 var(--progress,0%),#414148 100%);cursor:pointer}
+  .single-player-seek::-webkit-slider-thumb{width:10px;height:10px;border:0;border-radius:50%;appearance:none;-webkit-appearance:none;background:var(--accent)}
+  .single-player-times{display:flex;justify-content:space-between;margin-top:6px;color:#85858e;font-size:9px;font-variant-numeric:tabular-nums}
+  .single-player-rating{flex:0 0 auto;min-width:48px;padding-left:10px;border-left:1px solid #ffffff18;text-align:right}
+  .single-player-rating strong{display:block;color:#f5f5f0;font-size:16px;font-weight:750}
+  .single-player-rating small{display:block;margin-top:3px;color:#85858e;font-size:9px;white-space:nowrap}
+  .single-player-audio{display:none}
+  .profile-banner{position:relative}
+  .profile-banner-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+  .profile-banner>*:not(.profile-banner-video){position:relative;z-index:2}
   #track { isolation: isolate; }
   #track .uh-track-live-bg {
     position: fixed;
@@ -1682,7 +1699,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
         <div class="profile-banner" id="profile-banner">
           <div class="profile-banner-tools">
             <label class="profile-upload">Обложка
-              <input id="profile-banner-input" type="file" accept="image/*">
+              <input id="profile-banner-input" type="file" accept="image/*,video/mp4,video/quicktime,video/webm">
             </label>
           </div>
         </div>
@@ -2150,7 +2167,20 @@ nav[aria-label="Основные разделы"]{z-index:30}
     $("#album-detail-art").innerHTML=album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="">':'<div class="album-fallback">UNHEARD</div>';
     $("#album-detail-title").textContent=album.title;$("#album-detail-artist").textContent=album.artist_name;$("#album-detail-description").textContent=album.description||"";
     $("#album-detail-score").textContent=Number(album.rating_count)?Number(album.average_score).toFixed(1):"—";$("#album-detail-rating-count").textContent=Number(album.rating_count||0)+" оценок";
-    $("#album-detail-tracks").innerHTML=album.tracks.map((track,index)=>'<button class="album-track-row" type="button" data-track="'+escapeHtml(track.id)+'"><span class="album-track-number">'+(index+1)+'</span>'+cover(track,"album-track-cover")+'<span><strong>'+escapeHtml(track.title)+'</strong><small>'+escapeHtml(track.artist||album.artist_name)+'</small></span><span class="album-track-score">'+(Number(track.rating_count)?Number(track.average_score).toFixed(0):"—")+'</span></button>').join("");
+    const singleTrack=album.tracks[0];
+    $("#album-detail-tracks").innerHTML=singleTrack?'<div class="single-player-row" data-single-player="'+escapeHtml(singleTrack.id)+'"><div class="single-player-art">'+(singleTrack.cover_url?'<img src="'+escapeHtml(singleTrack.cover_url)+'" alt="">':'')+'</div><div class="single-player-main"><button class="single-player-play" type="button" aria-label="Воспроизвести" '+(!singleTrack.audio_signed_url?'disabled':'')+'><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><div class="single-player-timeline"><input class="single-player-seek" type="range" min="0" max="1000" value="0" disabled aria-label="Позиция воспроизведения"><div class="single-player-times"><span class="single-player-current">0:00</span><span class="single-player-duration">0:00</span></div></div></div><div class="single-player-rating"><strong>'+(Number(singleTrack.rating_count)?Number(singleTrack.average_score).toFixed(1):"—")+'</strong><small>'+Number(singleTrack.rating_count||0)+' оценок</small></div><audio class="single-player-audio" preload="metadata" src="'+escapeHtml(singleTrack.audio_signed_url||"")+'"></audio></div>':'';
+    if(singleTrack){
+      const row=$("#album-detail-tracks .single-player-row"),audio=row.querySelector("audio"),play=row.querySelector(".single-player-play"),seek=row.querySelector(".single-player-seek"),current=row.querySelector(".single-player-current"),duration=row.querySelector(".single-player-duration"),icon=play.querySelector("svg");
+      const time=v=>{if(!Number.isFinite(v)||v<0)return"0:00";return Math.floor(v/60)+":"+String(Math.floor(v%60)).padStart(2,"0");};
+      play.addEventListener("click",()=>audio.paused?audio.play().catch(()=>toast("Не удалось воспроизвести аудио.")):audio.pause());
+      audio.addEventListener("play",()=>{play.setAttribute("aria-label","Пауза");icon.innerHTML='<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>';});
+      audio.addEventListener("pause",()=>{play.setAttribute("aria-label","Воспроизвести");icon.innerHTML='<path d="M8 5v14l11-7z"/>';});
+      audio.addEventListener("loadedmetadata",()=>{seek.disabled=!(audio.duration>0);duration.textContent=time(audio.duration);});
+      seek.addEventListener("input",()=>{if(audio.duration>0)audio.currentTime=Number(seek.value)/1000*audio.duration;});
+      audio.addEventListener("timeupdate",()=>{if(audio.duration>0){seek.value=String(Math.round(audio.currentTime/audio.duration*1000));seek.style.setProperty("--progress",(audio.currentTime/audio.duration*100)+"%");current.textContent=time(audio.currentTime);}});
+      if(activeAudio){activeAudio.pause();activeAudio.removeAttribute("src");activeAudio.load();}
+      activeAudio=audio;
+    }
     renderAlbumCriteria([10,10,10,10,10]);$("#album-form-message").textContent="";showPage("album");
     if(unheardCurrentUser)unheardSupabase.from("album_ratings").select("rhymes,structure,style,charisma,atmosphere").eq("album_id",album.id).eq("user_id",unheardCurrentUser.id).maybeSingle().then(({data,error})=>{if(!error&&data&&currentAlbum?.id===album.id)renderAlbumCriteria([data.rhymes,data.structure,data.style,data.charisma,data.atmosphere]);});
   }
@@ -2673,9 +2703,7 @@ function renderReviews() {
     $("#profile-avatar-view").innerHTML = profileData.avatarImage
       ? `<img src="${profileData.avatarImage}" alt="Аватар профиля">`
       : escapeHtml(profileData.avatar || "U");
-    $("#profile-banner").style.backgroundImage = profileData.bannerImage
-      ? `linear-gradient(180deg,transparent,#09090b66),url("${profileData.bannerImage}")`
-      : "";
+    setProfileBannerMedia($("#profile-banner"), profileData.bannerImage);
     $("#profile-name-input").value = profileData.name;
     $("#profile-handle-input").value = profileData.handle || "";
     $("#profile-bio-input").value = profileData.bio;
@@ -2746,10 +2774,46 @@ function renderReviews() {
   let pendingProfileImageTarget = null;
   let pendingProfilePreviewUrl = null;
 
+  function isProfileVideoUrl(url){return /\.(mp4|mov|webm)(?:[?#]|$)/i.test(String(url||""));}
+  function setProfileBannerMedia(container,url){
+    if(!container)return;
+    const old=container.querySelector(".profile-banner-video");
+    if(isProfileVideoUrl(url)){
+      container.style.backgroundImage="";
+      const video=old||document.createElement("video");
+      video.className="profile-banner-video";video.autoplay=true;video.loop=true;video.muted=true;video.playsInline=true;video.setAttribute("playsinline","");
+      if(video.src!==url)video.src=url;
+      if(!old)container.insertBefore(video,container.firstChild);
+      video.play().catch(()=>{});
+    }else{
+      old?.remove();
+      container.style.backgroundImage=url?'linear-gradient(180deg,transparent,#09090b66),url("'+url+'")':"";
+    }
+  }
+  async function uploadProfileBannerVideo(file){
+    if(file.size>30*1024*1024)throw new Error("Видео должно быть не больше 30 МБ.");
+    const ext=file.type==="video/quicktime"?"mov":file.type==="video/webm"?"webm":"mp4";
+    const objectPath=unheardCurrentUser.id+"/banner."+ext;
+    const {error:uploadError}=await unheardSupabase.storage.from("profile-media").upload(objectPath,file,{upsert:true,contentType:file.type||"video/mp4",cacheControl:"31536000"});
+    if(uploadError)throw uploadError;
+    const {data}=unheardSupabase.storage.from("profile-media").getPublicUrl(objectPath);
+    const url=data?.publicUrl?data.publicUrl+"?v="+Date.now():"";
+    if(!url)throw new Error("Не удалось получить ссылку на видео.");
+    const {error}=await unheardSupabase.from("profiles").update({banner_url:url}).eq("id",unheardCurrentUser.id);
+    if(error)throw error;
+    profileData.bannerImage=url;persistProfile();renderProfile();
+  }
   async function readProfileImage(file, target) {
     if (!file) return;
     if (!unheardSupabase || !unheardCurrentUser) { $("#profile-message").textContent = "Войди в аккаунт, чтобы загрузить изображение."; return; }
-    if (!file.type.startsWith("image/")) { $("#profile-message").textContent = "Выбери файл изображения."; return; }
+    if(target==="bannerImage" && file.type.startsWith("video/")){
+      const input=$("#profile-banner-input");input.disabled=true;$("#profile-message").textContent="Загружаем Live Photo / видеообои…";
+      try{await uploadProfileBannerVideo(file);$("#profile-message").textContent="Живые обои сохранены в профиле.";}
+      catch(error){$("#profile-message").textContent="Не удалось загрузить видеообои: "+error.message;}
+      finally{input.disabled=false;input.value="";}
+      return;
+    }
+    if (!file.type.startsWith("image/")) { $("#profile-message").textContent = "Выбери изображение или видео для обложки профиля."; return; }
     if (file.size > 8 * 1024 * 1024) { $("#profile-message").textContent = "Исходное изображение должно быть не больше 8 МБ."; return; }
     const input = target === "avatarImage" ? $("#profile-avatar-file") : $("#profile-banner-input");
     input.disabled = true;
@@ -2868,9 +2932,9 @@ function renderReviews() {
   async function openPublicProfile(profile) {
     workspaceModalTitle.textContent = profile.username || "Профиль";
     Object.values(workspacePanels).forEach(node => { node.hidden = true; });
-    workspaceModalContent.innerHTML = '<div class="profile-shell"><div class="profile-banner" style="' +
-      (profile.banner_url ? 'background-image:url(&quot;' + escapeHtml(profile.banner_url) + '&quot;)' : '') +
-      '"></div><div class="profile-identity"><div class="profile-identity-row"><div class="profile-avatar-wrap"><div class="profile-avatar-large">' +
+    const publicBanner = profile.banner_url && isProfileVideoUrl(profile.banner_url) ? '<video class="profile-banner-video" autoplay muted loop playsinline src="' + escapeHtml(profile.banner_url) + '"></video>' : '';
+    const publicBannerStyle = profile.banner_url && !isProfileVideoUrl(profile.banner_url) ? 'background-image:url(&quot;' + escapeHtml(profile.banner_url) + '&quot;)' : '';
+    workspaceModalContent.innerHTML = '<div class="profile-shell"><div class="profile-banner" style="' + publicBannerStyle + '">' + publicBanner + '</div><div class="profile-identity"><div class="profile-identity-row"><div class="profile-avatar-wrap"><div class="profile-avatar-large">
       (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="">' : 'U') +
       '</div></div><div class="profile-name-block"><h2>' + escapeHtml(profile.username || "Artist") +
       '</h2><div class="profile-handle">@' + escapeHtml(profile.handle || "") +
