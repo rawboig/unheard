@@ -14,10 +14,11 @@ function Cover({ src, title, className = "" }) {
   );
 }
 
-function ReleaseCard({ item, album, onOpen }) {
+function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
   const score = Number(item.average_score || 0);
   const count = Number(item.rating_count || 0);
   return (
+    <div className="release-card-shell">
     <button className={`release-card ${album ? "album-card" : ""}`} onClick={() => onOpen(item)} type="button">
       <div className="card-art-wrap">
         {album && <><span className="album-back album-back-one" /><span className="album-back album-back-two" /></>}
@@ -36,6 +37,8 @@ function ReleaseCard({ item, album, onOpen }) {
         </div>
       </div>
     </button>
+    {album && isCeo && <button type="button" className="release-card-delete" title="Удалить альбом" aria-label={`Удалить альбом ${item.title}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onDelete?.(item); }}>×</button>}
+    </div>
   );
 }
 
@@ -203,10 +206,10 @@ export default function App() {
     setFavoriteIds((ids) => exists ? ids.filter((value) => value !== id) : [...ids, id]);
   }
 
-  async function deleteAlbum() {
-    if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || selected?.kind !== "album") return;
-    if (!window.confirm("Удалить альбом «" + selected.title + "» и все его треки? Это действие нельзя отменить.")) return;
-    const target = selected;
+  async function deleteAlbumById(album) {
+    if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || !album) return;
+    const target = albums.find((row) => String(row.id) === String(album.id)) || album;
+    if (!window.confirm("Удалить альбом «" + target.title + "» и все его треки? Это действие нельзя отменить.")) return;
     const paths = [...new Set((target.tracks || []).flatMap((track) => [track.audio_path, track.cover_path]).filter(Boolean))];
     try {
       const { error } = await supabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
@@ -219,9 +222,38 @@ export default function App() {
       const removed = new Set((target.tracks || []).map((track) => String(track.id)));
       setAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
       setTracks((rows) => rows.filter((row) => !removed.has(String(row.id))));
-      setSelected(null);
+      setProfileAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
+      if (selected?.kind === "album" && String(selected.id) === String(target.id)) setSelected(null);
       setAuthMessage("Альбом удалён." + warning);
     } catch (e) { setAuthMessage("Не удалось удалить альбом: " + e.message); }
+  }
+
+  async function deleteAlbum() { return deleteAlbumById(selected); }
+
+  async function deleteTrack() {
+    if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || selected?.kind !== "track") return;
+    const target = selected;
+    if (!window.confirm("Удалить трек «" + target.title + "» без возможности восстановления?")) return;
+    try {
+      const { data, error } = await supabase.from("tracks").delete().eq("id", target.id).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("База не подтвердила удаление. Проверь CEO-права и SQL-миграцию.");
+      const paths = [target.audio_path, target.cover_path].filter(Boolean);
+      let warning = "";
+      if (paths.length) {
+        const { error: storageError } = await supabase.storage.from("track-files").remove(paths);
+        if (storageError) warning = " Файлы в хранилище не удалены: " + storageError.message;
+      }
+      if (String(playerTrack?.id) === String(target.id)) {
+        if (audioRef.current) { audioRef.current.pause(); audioRef.current.removeAttribute("src"); audioRef.current.load(); }
+        setPlayerTrack(null); setPlayerPlaying(false);
+      }
+      setTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
+      setProfileTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
+      setFavoriteIds((rows) => rows.filter((id) => id !== String(target.id)));
+      setSelected(null);
+      setAuthMessage("Трек удалён." + warning);
+    } catch (e) { setAuthMessage("Не удалось удалить трек: " + e.message); }
   }
 
   async function submitRating() {
@@ -633,7 +665,7 @@ export default function App() {
         <div className="artist-stats"><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
         {Number(viewedProfile.iq || 0) > 0 && <div className="artist-iq"><span>UNHEARD IQ</span><strong>{Number(viewedProfile.iq).toLocaleString("ru-RU")} IQ</strong></div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
-        {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
+        {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
       </section>}
       {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog" role="dialog" aria-modal="true">
         <button className="social-close" onClick={()=>setEditOpen(false)}>×</button><p className="eyebrow">YOUR IDENTITY</p><h2>Редактировать профиль</h2>
@@ -669,7 +701,7 @@ export default function App() {
         {!loading && error && <div className="state-message error-state">{error}</div>}
         {!loading && !error && viewAlbums.length + viewTracks.length === 0 && <div className="state-message">{activeView === "favorites" ? "Ты ещё не добавил треки в избранное." : activeView === "top" ? "Рейтинг появится после первых оценок сообщества." : query ? "По этому запросу ничего не найдено." : "Пока нет опубликованных релизов."}</div>}
         <div className="release-grid">
-          {viewAlbums.map((album) => <ReleaseCard key={`album-${album.id}`} item={album} album onOpen={(item) => openItem(item, true)} />)}
+          {viewAlbums.map((album) => <ReleaseCard key={`album-${album.id}`} item={album} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={(item) => openItem(item, true)} />)}
           {viewTracks.map((track) => <ReleaseCard key={`track-${track.id}`} item={track} onOpen={(item) => openItem(item).catch((e) => setError(e.message))} />)}
         </div>
       </section>
@@ -683,6 +715,7 @@ export default function App() {
           <p className="detail-artist">{selected.artist_name || selected.artist}</p>
           {selected.kind === "track" && <button type="button" className="favorite-action" onClick={() => toggleFavorite(selected)}>{favoriteIds.includes(String(selected.id)) ? "♥ В избранном" : "♡ В избранное"}</button>}
           {selected.kind === "album" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteAlbum}>Удалить альбом</button>}
+          {selected.kind === "track" && profile?.roles?.includes("ceo") && <button type="button" className="album-delete-action" onClick={deleteTrack}>Удалить трек</button>}
           {selected.description && <p className="detail-description">{selected.description}</p>}
           {selected.kind === "track" ? (
             <p className="player-hint">{selected.audioUrl ? (listenUnlocked ? "Прослушивание подтверждено — оценка открыта." : "Продолжай слушать: для оценки нужно 30 секунд. Прослушано " + listenedSeconds + " из 30 секунд.") : "Аудиофайл пока недоступен."}</p>
