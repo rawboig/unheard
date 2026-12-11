@@ -2029,7 +2029,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
   function renderReleases(genre = activeGenre) {
     activeGenre = genre;
     const filtered = tracks.filter((track) => (genre === "Все" || track.genre === genre) && (!homeSearchQuery || [track.title, track.artist, track.genre].join(" ").toLocaleLowerCase().includes(homeSearchQuery)));
-    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть релиз '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">'+"СИНГЛ"+' · '+album.tracks.length+' ТРЕК(А/ОВ)</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок альбома</span></div></div></article>').join("");
+    const albumCards=albums.filter(album=>!homeSearchQuery||(album.title+" "+album.artist_name).toLocaleLowerCase().includes(homeSearchQuery)).map(album=>'<article class="release album-release" data-album="'+album.id+'" role="button" tabindex="0" aria-label="Открыть релиз '+escapeHtml(album.title)+'"><div class="album-stack">'+(album.cover_url?'<img src="'+escapeHtml(album.cover_url)+'" alt="" loading="lazy">':'<b>UH</b>')+'</div><div class="release-body"><span class="album-kicker">'+"СИНГЛ"+' · '+album.tracks.length+' ТРЕК(А/ОВ)</span><div class="release-title">'+escapeHtml(album.title)+'</div><p class="artist">'+escapeHtml(album.artist_name)+'</p><div class="scores"><span class="score '+(Number(album.rating_count)?"filled":"")+'">'+(Number(album.rating_count)?Number(album.average_score).toFixed(0):"—")+'</span><span class="score-caption">'+Number(album.rating_count||0)+' оценок сингла</span></div></div></article>').join("");
     $("#releases").innerHTML = albumCards + filtered.map((track) => `
       <article class="release" data-track="${track.id}" role="button" tabindex="0" aria-label="Открыть трек ${escapeHtml(track.title)}">
         ${cover(track)}
@@ -2133,7 +2133,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
     let {data,error}=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
     if(error && (error.code==="42703" || /release_type|schema cache/i.test(error.message||""))){
       const fallback=await unheardSupabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("status","approved").order("created_at",{ascending:false});
-      if(!fallback.error){data=(fallback.data||[]).map(album=>({...album,release_type:"album"}));error=null;}
+      if(!fallback.error){data=(fallback.data||[]).map(album=>({...album,release_type:"single"}));error=null;}
     }
     if(error){console.warn("UNHEARD albums:",error.message);return;}
     const raw=(data||[]).map(album=>({...album,tracks:(album.album_tracks||[]).sort((a,b)=>a.position-b.position).map(row=>row.tracks).filter(Boolean)}));
@@ -2449,7 +2449,7 @@ function renderReviews() {
     const values=[...document.querySelectorAll("[data-album-criterion]")].map(input=>Number(input.value));$("#album-submit-rating").disabled=true;$("#album-form-message").textContent="Сохраняем оценку…";
     const {error}=await unheardSupabase.from("album_ratings").upsert({album_id:currentAlbum.id,user_id:unheardCurrentUser.id,rhymes:values[0],structure:values[1],style:values[2],charisma:values[3],atmosphere:values[4]},{onConflict:"album_id,user_id"});
     $("#album-submit-rating").disabled=false;if(error){$("#album-form-message").textContent="Не удалось сохранить: "+error.message;return;}
-    $("#album-form-message").textContent="Оценка альбома сохранена отдельно от оценок треков.";await loadPublicAlbums();currentAlbum=albums.find(album=>String(album.id)===String(currentAlbum.id))||currentAlbum;
+    $("#album-form-message").textContent="Оценка сингла сохранена.";await loadPublicAlbums();currentAlbum=albums.find(album=>String(album.id)===String(currentAlbum.id))||currentAlbum;
     $("#album-detail-score").textContent=Number(currentAlbum.average_score).toFixed(1);$("#album-detail-rating-count").textContent=currentAlbum.rating_count+" оценок";
   });
 
@@ -3188,7 +3188,7 @@ function renderReviews() {
   async function moderateAlbum(id,decision) {
     const noteNode=document.querySelector('[data-album-note="'+id+'"]');
     const {error}=await unheardSupabase.rpc("review_album_submission",{p_album_id:id,p_decision:decision,p_note:(noteNode?.value||"").trim()||null});
-    if(error){toast("Не удалось изменить статус альбома: "+error.message);return;}
+    if(error){toast("Не удалось изменить статус сингла: "+error.message);return;}
     await Promise.all([loadPublicTracks(),loadPublicAlbums(),loadMySubmissions(),loadModerationQueue()]);
     toast(decision==="approve"?"Релиз и все его треки опубликованы.":"Релиз и все его треки отклонены.");
   }
