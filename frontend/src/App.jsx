@@ -49,6 +49,8 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("Все");
   const [activeView, setActiveView] = useState("discover");
+  const [topType, setTopType] = useState("tracks");
+  const [topPeriod, setTopPeriod] = useState("week");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
@@ -523,9 +525,11 @@ export default function App() {
   const visibleAlbums = useMemo(() => albums.filter((album) =>
     !query || [album.title, album.artist_name, album.description].join(" ").toLocaleLowerCase().includes(query.toLocaleLowerCase())
   ), [albums, query]);
-  const topTracks = useMemo(() => [...tracks].filter((track) => Number(track.rating_count) > 0).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [tracks]);
-  const viewTracks = activeView === "favorites" ? tracks.filter((track) => favoriteIds.includes(String(track.id))) : activeView === "top" ? topTracks : visibleTracks;
-  const viewAlbums = activeView === "top" ? [...albums].filter((album) => Number(album.rating_count) > 0).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)) : activeView === "favorites" ? [] : visibleAlbums;
+  const topCutoff = topPeriod === "week" ? Date.now() - 7 * 86400000 : topPeriod === "month" ? Date.now() - 30 * 86400000 : 0;
+  const rankedTracks = useMemo(() => [...tracks].filter((track) => Number(track.rating_count) > 0 && (!topCutoff || new Date(track.created_at).getTime() >= topCutoff)).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [tracks, topCutoff]);
+  const rankedAlbums = useMemo(() => [...albums].filter((album) => Number(album.rating_count) > 0 && (!topCutoff || new Date(album.created_at).getTime() >= topCutoff)).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [albums, topCutoff]);
+  const viewTracks = activeView === "favorites" ? tracks.filter((track) => favoriteIds.includes(String(track.id))) : activeView === "top" ? (topType === "tracks" ? rankedTracks : []) : visibleTracks;
+  const viewAlbums = activeView === "top" ? (topType === "albums" ? rankedAlbums : []) : activeView === "favorites" ? [] : visibleAlbums;
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -685,6 +689,17 @@ export default function App() {
         <div className="release-total"><strong>{tracks.length + albums.length}</strong><span>РЕЛИЗОВ</span></div>
       </section>
 
+      {activeView === "top" && <div className="top-controls">
+        <div className="top-filter-group" aria-label="Тип рейтинга">
+          <button type="button" className={topType === "tracks" ? "active" : ""} onClick={() => setTopType("tracks")}>Треки</button>
+          <button type="button" className={topType === "albums" ? "active" : ""} onClick={() => setTopType("albums")}>Альбомы</button>
+        </div>
+        <div className="top-filter-group top-period-group" aria-label="Период рейтинга">
+          <button type="button" className={topPeriod === "week" ? "active" : ""} onClick={() => setTopPeriod("week")}>Неделя</button>
+          <button type="button" className={topPeriod === "month" ? "active" : ""} onClick={() => setTopPeriod("month")}>Месяц</button>
+          <button type="button" className={topPeriod === "all" ? "active" : ""} onClick={() => setTopPeriod("all")}>Всё время</button>
+        </div>
+      </div>}
       {activeView === "discover" && <label className="search-box">
         <span aria-hidden="true">⌕</span>
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск треков, альбомов и артистов…" />
