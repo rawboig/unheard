@@ -275,10 +275,10 @@ function extractArtworkPalette(image) {
     .map(([r, g, b]) => "#" + toHex(r) + toHex(g) + toHex(b).toUpperCase());
 }
 
-function Cover({ src, title, className = "" }) {
+function Cover({ src, title, className = "", priority = false }) {
   return (
     <div className={`artwork ${className}`}>
-      {src ? <img src={src} alt={`Обложка: ${title}`} loading="lazy" decoding="async" /> : <span>{(title || "UH").slice(0, 2).toUpperCase()}</span>}
+      {src ? <img src={src} alt={`Обложка: ${title}`} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding={priority ? "sync" : "async"} /> : <span>{(title || "UH").slice(0, 2).toUpperCase()}</span>}
     </div>
   );
 }
@@ -1403,7 +1403,7 @@ export default function App() {
       {selected && <div className="detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
         <section className="detail-panel glass3d" role="dialog" aria-modal="true" aria-label={selected.kind === "album" ? "Альбом" : "Трек"}>
           <button className="detail-close" type="button" onClick={() => setSelected(null)} aria-label="Закрыть">×</button>
-          <Cover src={selected.cover_url} title={selected.title} className="detail-art" />
+          <Cover src={selected.cover_url} title={selected.title} className="detail-art" priority />
           <p className="eyebrow">{selected.kind === "album" ? "ALBUM" : "TRACK"} · UNHEARD</p>
           <h2>{selected.title}</h2>
           <p className="detail-artist">{selected.artist_name || selected.artist}</p>
