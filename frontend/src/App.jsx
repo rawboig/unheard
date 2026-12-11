@@ -9,7 +9,7 @@ const DEFAULT_MESH_COLORS = ["#12000A", "#E63976", "#FF9770", "#FFECD1"];
 
 const EN_UI = {
   "Профиль":"Profile","Выйти":"Sign out","Фон включён":"Background on","Фон выключен":"Background off",
-  "Настройки фона":"Background settings","Показывать фон":"Show background","Цвета фона":"Background colors",
+  "Настройки фона":"Background settings","Сменить язык":"Switch language","Показывать фон":"Show background","Цвета фона":"Background colors",
   "Глубокая тьма":"Deep base","Розовый":"Rose","Коралловый":"Coral","Светлый":"Highlight",
   "Сбросить цвета":"Reset colors","Слушать":"Discover","Избранное":"Favorites","Топ":"Top",
   "подписчиков":"followers","подписок":"following","Профиль UNHEARD":"UNHEARD profile",
@@ -61,7 +61,7 @@ const EN_UI = {
   "Изображение должно быть не больше 8 МБ.":"Image must be no larger than 8 MB.",
   "Не удалось обработать изображение.":"Could not process the image.","Изображение профиля обновлено.":"Profile image updated.",
   "Не удалось загрузить изображение.":"Could not upload the image.","Сессия не подтверждена. Войди снова.":"Session not verified. Please sign in again.",
-  "Сначала войди в аккаунт.":"Sign in first.","Сначала войди в аккаунт.":"Sign in first.",
+  "Сначала войди в аккаунт.":"Sign in first.",
   "Выбери аудиофайл.":"Choose an audio file.","Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG и OPUS.":"Supported formats: MP3, FLAC, WAV, M4A, AAC, OGG and OPUS.",
   "Аудиофайл больше 20 МБ.":"Audio file exceeds 20 MB.","Обложка должна быть изображением до 5 МБ.":"Artwork must be an image up to 5 MB.",
   "Заполни название и исполнителя.":"Enter a track title and artist.","Проверяем сессию…":"Verifying session…",
@@ -71,9 +71,44 @@ const EN_UI = {
   "Трек опубликован.":"Track published.","Трек отклонён.":"Track rejected.",
   "Альбом опубликован.":"Album published.","Альбом отклонён.":"Album rejected.",
   "Не удалось сохранить профиль.":"Could not save profile.","Загружаем портфолио…":"Loading portfolio…",
-  "РЕЛИЗОВ":"RELEASES","оценок":"ratings","Пока без оценок":"Not rated yet","Оценки":"Ratings",
+  "оценок":"ratings","Пока без оценок":"Not rated yet","Оценки":"Ratings",
   "Музыка, которую ещё не услышали.":"Music that hasn't been heard yet."
 };
+
+
+Object.assign(EN_UI, {
+  "Все":"All","Артист":"Artist","Закрыть":"Close","Период рейтинга":"Rating period","Тип рейтинга":"Rating type",
+  "Уровень":"Level","УРОВЕНЬ ":"LEVEL ","треков":"tracks","Сначала войди в аккаунт.":"Sign in first.",
+  "Войди в аккаунт, чтобы открыть студию.":"Sign in to open the artist studio.",
+  "Войди в аккаунт, чтобы сохранять избранное.":"Sign in to save favorites.",
+  "Войди в аккаунт, чтобы сохранить оценку.":"Sign in to save your rating.",
+  "Имя профиля не может быть пустым.":"Profile name cannot be empty.",
+  "Пользователь не найден.":"User not found.","Не удалось загрузить каталог.":"Could not load the catalog.",
+  "Не удалось загрузить профиль.":"Could not load the profile.","Не удалось загрузить список.":"Could not load the list.",
+  "Не удалось изменить подписку.":"Could not update the follow state.",
+  "Не удалось обработать обложку.":"Could not process the artwork.",
+  "База не подтвердила привязку аудио.":"The database did not confirm the audio attachment.",
+  "База не подтвердила удаление. Проверь CEO-права и SQL-миграцию.":"The database did not confirm deletion. Check CEO permissions and the SQL migration.",
+  "Не соответствует правилам публикации.":"Does not meet the publishing guidelines.",
+  "Трек отправлен, но список заявок не обновился: ":"The track was submitted, but the submissions list did not refresh: ",
+  "Не удалось изменить статус альбома: ":"Could not update album status: ",
+  "Не удалось изменить статус: ":"Could not update status: ",
+  "Не удалось загрузить профиль: ":"Could not load profile: ",
+  "Не удалось загрузить список: ":"Could not load list: ",
+  "Не удалось загрузить каталог: ":"Could not load catalog: ",
+  "Не удалось удалить альбом: ":"Could not delete album: ",
+  "Не удалось удалить трек: ":"Could not delete track: ",
+  "Не удалось создать код Telegram: ":"Could not create Telegram code: ",
+  "Не удалось отправить трек: ":"Could not submit the track: ",
+  "Не удалось изменить подписку: ":"Could not update follow status: ",
+  "Изображение профиля обновлено.":"Profile image updated.",
+  "Сервер не передал публичные настройки Supabase.":"The server did not provide public Supabase settings.",
+  "Не удалось получить настройки сервера (HTTP ":"Could not get server settings (HTTP ",
+  "удалено из базы, но файлы не удалены: ":"was deleted from the database, but the files were not removed: ",
+  "Файлы в хранилище не удалены: ":"Storage files were not removed: ",
+  "Подтверди почту, затем войди.":"Confirm your email, then sign in.",
+  "До уровня ":"To level "
+});
 
 function translateUiText(value, language) {
   if (language !== "en" || typeof value !== "string") return value;
@@ -91,6 +126,23 @@ function translateUiText(value, language) {
   match = value.match(/^Обложка: (.+)$/);
   if (match) return `Cover: ${match[1]}`;
   if (value.startsWith("Не удалось сохранить оценку: ")) return "Could not save rating: " + value.slice("Не удалось сохранить оценку: ".length);
+  const prefixes = [
+    ["Не удалось удалить альбом: ", "Could not delete album: "],
+    ["Не удалось удалить трек: ", "Could not delete track: "],
+    ["Не удалось изменить статус альбома: ", "Could not update album status: "],
+    ["Не удалось изменить статус: ", "Could not update status: "],
+    ["Не удалось создать код Telegram: ", "Could not create Telegram code: "],
+    ["Не удалось отправить трек: ", "Could not submit track: "],
+    ["Не удалось загрузить профиль: ", "Could not load profile: "],
+    ["Не удалось загрузить список: ", "Could not load list: "],
+    ["Не удалось загрузить каталог: ", "Could not load catalog: "],
+    ["Не удалось изменить подписку: ", "Could not update follow status: "],
+    ["Трек отправлен, но список заявок не обновился: ", "Track submitted, but the submissions list did not refresh: "],
+    ["Не удалось получить настройки сервера (HTTP ", "Could not get server settings (HTTP "]
+  ];
+  for (const [prefix, translated] of prefixes) {
+    if (value.startsWith(prefix)) return translated + value.slice(prefix.length);
+  }
   if (value.startsWith("Не удалось обновить избранное: ")) return "Could not update favorites: " + value.slice("Не удалось обновить избранное: ".length);
   return value;
 }
@@ -748,7 +800,7 @@ export default function App() {
           <button className="header-tool-button" type="button" onClick={() => setBackgroundSettingsOpen((open) => !open)} aria-expanded={backgroundSettingsOpen} aria-label="Настройки фона">
             {backgroundEnabled ? "Фон включён" : "Фон выключен"}
           </button>
-          <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label="Switch language">
+          <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label="Сменить язык">
             {language === "ru" ? "EN" : "RU"}
           </button>
         </div>
@@ -847,7 +899,7 @@ export default function App() {
         <div className="artist-stats"><div className="artist-stat-static"><strong>{profileTracks.length+profileAlbums.length}</strong><span>релизов</span></div><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
         {(viewedProfile.roles?.length > 0 || iqValue > 0) && <div className="artist-status-panel">
           {viewedProfile.roles?.length > 0 && <div className="artist-role-list">{viewedProfile.roles.map(role => <span className={role === "ceo" ? "artist-role ceo" : "artist-role"} key={role}>{roleLabels[role] || role}</span>)}</div>}
-          {iqValue > 0 && <div className="artist-iq"><div className="artist-iq-head"><span>UNHEARD IQ · УРОВЕНЬ {iqLevel}</span><strong>{iqValue.toLocaleString("ru-RU")} IQ</strong></div><div className="artist-iq-track"><span style={{width: iqProgress + "%"}} /></div><small>{iqLevel >= 10 ? "Максимальный уровень" : "До уровня " + (iqLevel + 1) + " · " + Math.max(0, iqCeiling - iqValue).toLocaleString("ru-RU") + " IQ"}</small></div>}
+          {iqValue > 0 && <div className="artist-iq"><div className="artist-iq-head"><span>UNHEARD IQ · УРОВЕНЬ {iqLevel}</span><strong>{iqValue.toLocaleString(language === "en" ? "en-US" : "ru-RU")} IQ</strong></div><div className="artist-iq-track"><span style={{width: iqProgress + "%"}} /></div><small>{iqLevel >= 10 ? "Максимальный уровень" : "До уровня " + (iqLevel + 1) + " · " + Math.max(0, iqCeiling - iqValue).toLocaleString(language === "en" ? "en-US" : "ru-RU") + " IQ"}</small></div>}
         </div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
         {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album isCeo={profile?.roles?.includes("ceo")} onDelete={deleteAlbumById} onOpen={x=>openItem(x,true)} language={language}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))} language={language}/>)}</div>}
