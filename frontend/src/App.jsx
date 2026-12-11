@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MusicPlayer } from "@/components/ui/dither-music-player";
+import { GlowCard } from "@/components/ui/spotlight-card";
 
 function Cover({ src, title, className = "" }) {
   return (
@@ -14,24 +15,31 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
   const count = Number(item.rating_count || 0);
   return (
     <div className="release-card-shell">
-    <button className={`release-card ${album ? "album-card" : ""}`} onClick={() => onOpen(item)} type="button">
-      <div className="card-art-wrap">
-        {album && <><span className="album-back album-back-one" /><span className="album-back album-back-two" /></>}
-        <Cover src={item.cover_url} title={item.title} />
-        {album && <span className="album-stamp">ALBUM · {item.tracks?.length || 0} TRACKS</span>}
-      </div>
-      <div className="card-copy">
-        <div className="card-title-row">
-          <h2>{item.title}</h2>
-          <span className={`card-score ${count ? "has-score" : ""}`}>{count ? score.toFixed(1) : "—"}</span>
-        </div>
-        <p className="card-artist">{item.artist_name || item.artist || "UNHEARD artist"}{item.feat ? ` feat. ${item.feat}` : ""}</p>
-        <div className="card-meta">
-          <span>{album ? "АЛЬБОМ" : item.genre || "ТРЕК"}</span>
-          <span>{count ? `${count} оценок` : "Пока без оценок"}</span>
-        </div>
-      </div>
-    </button>
+      <GlowCard
+        customSize
+        width="100%"
+        glowColor={album ? "purple" : "blue"}
+        className="spotlight-card spotlight-release-card !block !p-[3px] !gap-0 !shadow-none !backdrop-blur-0"
+      >
+        <button className={`release-card ${album ? "album-card" : ""}`} onClick={() => onOpen(item)} type="button">
+          <div className="card-art-wrap">
+            {album && <><span className="album-back album-back-one" /><span className="album-back album-back-two" /></>}
+            <Cover src={item.cover_url} title={item.title} />
+            {album && <span className="album-stamp">ALBUM · {item.tracks?.length || 0} TRACKS</span>}
+          </div>
+          <div className="card-copy">
+            <div className="card-title-row">
+              <h2>{item.title}</h2>
+              <span className={`card-score ${count ? "has-score" : ""}`}>{count ? score.toFixed(1) : "—"}</span>
+            </div>
+            <p className="card-artist">{item.artist_name || item.artist || "UNHEARD artist"}{item.feat ? ` feat. ${item.feat}` : ""}</p>
+            <div className="card-meta">
+              <span>{album ? "АЛЬБОМ" : item.genre || "ТРЕК"}</span>
+              <span>{count ? `${count} оценок` : "Пока без оценок"}</span>
+            </div>
+          </div>
+        </button>
+      </GlowCard>
     {album && isCeo && <button type="button" className="release-card-delete" title="Удалить альбом" aria-label={`Удалить альбом ${item.title}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onDelete?.(item); }}>×</button>}
     </div>
   );
