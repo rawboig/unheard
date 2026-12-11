@@ -61,6 +61,7 @@ const GlowCard: React.FC<GlowCardProps> = ({
   return (
     <div
       ref={cardRef}
+      onPointerEnter={updateSpotlight}
       onPointerMove={updateSpotlight}
       onPointerLeave={clearSpotlight}
       style={styles}
