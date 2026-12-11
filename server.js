@@ -76,7 +76,7 @@ async function updateBot(u){
  }
  if(!s||s.userId!==account.user_id){await say(chat,"Отправь от 1 до 30 аудиофайлов, затем /done.");return;}
  if(s.step==="collect"){await say(chat,"Файлы приняты: "+s.audios.length+". Отправляй ещё или напиши /done.");}
- else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название альбома.");return;}s.title=text;s.step="description";await say(chat,"Описание релиза или /skip.");}
+ else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название релиза.");return;}s.title=text;s.step="description";await say(chat,"Описание релиза или /skip.");}
  else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="genre";await say(chat,"Жанр релиза или /skip.");}
  else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку релиза фото или /skip.");}
  else if(s.step==="cover"){
