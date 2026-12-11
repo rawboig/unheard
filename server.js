@@ -84,11 +84,11 @@ async function updateBot(u){
   else if(text!=="/skip"){await say(chat,"Пришли фото обложки или /skip.");return;}
   s.embeddedArtist=s.audios.find(a=>a.performer)?.performer||"";
   s.step="artist_choice";
-  await say(chat,"Какое имя исполнителя указать у релиза и треков?\\n1 — из метаданных аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если указано)")+"\\n2 — ник из профиля UNHEARD\\n3 — свой вариант (пришли следующим сообщением).");
+  await say(chat,"Как указать исполнителя?\\n\\n1. Ник из профиля UNHEARD\\n2. Имя из аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если есть)")+"\\n3. Указать своё имя\\n\\nОтправь номер варианта.");
  }
  else if(s.step==="artist_choice"){
-  if(text==="1"){if(!s.embeddedArtist){await say(chat,"В метаданных файлов не найден исполнитель. Выбери 2 или 3.");return;}s.artistName=s.embeddedArtist;}
-  else if(text==="2"){const p=await profile(s.userId);s.artistName=clean(p.username||p.handle||"UNHEARD artist",80);}
+  if(text==="1"){const p=await profile(s.userId);s.artistName=clean(p.username||p.handle||"UNHEARD artist",80);}
+  else if(text==="2"){if(!s.embeddedArtist){await say(chat,"В аудиофайлах не найдено имя исполнителя. Выбери 1 или 3.");return;}s.artistName=s.embeddedArtist;}
   else if(text==="3"){s.step="artist_custom";await say(chat,"Напиши ник исполнителя.");return;}
   else {await say(chat,"Ответь цифрой 1, 2 или 3.");return;}
   s.step="sending";await say(chat,"Загружаю "+s.audios.length+" трек(а/ов) как "+({single:"сингл",multi_single:"multi-single",ep:"EP",album:"альбом"}[s.releaseType])+" и отправляю релиз целиком на модерацию…");
