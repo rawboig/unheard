@@ -2057,3 +2057,150 @@ button, input, textarea, select { font-family: inherit; }
   .review-reactions { gap:5px; }
   .review-reactions button { padding:7px 8px; font-size:8px; }
 }
+
+
+/* Track detail window — centered 80% viewport, using the original UNHEARD glass3d surface. */
+.detail-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  background: rgba(3, 5, 9, .42) !important;
+  -webkit-backdrop-filter: blur(13px) brightness(.88) !important;
+  backdrop-filter: blur(13px) brightness(.88) !important;
+}
+
+.catalog-shell:has(.detail-backdrop) .detail-panel,
+.catalog-shell:has(.detail-backdrop) .detail-panel.track-detail-panel {
+  box-sizing: border-box !important;
+  display: block !important;
+  width: 80vw !important;
+  height: 80vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 30px !important;
+  position: relative !important;
+  transform: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  isolation: isolate;
+  border: 1px solid rgba(190, 231, 238, .28) !important;
+  border-radius: 20px !important;
+  background: rgba(10, 14, 20, .24) !important;
+  box-shadow:
+    0 0 0 .75px rgba(205, 231, 238, .08),
+    0 22px 72px rgba(0, 0, 0, .34),
+    inset 0 1px 0 rgba(255,255,255,.10),
+    inset 1px 0 0 rgba(220,237,246,.045) !important;
+  --filter-glass3d: blur(13px) brightness(1) saturate(1);
+  --color-glass3d: transparent;
+  --noise-glass3d: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.catalog-shell:has(.detail-backdrop) .detail-panel::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Re-enable the supplied glass3d refraction and inner edge on the dialog itself. */
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d::before {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 3 !important;
+  pointer-events: none !important;
+  border-radius: inherit !important;
+  overflow: hidden !important;
+  -webkit-backdrop-filter: var(--filter-glass3d) !important;
+  backdrop-filter: var(--filter-glass3d) !important;
+  background-color: var(--color-glass3d) !important;
+  background-image: var(--noise-glass3d) !important;
+  background-size: 100px !important;
+  background-repeat: repeat !important;
+}
+
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 5 !important;
+  pointer-events: none !important;
+  border-radius: inherit !important;
+  overflow: hidden !important;
+  box-shadow:
+    inset 2px 2px 1px -3px hsl(205 20% 96% / .78),
+    inset 4px 4px 2px -6px hsl(205 20% 96% / .34),
+    inset 1.5px 1.5px 1.5px -.75px hsl(205 20% 96% / .18),
+    inset 1.5px 1.5px .25px hsl(205 20% 96% / .045),
+    inset 0 0 .25px .5px hsl(205 20% 96% / .05) !important;
+}
+
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d > * {
+  position: relative;
+  z-index: 6;
+}
+
+.catalog-shell:has(.detail-backdrop) .detail-panel.glass3d > .detail-close {
+  position: sticky !important;
+  float: right;
+  top: 0;
+  right: 0;
+  z-index: 8 !important;
+  margin: -8px -8px 0 12px;
+}
+
+/* Nested review surfaces are content, not full-height glass dialogs. */
+.catalog-shell:has(.detail-backdrop) .detail-panel .release-reviews.glass3d,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-card.glass3d {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+.catalog-shell:has(.detail-backdrop) .detail-panel .release-reviews.glass3d::before,
+.catalog-shell:has(.detail-backdrop) .detail-panel .release-reviews.glass3d::after,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-card.glass3d::before,
+.catalog-shell:has(.detail-backdrop) .detail-panel .review-card.glass3d::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Keep the player dock independent; it no longer pushes the track window off-centre. */
+.catalog-shell:has(.detail-backdrop) .unheard-player-dock {
+  top: auto !important;
+  right: 16px !important;
+  bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  left: auto !important;
+  width: min(300px, calc(100vw - 32px)) !important;
+  transform: none !important;
+}
+
+@media (max-width: 760px) {
+  .catalog-shell:has(.detail-backdrop) .detail-panel,
+  .catalog-shell:has(.detail-backdrop) .detail-panel.track-detail-panel {
+    width: 92vw !important;
+    height: 82dvh !important;
+    padding: 20px 16px !important;
+    border-radius: 16px !important;
+  }
+  .catalog-shell:has(.detail-backdrop) .unheard-player-dock {
+    right: 10px !important;
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
+    width: min(260px, calc(100vw - 20px)) !important;
+  }
+}
