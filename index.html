@@ -1537,20 +1537,20 @@ nav[aria-label="Основные разделы"]{z-index:30}
     padding: 14px;
     border: 1px solid #ffffff1b;
     border-radius: 17px;
-    background: linear-gradient(145deg,#25262a 0%,#17181b 55%,#111114 100%);
-    box-shadow: inset 0 1px #ffffff0b, 0 12px 30px #0004;
+    position: relative;
+    background: linear-gradient(145deg,rgba(37,38,42,.74) 0%,rgba(23,24,27,.68) 55%,rgba(17,17,20,.78) 100%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+    backdrop-filter: blur(20px) saturate(135%);
+    box-shadow: inset 0 1px #ffffff0b, 0 12px 30px #0004, 0 0 46px #ffffff08;
   }
-  #track .uh-player-top { gap: 13px; }
-  #track .uh-player-cover {
-    flex-basis: 68px;
-    width: 68px;
-    height: 68px;
-    border: 1px solid #ffffff20;
-    border-radius: 12px;
-    box-shadow: 0 5px 16px #0006;
-  }
+  #track .uh-player-top { gap: 12px; align-items: center; }
+  #track .uh-player-copy { min-width: 0; flex: 1 1 auto; }
   #track .uh-player-title { margin: 0; font-size: 15px; letter-spacing: -.2px; }
   #track .uh-player-artist { margin-top: 5px; font-size: 11px; }
+  #track .uh-player-rating { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-left: auto; text-align: right; }
+  #track .uh-player-rating strong { color: var(--accent); font-size: 24px; font-weight: 850; line-height: 1; letter-spacing: -.8px; }
+  #track .uh-player-rating > span { color: #b7b7c0; font-size: 9px; line-height: 1.35; white-space: nowrap; }
+  #track .uh-player-rating small { color: #85858f; font-size: 9px; }
   #track .uh-player-main { gap: 13px; margin-top: 17px; }
   #track .uh-player-play { flex-basis: 46px; width: 46px; height: 46px; box-shadow: 0 0 22px #c8ff3525; }
   #track .uh-player-timeline { padding-right: 2px; }
@@ -1610,6 +1610,7 @@ nav[aria-label="Основные разделы"]{z-index:30}
     background: radial-gradient(ellipse at 50% 20%, #282b20 0%, #111214 58%, #09090b 100%);
   }
   #track .uh-track-live-bg.has-artwork { opacity: 1; }
+  #track .uh-track-live-bg.has-artwork .uh-track-bg-image.is-active { opacity: .9; }
   #track .uh-track-bg-image {
     position: absolute;
     inset: -8%;
@@ -1861,15 +1862,6 @@ nav[aria-label="Основные разделы"]{z-index:30}
       <div class="uh-track-live-bg" id="uh-track-live-bg" aria-hidden="true"><img class="uh-track-bg-image is-active" id="uh-track-bg-a" alt=""><img class="uh-track-bg-image" id="uh-track-bg-b" alt=""><div class="uh-track-bg-shade"></div></div>
       <button class="back" id="back-button"><span aria-hidden="true">←</span> Назад</button>
       <div class="panel">
-        <div class="track-intro">
-          <div id="track-cover"></div>
-          <div class="track-info">
-            <div class="track-type">ТРЕК</div>
-            <h1 id="track-title"></h1>
-            <p class="artist" id="track-artist"></p>
-            <div class="track-summary"><strong id="track-score">—</strong><span>из 100<br><span id="track-rating-count">0 оценок</span></span></div>
-          </div>
-        </div>
         <div id="track-player" class="track-player"></div>
         <div class="track-controls">
           <button class="studio-secondary" id="track-toggle-play" type="button">Воспроизвести</button>
@@ -2272,11 +2264,6 @@ function renderReviews() {
     lastPlaybackPosition = null;
     trackDuration = 0;
     listenUnlocks.delete(String(track.id));
-    $("#track-cover").innerHTML = cover(track, "track-cover");
-    $("#track-title").textContent = track.title;
-    $("#track-artist").textContent = track.artist;
-    $("#track-score").textContent = Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—";
-    $("#track-rating-count").textContent = Number(track.rating_count || 0) + " оценок";
     $("#form-message").textContent = "";
     $("#track-playback-status").textContent = track.audio_signed_url
       ? "Прослушай не менее 30 секунд, чтобы открыть оценку."
@@ -2288,10 +2275,13 @@ function renderReviews() {
     playerRoot.innerHTML = `
       <div class="uh-player" aria-label="Плеер UNHEARD">
         <div class="uh-player-top">
-          ${track.cover_url ? '<img class="uh-player-cover" src="' + escapeHtml(track.cover_url) + '" alt="Обложка">' : '<div class="uh-player-cover uh-player-cover-fallback">UN</div>'}
           <div class="uh-player-copy">
-            <div class="uh-player-title">${escapeHtml(track.title)}</div>
-            <div class="uh-player-artist">${escapeHtml(track.artist || "Неизвестный артист")}</div>
+            <div class="uh-player-title" id="track-title">${escapeHtml(track.title)}</div>
+            <div class="uh-player-artist" id="track-artist">${escapeHtml(track.artist || "Неизвестный артист")}</div>
+          </div>
+          <div class="uh-player-rating" aria-label="Средняя оценка трека">
+            <strong id="track-score">${Number(track.rating_count) ? Number(track.average_score).toFixed(1) : "—"}</strong>
+            <span>/ 100<br><small id="track-rating-count">${Number(track.rating_count || 0)} оценок</small></span>
           </div>
         </div>
         <div class="uh-player-main">
