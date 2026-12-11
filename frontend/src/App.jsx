@@ -78,6 +78,8 @@ const EN_UI = {
 
 Object.assign(EN_UI, {
   "Все":"All","Артист":"Artist","Закрыть":"Close","Период рейтинга":"Rating period","Тип рейтинга":"Rating type",
+  "Очистить поиск":"Clear search","♡ В избранное":"♡ Add to favorites","♥ В избранном":"♥ In favorites",
+  "Неизвестная ошибка":"Unknown error","Трек удалён.":"Track deleted.","Альбом удалён.":"Album deleted.",
   "Уровень":"Level","УРОВЕНЬ ":"LEVEL ","треков":"tracks","Сначала войди в аккаунт.":"Sign in first.",
   "Войди в аккаунт, чтобы открыть студию.":"Sign in to open the artist studio.",
   "Войди в аккаунт, чтобы сохранять избранное.":"Sign in to save favorites.",
@@ -411,7 +413,7 @@ export default function App() {
   async function deleteAlbumById(album) {
     if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || !album) return;
     const target = albums.find((row) => String(row.id) === String(album.id)) || album;
-    if (!window.confirm("Удалить альбом «" + target.title + "» и все его треки? Это действие нельзя отменить.")) return;
+    if (!window.confirm(language === "en" ? "Delete album “" + target.title + "” and all its tracks? This cannot be undone." : "Удалить альбом «" + target.title + "» и все его треки? Это действие нельзя отменить.")) return;
     const paths = [...new Set((target.tracks || []).flatMap((track) => [track.audio_path, track.cover_path]).filter(Boolean))];
     try {
       const { error } = await supabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
@@ -439,7 +441,7 @@ export default function App() {
   async function deleteTrack() {
     if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || selected?.kind !== "track") return;
     const target = selected;
-    if (!window.confirm("Удалить трек «" + target.title + "» без возможности восстановления?")) return;
+    if (!window.confirm(language === "en" ? "Delete track “" + target.title + "”? This cannot be undone." : "Удалить трек «" + target.title + "» без возможности восстановления?")) return;
     try {
       const { data, error } = await supabase.from("tracks").delete().eq("id", target.id).select("id").maybeSingle();
       if (error) throw error;
