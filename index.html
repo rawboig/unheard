@@ -2935,7 +2935,7 @@ function renderReviews() {
     Object.values(workspacePanels).forEach(node => { node.hidden = true; });
     const publicBanner = profile.banner_url && isProfileVideoUrl(profile.banner_url) ? '<video class="profile-banner-video" autoplay muted loop playsinline src="' + escapeHtml(profile.banner_url) + '"></video>' : '';
     const publicBannerStyle = profile.banner_url && !isProfileVideoUrl(profile.banner_url) ? 'background-image:url(&quot;' + escapeHtml(profile.banner_url) + '&quot;)' : '';
-    workspaceModalContent.innerHTML = '<div class="profile-shell"><div class="profile-banner" style="' + publicBannerStyle + '">' + publicBanner + '</div><div class="profile-identity"><div class="profile-identity-row"><div class="profile-avatar-wrap"><div class="profile-avatar-large">
+    workspaceModalContent.innerHTML = '<div class="profile-shell"><div class="profile-banner" style="' + publicBannerStyle + '">' + publicBanner + '</div><div class="profile-identity"><div class="profile-identity-row"><div class="profile-avatar-wrap"><div class="profile-avatar-large">' +
       (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="">' : 'U') +
       '</div></div><div class="profile-name-block"><h2>' + escapeHtml(profile.username || "Artist") +
       '</h2><div class="profile-handle">@' + escapeHtml(profile.handle || "") +
