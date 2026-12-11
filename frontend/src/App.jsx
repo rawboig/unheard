@@ -156,6 +156,10 @@ Object.assign(EN_UI, {
   "Сбросить ручную палитру":"Reset manual palette"
 });
 
+const EN_UI_NORMALIZED = new Map(
+  Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
+);
+
 function translateUiText(value, language) {
   if (language !== "en" || typeof value !== "string") return value;
   if (Object.prototype.hasOwnProperty.call(EN_UI, value)) return EN_UI[value];
@@ -193,10 +197,10 @@ function translateUiText(value, language) {
   const trimmed = value.trim();
   if (trimmed) {
     const normalized = trimmed.toLocaleLowerCase("ru-RU");
-    const entry = Object.entries(EN_UI).find(([key]) => key.toLocaleLowerCase("ru-RU") === normalized);
-    if (entry) {
+    const translated = EN_UI_NORMALIZED.get(normalized);
+    if (translated) {
       const start = value.indexOf(trimmed);
-      return value.slice(0, start) + entry[1] + value.slice(start + trimmed.length);
+      return value.slice(0, start) + translated + value.slice(start + trimmed.length);
     }
   }
   return value;
