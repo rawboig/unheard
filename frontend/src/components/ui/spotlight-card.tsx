@@ -79,7 +79,7 @@ const GlowCard: React.FC<GlowCardProps> = ({
   const inlineStyles = {
     "--base": base,
     "--spread": spread,
-    "--radius": "14",
+    "--radius": "20",
     "--border": "3",
     "--backdrop": "hsl(0 0% 60% / 0.12)",
     "--backup-border": "var(--backdrop)",
