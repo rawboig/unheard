@@ -1532,7 +1532,7 @@ export default function App() {
         onBack={returnToCatalog}
         onOpenTrack={(track) => openItem(track).catch((e) => setError(e.message))}
         onOpenArtist={(artistId) => navigateProfile("", artistId)}
-        onPlayRelease={() => {}
+        onPlayRelease={() => {
           if (selected.kind === "album") {
             const first = selected.tracks?.[0];
             if (first) openItem(first).catch((e) => setError(e.message));
