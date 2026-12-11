@@ -4,7 +4,7 @@
   "private": true,
   "description": "UNHEARD — independent music discovery platform",
   "scripts": {
-    "start": "node server.js",
+    "start": "npm run build && node server.js",
     "build": "npm --prefix frontend install --no-audit --no-fund && npm --prefix frontend run build"
   },
   "engines": {
