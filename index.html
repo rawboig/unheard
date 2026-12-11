@@ -1492,6 +1492,89 @@ nav[aria-label="Основные разделы"]{z-index:30}
  #profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong{font-size:18px!important}
 }
 
+
+  /* UNHEARD interaction polish: focused player, soft overlays and refined notices */
+  .modal-backdrop,
+  .credits-backdrop {
+    background: rgba(3,3,5,.72) !important;
+    -webkit-backdrop-filter: blur(13px) saturate(115%) !important;
+    backdrop-filter: blur(13px) saturate(115%) !important;
+    animation: uh-overlay-in .22s ease both;
+  }
+  .modal-sheet,
+  .credits-dialog {
+    border-color: #ffffff20 !important;
+    box-shadow: 0 28px 100px #000b, 0 0 0 1px #ffffff08 !important;
+  }
+  .toast {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    padding: 14px 18px;
+    border: 1px solid #c8ff3540;
+    border-radius: 15px;
+    background: linear-gradient(145deg, #242629ed, #111215f2);
+    box-shadow: 0 14px 45px #0009, inset 0 1px #ffffff12;
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(18px) saturate(135%);
+    opacity: 0;
+    transform: translateY(10px) scale(.985);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.toast-visible { opacity: 1; transform: translateY(0) scale(1); }
+  #track .track-intro { display: none !important; }
+  #track > .panel:first-of-type {
+    padding: 13px;
+    border-color: #ffffff1c;
+    background: radial-gradient(ellipse at 12% 0%, #c8ff3510, transparent 48%), linear-gradient(145deg,#191a1d,#101013 78%);
+    box-shadow: 0 16px 42px #0005, inset 0 1px #ffffff08;
+  }
+  #track .track-player { margin: 0; }
+  #track .uh-player {
+    margin: 0;
+    padding: 14px;
+    border: 1px solid #ffffff1b;
+    border-radius: 17px;
+    background: linear-gradient(145deg,#25262a 0%,#17181b 55%,#111114 100%);
+    box-shadow: inset 0 1px #ffffff0b, 0 12px 30px #0004;
+  }
+  #track .uh-player-top { gap: 13px; }
+  #track .uh-player-cover {
+    flex-basis: 68px;
+    width: 68px;
+    height: 68px;
+    border: 1px solid #ffffff20;
+    border-radius: 12px;
+    box-shadow: 0 5px 16px #0006;
+  }
+  #track .uh-player-title { margin: 0; font-size: 15px; letter-spacing: -.2px; }
+  #track .uh-player-artist { margin-top: 5px; font-size: 11px; }
+  #track .uh-player-main { gap: 13px; margin-top: 17px; }
+  #track .uh-player-play { flex-basis: 46px; width: 46px; height: 46px; box-shadow: 0 0 22px #c8ff3525; }
+  #track .uh-player-timeline { padding-right: 2px; }
+  #track .uh-player-seek { height: 5px !important; }
+  #track .track-controls { display: flex; gap: 8px; margin-top: 11px; }
+  #track #track-toggle-play { display: none; }
+  #track #track-next,
+  #track #track-favorite,
+  #track #track-delete {
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid #ffffff18;
+    border-radius: 11px;
+    background: #ffffff08;
+    color: #c9c9d0;
+    font-size: 11px;
+  }
+  #track #track-playback-status {
+    margin: 10px 2px 0;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  #track #review-form { margin-top: 13px; }
+  @keyframes uh-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .toast, .modal-backdrop, .credits-backdrop { animation: none !important; transition: none !important; }
+  }
+
 </style>
 </head>
 <body>
@@ -1873,9 +1956,15 @@ nav[aria-label="Основные разделы"]{z-index:30}
 
   function toast(message) {
     clearTimeout(toastTimer);
-    $("#toast").textContent = message;
-    $("#toast").hidden = false;
-    toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 2800);
+    const node = $("#toast");
+    node.textContent = message;
+    node.hidden = false;
+    node.classList.remove("toast-visible");
+    requestAnimationFrame(() => node.classList.add("toast-visible"));
+    toastTimer = setTimeout(() => {
+      node.classList.remove("toast-visible");
+      setTimeout(() => { node.hidden = true; }, 220);
+    }, 3200);
   }
 
   function renderReleases(genre = activeGenre) {
@@ -2112,7 +2201,10 @@ function renderReviews() {
         </div>
         <div class="uh-player-main">
           <button class="uh-player-play" id="uh-player-play" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24" id="uh-player-play-icon"><path d="M8 5v14l11-7z"/></svg></button>
-
+          <div class="uh-player-timeline">
+            <input class="uh-player-seek" id="uh-player-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Позиция воспроизведения" disabled>
+            <div class="uh-player-times"><span id="uh-player-current-time">0:00</span><span id="uh-player-duration">0:00</span></div>
+          </div>
         </div>
       </div>`;
     const audio = document.createElement("audio");
@@ -2138,9 +2230,31 @@ function renderReviews() {
       playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
       $("#track-toggle-play").textContent = "Продолжить";
     });
-    audio.addEventListener("ended", () => { lastPlaybackPosition = null; });
+    const seek = $("#uh-player-seek");
+    const currentTimeLabel = $("#uh-player-current-time");
+    const durationLabel = $("#uh-player-duration");
+    const formatPlayerTime = (seconds) => {
+      if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return mins + ":" + String(secs).padStart(2, "0");
+    };
+    audio.addEventListener("loadedmetadata", () => {
+      seek.disabled = !Number.isFinite(audio.duration) || audio.duration <= 0;
+      durationLabel.textContent = formatPlayerTime(audio.duration);
+    });
+    seek.addEventListener("input", () => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
+    });
     audio.addEventListener("timeupdate", () => {
       const position = Number(audio.currentTime) || 0;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        seek.value = String(Math.round(position / audio.duration * 1000));
+        seek.style.setProperty("--player-progress", (position / audio.duration * 100) + "%");
+        currentTimeLabel.textContent = formatPlayerTime(position);
+        durationLabel.textContent = formatPlayerTime(audio.duration);
+      }
       if (lastPlaybackPosition !== null) {
         const delta = position - lastPlaybackPosition;
         if (delta > 0 && delta <= 2.5) listenedMilliseconds += delta * 1000;
