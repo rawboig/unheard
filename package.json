@@ -5,8 +5,8 @@
   "description": "UNHEARD — independent music discovery platform",
   "scripts": {
     "start": "node server.js",
-    "prestart": "npm --prefix frontend install --no-audit --no-fund && npm --prefix frontend run build",
-    "build": "npm --prefix frontend install --no-audit --no-fund && npm --prefix frontend run build"
+    "prestart": "yarn --cwd frontend install --non-interactive && yarn --cwd frontend build",
+    "build": "yarn --cwd frontend install --non-interactive && yarn --cwd frontend build"
   },
   "engines": {
     "node": ">=24 <25"
