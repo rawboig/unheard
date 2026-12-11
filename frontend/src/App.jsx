@@ -53,6 +53,16 @@ export default function App() {
   const [socialList, setSocialList] = useState(null);
   const [socialBusy, setSocialBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [viewedProfile, setViewedProfile] = useState(null);
+  const [profileTracks, setProfileTracks] = useState([]);
+  const [profileAlbums, setProfileAlbums] = useState([]);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editHandle, setEditHandle] = useState("");
+  const [editBio, setEditBio] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -211,6 +221,73 @@ export default function App() {
     return () => { active=false; };
   }, [supabase, profile?.id, currentUser?.id, profile?.followers]);
 
+
+  async function loadArtistProfile(handle) {
+    if (!supabase || !handle) return;
+    setProfileLoading(true); setViewedProfile(null); setProfileTracks([]); setProfileAlbums([]);
+    try {
+      const {data:artist,error:pe}=await supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("handle",String(handle).replace(/^@/,"").toLowerCase()).maybeSingle();
+      if(pe) throw pe; if(!artist) throw new Error("Пользователь не найден.");
+      setViewedProfile(artist);
+      const [tr,ar]=await Promise.all([
+        supabase.from("tracks").select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count").eq("artist_id",artist.id).eq("status","approved").not("audio_path","is",null).order("created_at",{ascending:false}),
+        supabase.from("albums").select("id,artist_id,title,artist_name,description,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))").eq("artist_id",artist.id).eq("status","approved").order("created_at",{ascending:false})
+      ]);
+      if(tr.error) throw tr.error; if(ar.error) throw ar.error;
+      const rawA=(ar.data||[]).map(a=>({...a,tracks:(a.album_tracks||[]).sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean)}));
+      const all=[...(tr.data||[]),...rawA.flatMap(a=>a.tracks)];
+      const paths=[...new Set(all.map(t=>t.cover_path).filter(Boolean))];
+      const signed=paths.length?await supabase.storage.from("track-files").createSignedUrls(paths,3600):{data:[]};
+      const coverMap=new Map((signed.data||[]).map(x=>[x.path,x.signedUrl]));
+      const cook=t=>({...t,cover_url:t.cover_path?coverMap.get(t.cover_path)||null:null,artist:t.artist_name||artist.username});
+      const cookedA=rawA.map(a=>({...a,tracks:a.tracks.map(cook),cover_url:a.tracks[0]?.cover_path?coverMap.get(a.tracks[0].cover_path)||null:null}));
+      const ids=new Set(cookedA.flatMap(a=>a.tracks.map(t=>String(t.id))));
+      setProfileAlbums(cookedA);setProfileTracks((tr.data||[]).filter(t=>!ids.has(String(t.id))).map(cook));
+    } catch(e){setAuthMessage(e.message||"Не удалось загрузить профиль.");}
+    finally{setProfileLoading(false);}
+  }
+
+  async function saveProfileChanges() {
+    if(!supabase||!currentUser||!profile)return;
+    const username=editName.trim().slice(0,40),bio=editBio.trim().slice(0,500),handle=editHandle.trim().replace(/^@/,"").toLowerCase();
+    if(!username){setAuthMessage("Имя профиля не может быть пустым.");return;}
+    setProfileSaving(true);setAuthMessage("");
+    try{
+      const {error}=await supabase.from("profiles").update({username,bio}).eq("id",currentUser.id);if(error)throw error;
+      if(handle!==String(profile.handle||"").toLowerCase()){const {error:e}=await supabase.rpc("set_profile_handle",{p_handle:handle});if(e)throw e;}
+      const {data,error:e}=await supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("id",currentUser.id).single();if(e)throw e;
+      setProfile(data);setViewedProfile(data);setEditOpen(false);if(data.handle)history.replaceState(null,"","#/u/"+data.handle);setAuthMessage("Профиль сохранён.");
+    }catch(e){setAuthMessage(e.message||"Не удалось сохранить профиль.");}finally{setProfileSaving(false);}
+  }
+
+  async function uploadProfileImage(file,kind) {
+    if(!file||!supabase||!currentUser)return;
+    if(!file.type.startsWith("image/")){setAuthMessage("Выбери файл изображения.");return;}
+    if(file.size>8*1024*1024){setAuthMessage("Изображение должно быть не больше 8 МБ.");return;}
+    setImageBusy(true);setAuthMessage("");
+    try{
+      const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas"),w=kind==="avatar"?1000:2000,h=kind==="avatar"?1000:500;
+      canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d"),scale=Math.max(w/bitmap.width,h/bitmap.height),sw=w/scale,sh=h/scale;
+      ctx.drawImage(bitmap,(bitmap.width-sw)/2,(bitmap.height-sh)/2,sw,sh,0,0,w,h);bitmap.close();
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.9));if(!blob)throw new Error("Не удалось обработать изображение.");
+      const objectPath=currentUser.id+"/"+kind+".webp";
+      const {error}=await supabase.storage.from("profile-media").upload(objectPath,blob,{upsert:true,contentType:"image/webp",cacheControl:"31536000"});if(error)throw error;
+      const {data}=supabase.storage.from("profile-media").getPublicUrl(objectPath),column=kind==="avatar"?"avatar_url":"banner_url",url=data.publicUrl+"?v="+Date.now();
+      const {error:e}=await supabase.from("profiles").update({[column]:url}).eq("id",currentUser.id);if(e)throw e;
+      const next={...profile,[column]:url};setProfile(next);setViewedProfile(next);setAuthMessage("Изображение профиля обновлено.");
+    }catch(e){setAuthMessage(e.message||"Не удалось загрузить изображение.");}finally{setImageBusy(false);}
+  }
+
+  function navigateProfile(handle){const h=String(handle||"").replace(/^@/,"").toLowerCase();if(!h)return;history.pushState(null,"","#/u/"+h);loadArtistProfile(h);}
+
+
+  useEffect(() => {
+    const route=()=>{const m=location.hash.match(/^#\/u\/([a-z0-9_]{3,20})$/i);if(m)loadArtistProfile(m[1]);else if(location.hash!=="#profile")setViewedProfile(null);};
+    window.addEventListener("hashchange",route);window.addEventListener("popstate",route);
+    if(location.hash)route();
+    return()=>{window.removeEventListener("hashchange",route);window.removeEventListener("popstate",route);};
+  },[supabase]);
+
   const genres = useMemo(() => ["Все", ...new Set(tracks.map((track) => track.genre).filter(Boolean))], [tracks]);
   const visibleTracks = useMemo(() => tracks.filter((track) =>
     (genre === "Все" || track.genre === genre) &&
@@ -239,6 +316,7 @@ export default function App() {
     <main className="catalog-shell">
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
+        <button className="header-profile-link" type="button" onClick={()=>profile?.handle&&navigateProfile(profile.handle)}>Профиль</button>
         <div className="header-account">
           {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
         </div>
@@ -269,6 +347,27 @@ export default function App() {
           </div>)}</div> : <p className="state-message">Пока здесь никого нет.</p>}
         </section>
       </div>}
+
+
+      {viewedProfile && <section className="artist-profile-view">
+        <button className="profile-back" type="button" onClick={()=>{history.pushState(null,"",location.pathname);setViewedProfile(null);}}>← Назад к каталогу</button>
+        <div className="artist-banner" style={viewedProfile.banner_url?{backgroundImage:"linear-gradient(180deg,transparent,#09090c),url("+JSON.stringify(viewedProfile.banner_url)+")"}:{}} />
+        <div className="artist-identity"><div className="artist-avatar">{viewedProfile.avatar_url?<img src={viewedProfile.avatar_url} alt=""/>:(viewedProfile.username||"U").slice(0,1).toUpperCase()}</div>
+          <div className="artist-main"><h1>{viewedProfile.username}</h1><p>@{viewedProfile.handle}</p><div className="artist-bio">{viewedProfile.bio||"Пока здесь ничего не написано."}</div></div>
+          {currentUser?.id===viewedProfile.id?<button className="profile-edit-button" onClick={()=>{setEditName(profile?.username||"");setEditHandle(profile?.handle||"");setEditBio(profile?.bio||"");setEditOpen(true);}}>Редактировать</button>:<button className="profile-edit-button" disabled={!currentUser||followBusy} onClick={toggleFollow}>{socialCounts.isFollowing?"Вы подписаны ✓":"Подписаться"}</button>}
+        </div>
+        <div className="artist-stats"><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
+        <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>Портфолио</h2></div><span>{profileTracks.length+profileAlbums.length} РЕЛИЗОВ</span></div>
+        {profileLoading?<div className="state-message">Загружаем портфолио…</div>:<div className="release-grid">{profileAlbums.map(a=><ReleaseCard key={"pa"+a.id} item={a} album onOpen={x=>openItem(x,true)}/>)}{profileTracks.map(t=><ReleaseCard key={"pt"+t.id} item={t} onOpen={x=>openItem(x).catch(e=>setError(e.message))}/>)}</div>}
+      </section>}
+      {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog" role="dialog" aria-modal="true">
+        <button className="social-close" onClick={()=>setEditOpen(false)}>×</button><p className="eyebrow">YOUR IDENTITY</p><h2>Редактировать профиль</h2>
+        <label>Имя<input value={editName} maxLength={40} onChange={e=>setEditName(e.target.value)}/></label>
+        <label>Уникальный ID<input value={editHandle} maxLength={21} onChange={e=>setEditHandle(e.target.value)}/></label>
+        <label>О себе<textarea value={editBio} maxLength={500} rows={4} onChange={e=>setEditBio(e.target.value)}/></label>
+        <div className="profile-image-actions"><label className="file-pick">Аватар<input type="file" accept="image/*" disabled={imageBusy} onChange={e=>uploadProfileImage(e.target.files?.[0],"avatar")}/></label><label className="file-pick">Шапка<input type="file" accept="image/*" disabled={imageBusy} onChange={e=>uploadProfileImage(e.target.files?.[0],"banner")}/></label></div>
+        <button className="profile-save-button" disabled={profileSaving||imageBusy} onClick={saveProfileChanges}>{profileSaving?"Сохраняем…":"Сохранить изменения"}</button>
+      </section></div>}
 
       <section className="catalog-heading">
         <div>
