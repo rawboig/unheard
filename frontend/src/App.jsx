@@ -109,7 +109,12 @@ Object.assign(EN_UI, {
   "удалено из базы, но файлы не удалены: ":"was deleted from the database, but the files were not removed: ",
   "Файлы в хранилище не удалены: ":"Storage files were not removed: ",
   "Подтверди почту, затем войди.":"Confirm your email, then sign in.",
-  "До уровня ":"To level "
+  "До уровня ":"To level ",
+  "Автоподбор из обложки":"Auto colors from artwork",
+  "Цвета из текущей обложки":"Colors from current artwork",
+  "Ручная палитра":"Manual palette",
+  "Тёмный":"Dark","Тон 2":"Midtone 1","Тон 3":"Midtone 2","Светлый":"Highlight",
+  "Сбросить ручную палитру":"Reset manual palette"
 });
 
 function translateUiText(value, language) {
@@ -160,6 +165,61 @@ function localizeTree(node, language) {
     return cloneElement(node, nextProps, localizeTree(node.props.children, language));
   }
   return node;
+}
+
+
+function extractArtworkPalette(image) {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("Canvas 2D context is unavailable");
+
+  context.drawImage(image, 0, 0, size, size);
+  const pixels = context.getImageData(0, 0, size, size).data;
+  const samples = [];
+  for (let offset = 0; offset < pixels.length; offset += 16) {
+    if (pixels[offset + 3] < 220) continue;
+    samples.push([pixels[offset], pixels[offset + 1], pixels[offset + 2]]);
+  }
+  if (samples.length < 4) throw new Error("Not enough artwork pixels to build a palette");
+
+  const luminance = ([r, g, b]) => r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const sorted = [...samples].sort((a, b) => luminance(a) - luminance(b));
+  const quantiles = [0.06, 0.36, 0.68, 0.94];
+  let centers = quantiles.map((quantile) => [...sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * quantile))]]);
+
+  for (let iteration = 0; iteration < 9; iteration += 1) {
+    const sums = centers.map(() => [0, 0, 0, 0]);
+    for (const sample of samples) {
+      let nearest = 0;
+      let nearestDistance = Infinity;
+      centers.forEach((center, index) => {
+        const dr = sample[0] - center[0];
+        const dg = sample[1] - center[1];
+        const db = sample[2] - center[2];
+        const distance = dr * dr * 0.9 + dg * dg * 1.15 + db * db;
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = index;
+        }
+      });
+      sums[nearest][0] += sample[0];
+      sums[nearest][1] += sample[1];
+      sums[nearest][2] += sample[2];
+      sums[nearest][3] += 1;
+    }
+    centers = centers.map((center, index) => {
+      const [r, g, b, count] = sums[index];
+      return count ? [r / count, g / count, b / count] : center;
+    });
+  }
+
+  const toHex = (value) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0");
+  return centers
+    .sort((a, b) => luminance(a) - luminance(b))
+    .map(([r, g, b]) => "#" + toHex(r) + toHex(g) + toHex(b).toUpperCase());
 }
 
 function Cover({ src, title, className = "" }) {
@@ -226,6 +286,11 @@ export default function App() {
         ? saved : DEFAULT_MESH_COLORS;
     } catch { return DEFAULT_MESH_COLORS; }
   });
+  const [backgroundAutoColors, setBackgroundAutoColors] = useState(() => {
+    try { return localStorage.getItem("unheard-mesh-auto-colors") !== "false"; }
+    catch { return true; }
+  });
+  const [artworkColors, setArtworkColors] = useState(DEFAULT_MESH_COLORS);
   const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
 
   useEffect(() => {
@@ -236,8 +301,9 @@ export default function App() {
     try {
       localStorage.setItem("unheard-mesh-enabled", String(backgroundEnabled));
       localStorage.setItem("unheard-mesh-colors", JSON.stringify(backgroundColors));
+      localStorage.setItem("unheard-mesh-auto-colors", String(backgroundAutoColors));
     } catch {}
-  }, [backgroundEnabled, backgroundColors]);
+  }, [backgroundEnabled, backgroundColors, backgroundAutoColors]);
 
   const [tracks, setTracks] = useState([]);
   const [albums, setAlbums] = useState([]);
@@ -307,6 +373,41 @@ export default function App() {
     artist: track.artist_name || track.artist || "UNHEARD artist",
     artwork: track.cover_url || ""
   })), [playerQueue]);
+
+  useEffect(() => {
+    const source = playerTrack?.cover_url;
+    let active = true;
+    if (!source) {
+      setArtworkColors(DEFAULT_MESH_COLORS);
+      return undefined;
+    }
+
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.decoding = "async";
+    image.onload = () => {
+      if (!active) return;
+      try {
+        setArtworkColors(extractArtworkPalette(image));
+      } catch (error) {
+        console.warn("UNHEARD: artwork palette extraction failed", error);
+        setArtworkColors(DEFAULT_MESH_COLORS);
+      }
+    };
+    image.onerror = () => {
+      if (active) {
+        console.warn("UNHEARD: artwork could not be loaded for palette extraction");
+        setArtworkColors(DEFAULT_MESH_COLORS);
+      }
+    };
+    image.src = source;
+
+    return () => {
+      active = false;
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [playerTrack?.cover_url]);
 
 
   useEffect(() => {
@@ -820,17 +921,34 @@ export default function App() {
           <span>Показывать фон</span>
           <strong>{backgroundEnabled ? "ON" : "OFF"}</strong>
         </label>
-        <p className="background-colors-title">Цвета фона</p>
-        <div className="background-color-list">
-          {["Глубокая тьма", "Розовый", "Коралловый", "Светлый"].map((label, index) => (
-            <label className="background-color-row" key={label}>
-              <span>{label}</span>
-              <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color))} />
-              <code>{backgroundColors[index].toUpperCase()}</code>
-            </label>
-          ))}
-        </div>
-        <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить цвета</button>
+        <label className="background-toggle background-auto-toggle">
+          <input type="checkbox" checked={backgroundAutoColors} onChange={(event) => setBackgroundAutoColors(event.target.checked)} />
+          <span>Автоподбор из обложки</span>
+          <strong>{backgroundAutoColors ? "AUTO" : "MANUAL"}</strong>
+        </label>
+        <p className="background-colors-title">{backgroundAutoColors ? "Цвета из текущей обложки" : "Ручная палитра"}</p>
+        {backgroundAutoColors ? (
+          <div className="background-color-list background-palette-preview">
+            {artworkColors.map((color, index) => (
+              <div className="background-color-row" key={color + index}>
+                <span>{["Тёмный", "Тон 2", "Тон 3", "Светлый"][index]}</span>
+                <span className="background-color-swatch" style={{ backgroundColor: color }} />
+                <code>{color.toUpperCase()}</code>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="background-color-list">
+            {["Глубокая тьма", "Розовый", "Коралловый", "Светлый"].map((label, index) => (
+              <label className="background-color-row" key={label}>
+                <span>{label}</span>
+                <input type="color" value={backgroundColors[index]} onChange={(event) => setBackgroundColors((current) => current.map((color, colorIndex) => colorIndex === index ? event.target.value : color))} />
+                <code>{backgroundColors[index].toUpperCase()}</code>
+              </label>
+            ))}
+          </div>
+        )}
+        <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить ручную палитру</button>
       </aside>}
       <nav className="catalog-nav" aria-label="Разделы UNHEARD">
         <button type="button" className={activeView === "discover" ? "active" : ""} onClick={() => setActiveView("discover")}>Слушать</button>
@@ -1038,7 +1156,7 @@ export default function App() {
   );
   return (
     <>
-      <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundColors} />
+      <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundAutoColors && playerTrack?.cover_url ? artworkColors : backgroundColors} />
       {localizeTree(page, language)}
     </>
   );
