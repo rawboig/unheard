@@ -19,7 +19,7 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete }) {
         customSize
         width="100%"
         glowColor={album ? "purple" : "blue"}
-        className="spotlight-card spotlight-release-card !block !p-[3px] !gap-0 !shadow-none !backdrop-blur-0"
+        className="spotlight-release-card"
       >
         <button className={`release-card ${album ? "album-card" : ""}`} onClick={() => onOpen(item)} type="button">
           <div className="card-art-wrap">
