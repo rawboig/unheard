@@ -1,0 +1,30 @@
+<section id="track" class="page">
+      <div class="uh-track-live-bg" id="uh-track-live-bg" aria-hidden="true"><img class="uh-track-bg-image is-active" id="uh-track-bg-a" alt=""><img class="uh-track-bg-image" id="uh-track-bg-b" alt=""><div class="uh-track-bg-shade"></div></div>
+      <button class="back" id="back-button"><span aria-hidden="true">←</span> Назад</button>
+      <div class="panel">
+        <div id="track-player" class="track-player"></div>
+        <div class="track-controls">
+          <button class="studio-secondary" id="track-toggle-play" type="button">Воспроизвести</button>
+          <button class="studio-secondary" id="track-next" type="button">Следующий трек →</button>
+          <button class="studio-secondary" id="track-favorite" type="button">♡ В избранное</button>
+          <button class="studio-secondary ceo-delete-track" id="track-delete" type="button" hidden>Удалить трек</button>
+        </div>
+        <p class="small-note" id="track-playback-status">Прослушай не менее 30 секунд, чтобы открыть оценку.</p>
+      </div>
+
+      <form id="review-form" class="panel">
+        <h2>Оценить трек</h2>
+        <div id="criteria" class="criteria"></div>
+        <div class="total-row">
+          <span class="muted">Твоя оценка</span>
+          <div>
+            <div class="total-number"><output id="total-score">50</output><small> / 100</small></div>
+            <div class="ten-score"><output id="ten-score">5,0</output> / 10</div>
+          </div>
+        </div>
+        <button class="primary" id="submit-rating" type="submit" disabled>Оценить трек</button>
+        <p class="message" id="form-message" aria-live="polite"></p>
+      </form>
+      <div class="section-head"><h2>Рецензии</h2></div>
+      <div id="track-reviews"></div>
+    </section>
