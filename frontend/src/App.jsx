@@ -1270,39 +1270,60 @@ export default function App() {
         </section>
       </div>}
       {playerTrack && playerQueue.length > 0 && <div className="unheard-player-dock">
-        <MusicPlayer
-          key={playerMountKey}
-          tracks={ditherTracks}
-          defaultTrackIndex={playerIndex}
-          autoPlay
-          autoAdvance
-          color="#ffffff"
-          grain={2.5}
-          onTrackChange={(index) => {
-            const active = playerQueue[index];
-            if (!active) return;
-            setPlayerIndex(index);
-            setPlayerTrack({ ...active, audioUrl: active.audio_signed_url || "" });
-            lastPlaybackPosition.current = null;
-            listenedMilliseconds.current = 0;
-            setListenedSeconds(0);
-            setListenUnlocked(false);
-          }}
-          onPlaybackStateChange={(isPlaying) => setPlayerPlaying(isPlaying)}
-          onProgress={(seconds) => {
-            const previous = lastPlaybackPosition.current;
-            if (previous !== null) {
-              const delta = seconds - previous;
-              if (delta > 0 && delta <= 2.5) {
-                listenedMilliseconds.current += delta * 1000;
-                const listened = Math.floor(listenedMilliseconds.current / 1000);
-                setListenedSeconds(listened);
-                if (listened >= 30) setListenUnlocked(true);
-              }
-            }
-            lastPlaybackPosition.current = seconds;
-          }}
-        />
+        {playerQueue[playerIndex]?.audio_signed_url ? (
+          <Suspense fallback={<div className="player-loading-fallback" role="status">UNHEARD · loading player…</div>}>
+            <MusicPlayer
+              key={playerMountKey}
+              tracks={ditherTracks}
+              defaultTrackIndex={playerIndex}
+              autoPlay
+              autoAdvance
+              color="#ffffff"
+              grain={2.5}
+              onTrackChange={(index) => {
+                const active = playerQueue[index];
+                if (!active) return;
+                setPlayerIndex(index);
+                setPlayerTrack({ ...active, audioUrl: active.audio_signed_url || "" });
+                lastPlaybackPosition.current = null;
+                listenedMilliseconds.current = 0;
+                setListenedSeconds(0);
+                setListenUnlocked(false);
+                // Background signing normally has the next track ready; recover gracefully if not.
+                if (!active.audio_signed_url && active.audio_path && supabase) {
+                  void supabase.storage.from("track-files").createSignedUrl(active.audio_path, 3600)
+                    .then(({ data, error }) => {
+                      if (error || !data?.signedUrl) throw error || new Error("Audio URL unavailable");
+                      const signedUrl = data.signedUrl;
+                      const expiresAt = Date.now() + 55 * 60 * 1000;
+                      setPlayerQueue((rows) => rows.map((row) => String(row.id) === String(active.id)
+                        ? { ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt } : row));
+                      setPlayerTrack((current) => current && String(current.id) === String(active.id)
+                        ? { ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt } : current);
+                      setPlayerMountKey((key) => key + 1);
+                    })
+                    .catch((error) => setError(error?.message || "Не удалось подготовить следующий трек."));
+                }
+              }}
+              onPlaybackStateChange={(isPlaying) => setPlayerPlaying(isPlaying)}
+              onProgress={(seconds) => {
+                const previous = lastPlaybackPosition.current;
+                if (previous !== null) {
+                  const delta = seconds - previous;
+                  if (delta > 0 && delta <= 2.5) {
+                    listenedMilliseconds.current += delta * 1000;
+                    const listened = Math.floor(listenedMilliseconds.current / 1000);
+                    setListenedSeconds(listened);
+                    if (listened >= 30) setListenUnlocked(true);
+                  }
+                }
+                lastPlaybackPosition.current = seconds;
+              }}
+            />
+          </Suspense>
+        ) : (
+          <div className="player-loading-fallback" role="status">Preparing audio…</div>
+        )}
       </div>}
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
