@@ -790,8 +790,11 @@ export default function App() {
       if (current === reactionType) {
         const { error } = await supabase.from("review_reactions").delete().eq("review_id",review.id).eq("user_id",currentUser.id);
         if (error) throw error;
+      } else if (current) {
+        const { error } = await supabase.from("review_reactions").update({ reaction_type:reactionType }).eq("review_id",review.id).eq("user_id",currentUser.id);
+        if (error) throw error;
       } else {
-        const { error } = await supabase.from("review_reactions").upsert({ review_id:review.id,user_id:currentUser.id,reaction_type:reactionType }, { onConflict:"review_id,user_id" });
+        const { error } = await supabase.from("review_reactions").insert({ review_id:review.id,user_id:currentUser.id,reaction_type:reactionType });
         if (error) throw error;
       }
       const { data, error } = await supabase.from("review_reactions").select("review_id,user_id,reaction_type").eq("review_id",review.id);
