@@ -275,6 +275,44 @@ function extractArtworkPalette(image) {
     .map(([r, g, b]) => "#" + toHex(r) + toHex(g) + toHex(b).toUpperCase());
 }
 
+async function createSignedMediaMap(client, paths, label) {
+  const uniquePaths = [...new Set((paths || []).filter(Boolean))];
+  const signedByPath = new Map();
+  for (let index = 0; index < uniquePaths.length; index += 40) {
+    const batch = uniquePaths.slice(index, index + 40);
+    let rows = [];
+    try {
+      const { data, error } = await client.storage.from("track-files").createSignedUrls(batch, 3600);
+      if (error) console.warn("UNHEARD " + label + " signed URL batch:", error.message);
+      rows = data || [];
+    } catch (error) {
+      console.warn("UNHEARD " + label + " signed URL batch failed:", error?.message || error);
+    }
+    for (const row of rows) {
+      if (row?.path && row?.signedUrl) signedByPath.set(row.path, row.signedUrl);
+      else if (row?.path && row?.error) console.warn("UNHEARD " + label + " URL unavailable:", row.path, row.error);
+    }
+    const missing = batch.filter((path) => !signedByPath.has(path));
+    if (missing.length) {
+      const fallbackRows = await Promise.all(missing.map(async (path) => {
+        try {
+          const { data, error } = await client.storage.from("track-files").createSignedUrl(path, 3600);
+          if (error || !data?.signedUrl) {
+            console.warn("UNHEARD " + label + " URL fallback failed:", path, error?.message || "No signed URL");
+            return null;
+          }
+          return [path, data.signedUrl];
+        } catch (error) {
+          console.warn("UNHEARD " + label + " URL fallback failed:", path, error?.message || error);
+          return null;
+        }
+      }));
+      for (const entry of fallbackRows) if (entry) signedByPath.set(entry[0], entry[1]);
+    }
+  }
+  return signedByPath;
+}
+
 function Cover({ src, title, className = "", priority = false }) {
   return (
     <div className={`artwork ${className}`}>
@@ -690,45 +728,41 @@ export default function App() {
         persistCatalogCache(cookedTracks, cookedAlbums);
 
         // Fetch artwork and audio signatures after cards have already rendered.
-        const mediaPaths = [...new Set([
-          ...rawTracks.flatMap((row) => [row.cover_path, row.audio_path]),
-          ...rawAlbums.flatMap((album) => album.tracks.flatMap((track) => [track.cover_path, track.audio_path]))
+        const coverPaths = [...new Set([
+          ...rawTracks.map((row) => row.cover_path),
+          ...rawAlbums.flatMap((album) => album.tracks.map((track) => track.cover_path))
+        ].filter(Boolean))];
+        const audioPaths = [...new Set([
+          ...rawTracks.map((row) => row.audio_path),
+          ...rawAlbums.flatMap((album) => album.tracks.map((track) => track.audio_path))
         ].filter(Boolean))];
 
-        if (mediaPaths.length) {
+        if (coverPaths.length || audioPaths.length) {
           void (async () => {
-            const chunks = [];
-            for (let i = 0; i < mediaPaths.length; i += 100) chunks.push(mediaPaths.slice(i, i + 100));
-            const signedRows = [];
-            for (let i = 0; i < chunks.length; i += 4) {
-              const batch = await Promise.all(chunks.slice(i, i + 4).map(async (paths) => {
-                const { data, error } = await client.storage.from("track-files").createSignedUrls(paths, 3600);
-                if (error) {
-                  console.warn("UNHEARD media URL batch:", error.message);
-                  return [];
-                }
-                return data || [];
-              }));
-              signedRows.push(...batch.flat());
-            }
+            // Artwork and audio are signed independently: one inaccessible audio file
+            // must never prevent every release cover from appearing.
+            const [coverMap, audioMap] = await Promise.all([
+              createSignedMediaMap(client, coverPaths, "cover"),
+              createSignedMediaMap(client, audioPaths, "audio")
+            ]);
             if (!alive) return;
-            const mediaMap = new Map(signedRows.map((row) => [row.path, row.signedUrl]));
             const expiresAt = Date.now() + 55 * 60 * 1000;
             const addMedia = (row) => ({
               ...row,
-              cover_url: row.cover_path ? mediaMap.get(row.cover_path) || null : null,
-              audio_signed_url: row.audio_path ? mediaMap.get(row.audio_path) || null : null,
+              cover_url: row.cover_path ? coverMap.get(row.cover_path) || null : null,
+              audio_signed_url: row.audio_path ? audioMap.get(row.audio_path) || null : null,
               audio_signed_expires_at: expiresAt
             });
             setTracks((rows) => rows.map(addMedia));
             setAlbums((rows) => rows.map((album) => ({
               ...album,
               tracks: (album.tracks || []).map(addMedia),
-              cover_url: album.tracks?.[0]?.cover_path ? mediaMap.get(album.tracks[0].cover_path) || null : null
+              cover_url: album.tracks?.[0]?.cover_path ? coverMap.get(album.tracks[0].cover_path) || null : null
             })));
             setSelected((current) => current?.kind === "album" ? ({
               ...current,
-              tracks: (current.tracks || []).map(addMedia)
+              tracks: (current.tracks || []).map(addMedia),
+              cover_url: current.cover_path ? coverMap.get(current.cover_path) || current.cover_url || null : current.cover_url
             }) : current);
           })().catch((error) => console.warn("UNHEARD media prefetch failed:", error));
         }
@@ -970,7 +1004,7 @@ export default function App() {
       const [followers, following, mine] = await Promise.all([
         supabase.from("follows").select("follower_id", {count:"exact",head:true}).eq("followed_id",targetProfile.id),
         supabase.from("follows").select("followed_id", {count:"exact",head:true}).eq("follower_id",targetProfile.id),
-        currentUser && currentUser.id !== profile.id
+        currentUser && currentUser.id !== targetProfile.id
           ? supabase.from("follows").select("follower_id").eq("follower_id",currentUser.id).eq("followed_id",targetProfile.id).maybeSingle()
           : Promise.resolve({data:null,error:null})
       ]);
@@ -981,11 +1015,14 @@ export default function App() {
   }, [supabase, profile?.id, viewedProfile?.id, currentUser?.id]);
 
 
-  async function loadArtistProfile(handle) {
+  async function loadArtistProfile(handle, byId = false) {
     if (!supabase || !handle) return;
     setProfileLoading(true); setViewedProfile(null); setProfileTracks([]); setProfileAlbums([]);
     try {
-      const {data:artist,error:pe}=await supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("handle",String(handle).replace(/^@/,"").toLowerCase()).maybeSingle();
+      const lookup = supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles");
+      const {data:artist,error:pe}=await (byId
+        ? lookup.eq("id",String(handle)).maybeSingle()
+        : lookup.eq("handle",String(handle).replace(/^@/,"").toLowerCase()).maybeSingle());
       if(pe) throw pe; if(!artist) throw new Error("Пользователь не найден.");
       setViewedProfile(artist);
       const [tr,ar]=await Promise.all([
@@ -996,8 +1033,7 @@ export default function App() {
       const rawA=(ar.data||[]).map(a=>({...a,tracks:(a.album_tracks||[]).sort((x,y)=>x.position-y.position).map(x=>x.tracks).filter(Boolean)}));
       const all=[...(tr.data||[]),...rawA.flatMap(a=>a.tracks)];
       const paths=[...new Set(all.map(t=>t.cover_path).filter(Boolean))];
-      const signed=paths.length?await supabase.storage.from("track-files").createSignedUrls(paths,3600):{data:[]};
-      const coverMap=new Map((signed.data||[]).map(x=>[x.path,x.signedUrl]));
+      const coverMap=await createSignedMediaMap(supabase,paths,"profile cover");
       const cook=t=>({...t,cover_url:t.cover_path?coverMap.get(t.cover_path)||null:null,artist:t.artist_name||artist.username});
       const cookedA=rawA.map(a=>({...a,tracks:a.tracks.map(cook),cover_url:a.tracks[0]?.cover_path?coverMap.get(a.tracks[0].cover_path)||null:null}));
       const ids=new Set(cookedA.flatMap(a=>a.tracks.map(t=>String(t.id))));
@@ -1037,11 +1073,26 @@ export default function App() {
     }catch(e){setAuthMessage(e.message||"Не удалось загрузить изображение.");}finally{setImageBusy(false);}
   }
 
-  function navigateProfile(handle){const h=String(handle||"").replace(/^@/,"").toLowerCase();if(!h)return;history.pushState(null,"","#/u/"+h);loadArtistProfile(h);}
+  function navigateProfile(handle, profileId){
+    const h=String(handle||"").replace(/^@/,"").toLowerCase();
+    const byId=!h;
+    const key=h || String(profileId||"");
+    if(!key)return;
+    history.pushState(null,"",byId?"#/id/"+key:"#/u/"+key);
+    loadArtistProfile(key,byId);
+  }
 
+  function openOwnProfile(){
+    if(!currentUser?.id){setAuthMessage("Сначала войди в аккаунт, чтобы открыть свой профиль.");return;}
+    navigateProfile(profile?.handle,currentUser.id);
+  }
 
   useEffect(() => {
-    const route=()=>{const m=location.hash.match(/^#\/u\/([a-z0-9_]{3,20})$/i);if(m)loadArtistProfile(m[1]);else if(location.hash!=="#profile")setViewedProfile(null);};
+    const route=()=>{
+      const m=location.hash.match(/^#\/(u|id)\/([a-z0-9_-]{3,64})$/i);
+      if(m)loadArtistProfile(m[2],m[1].toLowerCase()==="id");
+      else if(location.hash!=="#profile")setViewedProfile(null);
+    };
     window.addEventListener("hashchange",route);window.addEventListener("popstate",route);
     if(location.hash)route();
     return()=>{window.removeEventListener("hashchange",route);window.removeEventListener("popstate",route);};
@@ -1292,7 +1343,7 @@ export default function App() {
       {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
-        <button className="header-profile-link" type="button" onClick={()=>profile?.handle&&navigateProfile(profile.handle)}>Профиль</button>
+        <button className="header-profile-link" type="button" onClick={openOwnProfile}>Профиль</button>
         <div className="header-tools">
           <button className="header-tool-button" type="button" onClick={() => setBackgroundSettingsOpen((open) => !open)} aria-expanded={backgroundSettingsOpen} aria-label="Настройки фона">
             {backgroundEnabled ? "Фон включён" : "Фон выключен"}
@@ -1369,7 +1420,7 @@ export default function App() {
         <section className="social-dialog glass3d" role="dialog" aria-modal="true" aria-label={socialList.kind==="followers"?"Подписчики":"Подписки"}>
           <button className="social-close" type="button" onClick={()=>setSocialList(null)} aria-label="Закрыть">×</button>
           <p className="eyebrow">UNHEARD COMMUNITY</p><h2>{socialList.kind==="followers"?"Подписчики":"Подписки"}</h2>
-          {socialBusy ? <p className="state-message">Загружаем список…</p> : socialList.error ? <p className="state-message error-state">{socialList.error}</p> : socialList.users.length ? <div className="social-user-list">{socialList.users.map(user=><button type="button" className="social-user" key={user.id} onClick={()=>{setSocialList(null);navigateProfile(user.handle);}}>
+          {socialBusy ? <p className="state-message">Загружаем список…</p> : socialList.error ? <p className="state-message error-state">{socialList.error}</p> : socialList.users.length ? <div className="social-user-list">{socialList.users.map(user=><button type="button" className="social-user" key={user.id} onClick={()=>{setSocialList(null);navigateProfile(user.handle,user.id);}}>
             <div className="social-user-avatar">{user.avatar_url?<img src={user.avatar_url} alt=""/>:(user.username||"U").slice(0,1).toUpperCase()}</div>
             <div><strong>{user.username||"UNHEARD user"}</strong><span>{user.handle?"@"+user.handle:"Участник UNHEARD"}</span></div>
           </button>)}</div> : <p className="state-message">Пока здесь никого нет.</p>}
