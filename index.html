@@ -1391,6 +1391,107 @@ nav[aria-label="Основные разделы"]{z-index:30}
 }
 @media(max-width:380px){.credits-layout{grid-template-columns:1fr}.credits-preview-column{width:min(100%,190px)}.credits-preview-wrap,.credits-preview-wrap canvas{max-height:38vh}.credits-actions-column{grid-template-columns:1fr 1fr}.credits-options,.credits-help{grid-column:1/-1}.credits-share-primary{grid-column:1/-1}}
 
+
+/* ===== FINAL REFERENCE MATCH: artwork-led portfolio cards ===== */
+#profile-portfolio,#public-profile-tracks{align-items:stretch}
+#profile-portfolio.portfolio-grid,#public-profile-tracks.portfolio-grid{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:14px!important;align-items:stretch!important
+}
+#profile-portfolio .portfolio-card,#public-profile-tracks .portfolio-card{
+ position:relative!important;display:flex!important;flex-direction:column!important;
+ width:100%!important;min-width:0!important;min-height:0!important;height:auto!important;
+ aspect-ratio:auto!important;padding:7px!important;overflow:visible!important;
+ border:1px solid rgba(151,133,220,.34)!important;border-radius:20px!important;
+ background:linear-gradient(155deg,#17151f 0%,#111116 46%,#0d0d11 100%)!important;
+ box-shadow:0 8px 24px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.055),0 0 18px rgba(128,105,205,.10)!important;
+ isolation:isolate!important;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease!important;
+}
+#profile-portfolio .portfolio-card:nth-child(3n),#public-profile-tracks .portfolio-card:nth-child(3n){
+ border-color:rgba(193,83,103,.42)!important;
+ background:linear-gradient(155deg,#21151c 0%,#141115 46%,#0d0d11 100%)!important;
+ box-shadow:0 8px 24px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.055),0 0 21px rgba(183,54,76,.12)!important
+}
+#profile-portfolio .portfolio-card:hover,#public-profile-tracks .portfolio-card:hover{
+ transform:translateY(-3px)!important;border-color:rgba(183,164,255,.68)!important;
+ box-shadow:0 14px 32px rgba(0,0,0,.52),0 0 27px rgba(137,112,220,.18)!important
+}
+#profile-portfolio .portfolio-card>.cover,#public-profile-tracks .portfolio-card>.cover,
+#profile-portfolio .portfolio-album-stack,#public-profile-tracks .portfolio-album-stack{
+ position:relative!important;inset:auto!important;display:block!important;flex:none!important;
+ width:100%!important;height:auto!important;aspect-ratio:1/1!important;min-height:0!important;
+ margin:0!important;padding:0!important;overflow:hidden!important;border:1px solid rgba(255,255,255,.10)!important;
+ border-radius:14px!important;background:#09090c!important;z-index:1!important
+}
+#profile-portfolio .portfolio-card>.cover img,#public-profile-tracks .portfolio-card>.cover img,
+#profile-portfolio .portfolio-card>.cover span,#public-profile-tracks .portfolio-card>.cover span,
+#profile-portfolio .portfolio-album-front img,#public-profile-tracks .portfolio-album-front img{
+ position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;
+ object-fit:cover!important;object-position:center!important
+}
+#profile-portfolio .portfolio-card>.cover span,#public-profile-tracks .portfolio-card>.cover span{
+ display:grid!important;place-items:center!important;color:#aaa!important;font-size:20px!important;font-weight:800!important
+}
+#profile-portfolio .portfolio-album-stack,#public-profile-tracks .portfolio-album-stack{overflow:visible!important;border:0!important;background:transparent!important}
+#profile-portfolio .portfolio-album-back,#public-profile-tracks .portfolio-album-back{
+ position:absolute!important;inset:0!important;overflow:hidden!important;border:1px solid rgba(255,255,255,.20)!important;
+ border-radius:14px!important;background:#25232d!important;box-shadow:0 5px 16px #0009!important
+}
+#profile-portfolio .portfolio-album-back-1,#public-profile-tracks .portfolio-album-back-1{transform:translate(8px,-6px) rotate(5deg)!important;filter:brightness(.68)!important}
+#profile-portfolio .portfolio-album-back-2,#public-profile-tracks .portfolio-album-back-2{transform:translate(4px,-3px) rotate(-2.5deg)!important;filter:brightness(.82)!important}
+#profile-portfolio .portfolio-album-front,#public-profile-tracks .portfolio-album-front{
+ position:absolute!important;inset:0!important;overflow:hidden!important;border:1px solid rgba(255,255,255,.18)!important;
+ border-radius:14px!important;background:#15151a!important;z-index:3!important
+}
+#profile-portfolio .portfolio-card::after,#public-profile-tracks .portfolio-card::after{display:none!important;content:none!important}
+#profile-portfolio .portfolio-card-overlay,#public-profile-tracks .portfolio-card-overlay{
+ position:relative!important;inset:auto!important;display:flex!important;flex-direction:column!important;
+ align-items:flex-start!important;gap:4px!important;width:100%!important;min-width:0!important;
+ padding:12px 8px 9px!important;margin:0!important;z-index:4!important;
+ background:transparent!important;opacity:1!important;backdrop-filter:none!important
+}
+#profile-portfolio .portfolio-card-overlay::before,#public-profile-tracks .portfolio-card-overlay::before{display:none!important;content:none!important}
+#profile-portfolio .portfolio-card-title,#public-profile-tracks .portfolio-card-title{
+ display:block!important;width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+ color:#f5f4f7!important;font-size:clamp(13px,1.35vw,16px)!important;line-height:1.28!important;
+ font-weight:750!important;letter-spacing:-.2px!important;text-shadow:none!important
+}
+#profile-portfolio .portfolio-card-artist,#public-profile-tracks .portfolio-card-artist{
+ display:block!important;margin:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+ color:#a5a3ad!important;font-size:12px!important;line-height:1.35!important;text-shadow:none!important
+}
+#profile-portfolio .portfolio-card-rating,#public-profile-tracks .portfolio-card-rating{
+ display:flex!important;flex-wrap:wrap!important;align-items:baseline!important;gap:6px!important;
+ width:100%!important;margin:10px 0 0!important;padding:0!important
+}
+#profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong{
+ color:#b9a2ff!important;font-size:clamp(20px,2.1vw,27px)!important;line-height:1.05!important;
+ font-weight:850!important;letter-spacing:-.8px!important;text-shadow:0 0 18px rgba(167,139,250,.16)!important
+}
+#profile-portfolio .portfolio-card:nth-child(3n) .portfolio-card-rating strong,
+#public-profile-tracks .portfolio-card:nth-child(3n) .portfolio-card-rating strong{color:#ef7185!important;text-shadow:0 0 18px rgba(239,113,133,.16)!important}
+#profile-portfolio .portfolio-card-rating span,#public-profile-tracks .portfolio-card-rating span{
+ color:#9d9ba5!important;font-size:10px!important;line-height:1.3!important
+}
+#profile-portfolio .portfolio-card:focus-visible,#public-profile-tracks .portfolio-card:focus-visible{
+ outline:2px solid #b9a2ff!important;outline-offset:3px!important
+}
+@media(min-width:760px){
+ #profile-portfolio.portfolio-grid,#public-profile-tracks.portfolio-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important}
+ #profile-portfolio .portfolio-card,#public-profile-tracks .portfolio-card{padding:8px!important;border-radius:21px!important}
+ #profile-portfolio .portfolio-card>.cover,#public-profile-tracks .portfolio-card>.cover,
+ #profile-portfolio .portfolio-album-stack,#public-profile-tracks .portfolio-album-stack{border-radius:15px!important}
+ #profile-portfolio .portfolio-card-overlay,#public-profile-tracks .portfolio-card-overlay{padding:12px 8px 9px!important}
+}
+@media(max-width:420px){
+ #profile-portfolio.portfolio-grid,#public-profile-tracks.portfolio-grid{gap:9px!important}
+ #profile-portfolio .portfolio-card,#public-profile-tracks .portfolio-card{padding:5px!important;border-radius:15px!important}
+ #profile-portfolio .portfolio-card>.cover,#public-profile-tracks .portfolio-card>.cover,
+ #profile-portfolio .portfolio-album-stack,#public-profile-tracks .portfolio-album-stack{border-radius:11px!important}
+ #profile-portfolio .portfolio-card-overlay,#public-profile-tracks .portfolio-card-overlay{padding:9px 5px 7px!important}
+ #profile-portfolio .portfolio-card-rating strong,#public-profile-tracks .portfolio-card-rating strong{font-size:18px!important}
+}
+
 </style>
 </head>
 <body>
