@@ -612,8 +612,8 @@ function OwnerCrown() {
 }
 
 function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete, language = "ru" }) {
-  const score = Number(item.average_score || 0);
-  const count = Number(item.rating_count || 0);
+  const score = Number(item._periodAverage ?? item.average_score ?? 0);
+  const count = Number(item._periodCount ?? item.rating_count ?? 0);
   return (
     <div className="release-card-shell">
       <GlowCard
