@@ -1192,8 +1192,11 @@ export default function App() {
       setPlayerQueue((rows) => rows.filter((row) => !removed.has(String(row.id))));
       setAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
       setTracks((rows) => rows.filter((row) => !removed.has(String(row.id))));
+      setProfileTracks((rows) => rows.filter((row) => !removed.has(String(row.id))));
+      setFavoriteIds((rows) => rows.filter((id) => !removed.has(String(id))));
       setProfileAlbums((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
-      if (selected?.kind === "album" && String(selected.id) === String(target.id)) setSelected(null);
+      if ((selected?.kind === "album" && String(selected.id) === String(target.id)) ||
+          (selected?.kind === "track" && removed.has(String(selected.id)))) setSelected(null);
       setAuthMessage("Альбом удалён." + warning);
     } catch (e) { setAuthMessage("Не удалось удалить альбом: " + e.message); }
   }
@@ -1217,10 +1220,20 @@ export default function App() {
       if (String(playerTrack?.id) === String(target.id)) {
         setPlayerTrack(null); setPlayerPlaying(false);
       }
-      setTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
-      setProfileTracks((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
-      setPlayerQueue((rows) => rows.filter((row) => String(row.id) !== String(target.id)));
-      setFavoriteIds((rows) => rows.filter((id) => id !== String(target.id)));
+      const deletedId = String(target.id);
+      const keepTrack = (track) => String(track.id) !== deletedId;
+      setTracks((rows) => rows.filter(keepTrack));
+      setProfileTracks((rows) => rows.filter(keepTrack));
+      setAlbums((rows) => rows.map((album) => ({
+        ...album,
+        tracks: (album.tracks || []).filter(keepTrack)
+      })));
+      setProfileAlbums((rows) => rows.map((album) => ({
+        ...album,
+        tracks: (album.tracks || []).filter(keepTrack)
+      })));
+      setPlayerQueue((rows) => rows.filter(keepTrack));
+      setFavoriteIds((rows) => rows.filter((id) => id !== deletedId));
       setSelected(null);
       setAuthMessage("Трек удалён." + warning);
     } catch (e) { setAuthMessage("Не удалось удалить трек: " + e.message); }
