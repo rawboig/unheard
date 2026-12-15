@@ -53,7 +53,7 @@ function persistCatalogCache(tracks, albums) {
 const EN_UI = {
   "Профиль":"Profile","Выйти":"Sign out","Фон включён":"Background on","Фон выключен":"Background off",
   "Настройки фона":"Background settings","Сменить язык":"Switch language","Показывать фон":"Show background","Цвета фона":"Background colors",
-  "Глубокая тьма":"Deep base","Розовый":"Rose","Коралловый":"Coral","Светлый":"Highlight",
+  "Глубокая тьма":"Deep base","Розовый":"Rose","Коралловый":"Coral","Светлый":"Light",
   "Сбросить цвета":"Reset colors","Слушать":"Discover","Избранное":"Favorites","Топ":"Top",
   "подписчиков":"followers","подписок":"following","Профиль UNHEARD":"UNHEARD profile",
   "Почта":"Email","Пароль (от 8 символов)":"Password (8+ characters)","Войти":"Sign in",
@@ -123,15 +123,15 @@ Object.assign(EN_UI, {
   "ПОДПИСКИ":"FOLLOWING","ПОДПИСЧИКИ":"FOLLOWERS","ПОДПИСАТЬСЯ":"FOLLOW",
   "ПОДПИСКА":"FOLLOWING","ПОДПИСЧИК":"FOLLOWER","ПОДПИСЧИКОВ":"FOLLOWERS",
   "ПОДПИСОК":"FOLLOWING","РЕЛИЗЫ":"RELEASES","РЕЙТИНГ":"RATING","ТОП":"TOP",
-  "Подписка":"Following","Подписчики":"Followers","Подписок":"Following",
-  "Подписчиков":"Followers","Подписаться":"Follow","Топ.":"Top.",
+  "Подписка":"Following","Подписок":"Following",
+  "Подписчиков":"Followers","Топ.":"Top.",
   "Все":"All","Артист":"Artist","Закрыть":"Close","Период рейтинга":"Rating period","Тип рейтинга":"Rating type",
   "Очистить поиск":"Clear search","♡ В избранное":"♡ Add to favorites","♥ В избранном":"♥ In favorites",
   "Неизвестная ошибка":"Unknown error","Трек удалён.":"Track deleted.","Альбом удалён.":"Album deleted.",
-  "Уровень":"Level","УРОВЕНЬ ":"LEVEL ","треков":"tracks","Сначала войди в аккаунт.":"Sign in first.",
+  "Уровень":"Level","УРОВЕНЬ ":"LEVEL ","треков":"tracks",
   "Войди в аккаунт, чтобы открыть студию.":"Sign in to open the artist studio.",
-  "Войди в аккаунт, чтобы сохранять избранное.":"Sign in to save favorites.",
-  "Войди в аккаунт, чтобы сохранить оценку.":"Sign in to save your rating.",
+  
+  
   "Имя профиля не может быть пустым.":"Profile name cannot be empty.",
   "Пользователь не найден.":"User not found.","Не удалось загрузить каталог.":"Could not load the catalog.",
   "Не удалось загрузить профиль.":"Could not load the profile.","Не удалось загрузить список.":"Could not load the list.",
@@ -151,7 +151,7 @@ Object.assign(EN_UI, {
   "Не удалось создать код Telegram: ":"Could not create Telegram code: ",
   "Не удалось отправить трек: ":"Could not submit the track: ",
   "Не удалось изменить подписку: ":"Could not update follow status: ",
-  "Изображение профиля обновлено.":"Profile image updated.",
+  
   "Сервер не передал публичные настройки Supabase.":"The server did not provide public Supabase settings.",
   "Не удалось получить настройки сервера (HTTP ":"Could not get server settings (HTTP ",
   "удалено из базы, но файлы не удалены: ":"was deleted from the database, but the files were not removed: ",
@@ -161,7 +161,7 @@ Object.assign(EN_UI, {
   "Автоподбор из обложки":"Auto colors from artwork",
   "Цвета из текущей обложки":"Colors from current artwork",
   "Ручная палитра":"Manual palette",
-  "Тёмный":"Dark","Тон 2":"Midtone 1","Тон 3":"Midtone 2","Светлый":"Highlight",
+  "Тёмный":"Dark","Тон 2":"Midtone 1","Тон 3":"Midtone 2",
   "Сбросить ручную палитру":"Reset manual palette"
 });
 
@@ -199,7 +199,7 @@ Object.assign(EN_UI, {
   "Войдите в аккаунт, чтобы сохранить оценку.":"Sign in to save your rating.",
   "Оценка откроется после 30 секунд прослушивания.":"Ratings unlock after 30 seconds of listening.",
   "Оценка сохранена:":"Rating saved:",
-  "Не удалось сохранить оценку: ":"Could not save rating: ",
+  
   "Войдите в аккаунт, чтобы присвоить ценность.":"Sign in to assign album value.",
   "Выберите уровень ценности.":"Choose a value tier.",
   "Ценность учтена.":"Album value recorded.",
@@ -248,7 +248,7 @@ Object.assign(EN_UI, {
   "Присвоение ценности":"Assign album value",
   "Оценивать и рецензировать могут участники UNHEARD":"UNHEARD members can rate releases and write reviews",
   "Войдите в аккаунт, чтобы оставить оценку, опубликовать рецензию и участвовать в жизни релиза.":"Sign in to rate, publish a review, and take part in the release community.",
-  "Войти":"Sign in",
+  
   "Заголовок рецензии":"Review title",
   "Текст рецензии":"Review text",
   "Во весь экран":"Fullscreen",
@@ -262,9 +262,9 @@ Object.assign(EN_UI, {
   "Расчёты и обсуждения ценности":"Value calculations and discussions",
   "Загружаем рецензии…":"Loading reviews…",
   "Вход в аккаунт":"Sign in to your account",
-  "Закрыть":"Close",
+  
   "Чтобы оценивать релизы и публиковать рецензии.":"To rate releases and publish reviews.",
-  "Почта":"Email",
+  
   "Пароль":"Password",
   "Не менее 8 символов":"At least 8 characters",
   "Подождите…":"Please wait…",
@@ -275,35 +275,34 @@ Object.assign(EN_UI, {
   "Рецензент":"Reviewer",
   "Критик":"Critic",
   "Слушатель":"Listener",
-  "На проверке":"Pending review",
-  "Причина:":"Reason:",
-  "Отклонён":"Rejected",
-  "Причина отклонения":"Rejection reason",
+  
+  
+  
+  
   "Альбом удалён из базы, но файлы не удалены: ":"Album was removed from the database, but these files could not be deleted: ",
-  "удалено из базы, но файлы не удалены: ":"was removed from the database, but files could not be deleted: ",
-  "Файлы в хранилище не удалены: ":"Files in storage could not be deleted: ",
+  
+  
   "Не удалось загрузить рецензии: ":"Could not load reviews: ",
   "Войдите в аккаунт, чтобы реагировать.":"Sign in to react.",
   "Не удалось сохранить реакцию: ":"Could not save reaction: ",
   "Сначала войдите в аккаунт, чтобы открыть свой профиль.":"Sign in to open your profile.",
-  "Трек отправлен, но список заявок не обновился: ":"Track submitted, but the submissions list did not refresh: ",
-  "УРОВЕНЬ ":"LEVEL ",
-  "Все":"All",
+  
+  
+  
   "Назад":"Back",
-  "Назад к каталогу":"Back to catalog",
-  "Тёмный":"Dark",
-  "Розовый":"Pink",
-  "Светлый":"Light",
-  "ТРЕК":"TRACK",
-  "АЛЬБОМ":"ALBUM",
+  
+  
+  
+  
+  
+  
   "трек":"track",
   "трека":"tracks",
-  "треков":"tracks",
-  "оценок":"ratings",
-  "Подписчиков":"Followers",
-  "Подписок":"Following",
-  "Уровень":"Level"
-});
+  
+  
+  
+  
+  });
 
 Object.assign(EN_UI, {
   "Удалить альбом «":"Delete album “",
@@ -341,7 +340,7 @@ Object.assign(EN_UI, {
   "Отмена":"Cancel","Общие тексты сайта":"Shared site copy","Редактор текстов":"Text editor",
   "Изменения сохраняются в базе и применяются у всех посетителей. Редактируй русскую и английскую версии отдельно.":"Changes are saved to the database and applied to all visitors. Edit Russian and English versions separately.",
   "Найти фразу или подпись…":"Find a phrase or label…","Русский":"Russian","Сохранить":"Save",
-  "Сохраняем…":"Saving…","Текст не может быть пустым.":"Text cannot be empty.",
+  "Текст не может быть пустым.":"Text cannot be empty.",
   "Доступно ":"Available "," системных фраз. Пользовательские названия треков, рецензии и биографии не изменяются.":" system phrases. User-generated track titles, reviews and bios are not changed.",
   "Редкость":"Rarity","Ценность":"Worth","Глубина":"Depth","Качество":"Quality","Влияние":"Influence",
   "Оценить ценность":"Rate value","Обновить оценку":"Update rating","Отправить мнение":"Post opinion",
