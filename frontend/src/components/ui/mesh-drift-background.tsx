@@ -374,9 +374,11 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
       };
 
       const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const width = Math.max(1, Math.round(window.innerWidth * dpr));
-        const height = Math.max(1, Math.round(window.innerHeight * dpr));
+        // Keep the decorative background lighter than the page's full device resolution.
+        // On standard desktop screens this renders at 85% scale; high-DPI screens are capped.
+        const renderScale = Math.min((window.devicePixelRatio || 1) * 0.85, 1.25);
+        const width = Math.max(1, Math.round(window.innerWidth * renderScale));
+        const height = Math.max(1, Math.round(window.innerHeight * renderScale));
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
@@ -415,8 +417,19 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
         if (locations.colors) gl.uniform3fv(locations.colors, new Float32Array(packed));
       };
 
+      // The background is decorative: cap it at 30 FPS instead of rendering on every display refresh.
+      const frameInterval = 1000 / 30;
+      let lastFrameTime = 0;
+
       const draw = (now: number) => {
         if (disposed || document.hidden) return;
+
+        if (lastFrameTime && now - lastFrameTime < frameInterval) {
+          rafId = window.requestAnimationFrame(draw);
+          return;
+        }
+        lastFrameTime = now;
+
         resize();
         gl.useProgram(program);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -442,6 +455,7 @@ export function MeshDriftBackground({ enabled, colors }: MeshDriftBackgroundProp
           rafId = 0;
         } else if (!rafId && !disposed) {
           startTime = performance.now();
+          lastFrameTime = 0;
           rafId = window.requestAnimationFrame(draw);
         }
       };
