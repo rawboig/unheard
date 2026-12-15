@@ -1144,3 +1144,6 @@ html:has(.catalog-shell.release-page-open) .ambient-light {
 .rd-value-comment-author small { color:#8e8597; font-size:9px; }
 .rd-value-comment>p { margin:9px 0 0; color:#c0b9c8; font-size:11px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:640px) { .rd-value-breakdown { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+
+.rd-playback-error { margin:10px 0 0; padding:10px 12px; border:1px solid rgba(238,139,139,.24); border-radius:10px; background:rgba(238,139,139,.06); color:#e7a6a6; font-size:10px; line-height:1.5; }
