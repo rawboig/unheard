@@ -692,8 +692,11 @@ export default function App() {
   }, []);
 
   function navigateRelease(item, kind) {
+    if (!item?.id) return;
     const collection = kind === "album" ? albums : tracks;
     const nextPath = getReleasePath(item, kind, collection);
+    setReleaseRouteStatus("idle");
+    setSelected({ ...item, kind });
     if (window.location.pathname !== nextPath) {
       window.history.pushState({ unheardRelease: true }, "", nextPath);
     }
@@ -824,10 +827,12 @@ export default function App() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
+  const [releaseRouteStatus, setReleaseRouteStatus] = useState("idle");
 
   useEffect(() => {
     const match = routePath.match(/^\/(album|track)\/([^/]+)\/?$/i);
     if (!match) {
+      setReleaseRouteStatus("idle");
       setSelected(null);
       return;
     }
@@ -835,17 +840,26 @@ export default function App() {
     const source = kind === "album" ? albums : tracks;
     const idSuffix = match[2].match(/--([a-f0-9]{8})$/i)?.[1];
     const routeSlug = match[2].replace(/--[a-f0-9]{8}$/i, "").toLowerCase();
-    const item = (idSuffix
-      ? source.find((release) => String(release.id).toLowerCase().startsWith(idSuffix.toLowerCase()))
-      : null) || source.find((release) => slugifyRelease(release.title) === routeSlug);
-    if (!item) return;
+    const matchesRoute = (release) => {
+      if (!release) return false;
+      if (idSuffix && String(release.id || "").toLowerCase().startsWith(idSuffix.toLowerCase())) return true;
+      return slugifyRelease(release.title) === routeSlug;
+    };
+    const item = source.find(matchesRoute) || (kind === "track"
+      ? albums.flatMap((album) => Array.isArray(album.tracks) ? album.tracks : []).find(matchesRoute)
+      : null);
+    if (!item) {
+      setReleaseRouteStatus(loading ? "loading" : "missing");
+      return;
+    }
+    setReleaseRouteStatus("idle");
     setSelected((current) => {
       if (!current || current.kind !== kind || String(current.id) !== String(item.id)) {
         return { ...item, kind };
       }
       return { ...current, ...item, kind, audioUrl: current.audioUrl || item.audio_signed_url || "" };
     });
-  }, [routePath, albums, tracks]);
+  }, [routePath, albums, tracks, loading]);
   const [playerTrack, setPlayerTrack] = useState(null);
   const [playerQueue, setPlayerQueue] = useState([]);
   const [playerIndex, setPlayerIndex] = useState(0);
@@ -2342,6 +2356,14 @@ export default function App() {
         </div>
       </section>
 
+      {!selected && releaseRouteStatus !== "idle" && <section className="release-route-state" role="status">
+        <div className="release-route-state-card">
+          <span className="eyebrow">UNHEARD RELEASE</span>
+          <h1>{releaseRouteStatus === "loading" ? "Загружаем релиз…" : "Не удалось найти этот релиз"}</h1>
+          <p>{releaseRouteStatus === "loading" ? "Подгружаем информацию о треке и его странице." : "Возможно, релиз был удалён или ссылка устарела."}</p>
+          {releaseRouteStatus === "missing" && <button type="button" onClick={returnToCatalog}>Вернуться в каталог</button>}
+        </div>
+      </section>}
       {selected && <ReleaseDetailPage
         item={selected}
         kind={selected.kind}
