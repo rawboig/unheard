@@ -581,26 +581,45 @@ function ProfileBadge({ badgeCode, iq, badgeCatalog = [] }) {
   return <span className="unheard-profile-badge" title={badge.label} aria-label={badge.label} style={{ "--profile-badge-color": badge.color }}>{badge.icon}</span>;
 }
 
-function getCropPreviewStyle(cropImage, zoom, x, y) {
-  const naturalWidth = Number(cropImage?.naturalWidth || 0);
-  const naturalHeight = Number(cropImage?.naturalHeight || 0);
-  if (!naturalWidth || !naturalHeight) return { visibility: "hidden" };
+function getProfileCropLayout(sourceWidth, sourceHeight, targetWidth, targetHeight, crop = {}) {
+  const width = Number(sourceWidth);
+  const height = Number(sourceHeight);
+  if (!width || !height || !targetWidth || !targetHeight) return null;
 
-  const frameAspect = cropImage.kind === "avatar" ? 1 : 4;
-  const imageAspect = naturalWidth / naturalHeight;
-  const widthRatio = Math.max(1, imageAspect / frameAspect) * zoom;
-  const heightRatio = Math.max(1, frameAspect / imageAspect) * zoom;
+  const zoom = Math.max(1, Math.min(3, Number(crop.zoom) || 1));
+  const x = Math.max(0, Math.min(100, Number(crop.x ?? 50)));
+  const y = Math.max(0, Math.min(100, Number(crop.y ?? 50)));
+  const scale = Math.max(targetWidth / width, targetHeight / height) * zoom;
+  const drawWidth = width * scale;
+  const drawHeight = height * scale;
 
   return {
-    position: "absolute",
-    width: (widthRatio * 100) + "%",
-    height: (heightRatio * 100) + "%",
-    left: ((1 - widthRatio) * x) + "%",
-    top: ((1 - heightRatio) * y) + "%",
-    maxWidth: "none",
-    maxHeight: "none",
-    objectFit: "fill",
-    transform: "none"
+    drawWidth,
+    drawHeight,
+    dx: (targetWidth - drawWidth) * (x / 100),
+    dy: (targetHeight - drawHeight) * (y / 100),
+    x,
+    y
+  };
+}
+
+function getCropPreviewStyle(cropImage, zoom, x, y) {
+  const targetWidth = cropImage?.kind === "avatar" ? 1000 : 2000;
+  const targetHeight = cropImage?.kind === "avatar" ? 1000 : 500;
+  const layout = getProfileCropLayout(
+    cropImage?.naturalWidth,
+    cropImage?.naturalHeight,
+    targetWidth,
+    targetHeight,
+    { zoom, x: x * 100, y: y * 100 }
+  );
+  if (!layout || !cropImage?.url) return { backgroundImage: "none" };
+
+  return {
+    backgroundImage: `url("${cropImage.url}")`,
+    backgroundSize: `${(layout.drawWidth / targetWidth) * 100}% ${(layout.drawHeight / targetHeight) * 100}%`,
+    backgroundPosition: `${layout.x}% ${layout.y}%`,
+    backgroundRepeat: "no-repeat"
   };
 }
 
@@ -1740,12 +1759,30 @@ export default function App() {
   }
 
   function startProfileImageCrop(file, kind) {
-    if (!file || !supabase || !currentUser) return;
+    if (!file) return;
+    if (!supabase || !currentUser) { setAuthMessage("Сначала войди в аккаунт."); return; }
     if (!file.type.startsWith("image/")) { setAuthMessage("Выбери файл изображения."); return; }
     if (file.size > 8 * 1024 * 1024) { setAuthMessage("Изображение должно быть не больше 8 МБ."); return; }
+
     if (cropImage?.url) URL.revokeObjectURL(cropImage.url);
-    setCropImage({ file, kind, url: URL.createObjectURL(file) });
-    setCropZoom(1); setCropX(50); setCropY(50);
+    const url = URL.createObjectURL(file);
+    setCropImage({ file, kind, url, naturalWidth: 0, naturalHeight: 0 });
+    setCropZoom(1);
+    setCropX(50);
+    setCropY(50);
+
+    const probe = new Image();
+    probe.onload = () => {
+      setCropImage(current => current?.url === url
+        ? { ...current, naturalWidth: probe.naturalWidth, naturalHeight: probe.naturalHeight }
+        : current);
+    };
+    probe.onerror = () => {
+      setCropImage(current => current?.url === url ? null : current);
+      URL.revokeObjectURL(url);
+      setAuthMessage("Не удалось открыть изображение. Используй JPG, PNG или WebP.");
+    };
+    probe.src = url;
   }
 
   function closeProfileCrop() {
@@ -1755,43 +1792,62 @@ export default function App() {
 
   async function uploadProfileImage(file, kind, crop = {}) {
     if (!file || !supabase || !currentUser) return false;
-    setImageBusy(true); setAuthMessage("");
+    setImageBusy(true);
+    setAuthMessage("");
+    const imageUrl = URL.createObjectURL(file);
     try {
       const image = new Image();
-      image.src = URL.createObjectURL(file);
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = () => reject(new Error("Не удалось обработать изображение."));
-      });
+      image.src = imageUrl;
+      if (typeof image.decode === "function") {
+        await image.decode();
+      } else {
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = () => reject(new Error("Не удалось обработать изображение."));
+        });
+      }
+
       const canvas = document.createElement("canvas");
-      const w = kind === "avatar" ? 1000 : 2000;
-      const h = kind === "avatar" ? 1000 : 500;
-      canvas.width = w; canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Не удалось обработать изображение.");
-      const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight) * Math.max(1, Number(crop.zoom) || 1);
-      const drawW = image.naturalWidth * scale, drawH = image.naturalHeight * scale;
-      const dx = (w - drawW) * (Math.max(0, Math.min(100, Number(crop.x ?? 50))) / 100);
-      const dy = (h - drawH) * (Math.max(0, Math.min(100, Number(crop.y ?? 50))) / 100);
-      ctx.drawImage(image, dx, dy, drawW, drawH);
-      URL.revokeObjectURL(image.src);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", .9));
-      if (!blob) throw new Error("Не удалось обработать изображение.");
+      const width = kind === "avatar" ? 1000 : 2000;
+      const height = kind === "avatar" ? 1000 : 500;
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Не удалось обработать изображение.");
+
+      const layout = getProfileCropLayout(image.naturalWidth, image.naturalHeight, width, height, crop);
+      if (!layout) throw new Error("Не удалось определить размеры изображения.");
+      context.drawImage(image, layout.dx, layout.dy, layout.drawWidth, layout.drawHeight);
+
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(result => result ? resolve(result) : reject(new Error("Не удалось обработать изображение.")), "image/webp", .9);
+      });
       const objectPath = currentUser.id + "/" + kind + ".webp";
-      const { error } = await supabase.storage.from("profile-media").upload(objectPath, blob, { upsert: true, contentType: "image/webp", cacheControl: "31536000" });
+      const { error } = await supabase.storage.from("profile-media").upload(objectPath, blob, {
+        upsert: true,
+        contentType: "image/webp",
+        cacheControl: "31536000"
+      });
       if (error) throw error;
+
       const { data } = supabase.storage.from("profile-media").getPublicUrl(objectPath);
       const column = kind === "avatar" ? "avatar_url" : "banner_url";
       const url = data.publicUrl + "?v=" + Date.now();
       const { error: updateError } = await supabase.from("profiles").update({ [column]: url }).eq("id", currentUser.id);
       if (updateError) throw updateError;
+
       const next = { ...profile, [column]: url };
-      setProfile(next); setViewedProfile(next); setAuthMessage("Изображение профиля обновлено.");
+      setProfile(next);
+      setViewedProfile(next);
+      setAuthMessage("Изображение профиля обновлено.");
       return true;
     } catch (error) {
       setAuthMessage(error.message || "Не удалось загрузить изображение.");
       return false;
-    } finally { setImageBusy(false); }
+    } finally {
+      URL.revokeObjectURL(imageUrl);
+      setImageBusy(false);
+    }
   }
 
   async function confirmProfileCrop() {
@@ -2263,8 +2319,13 @@ export default function App() {
         <section className="social-dialog crop-dialog glass3d" role="dialog" aria-modal="true" aria-label="Кадрирование изображения">
           <button className="social-close" type="button" onClick={closeProfileCrop} disabled={imageBusy} aria-label="Закрыть">×</button>
           <p className="eyebrow">PROFILE IMAGE</p><h2>{cropImage.kind === "avatar" ? "Кадрирование аватара" : "Кадрирование шапки"}</h2>
-          <div className={"crop-preview " + (cropImage.kind === "banner" ? "is-banner" : "is-avatar")}>
-            <img src={cropImage.url} alt="Предпросмотр кадрирования" onLoad={(event) => { const image = event.currentTarget; setCropImage((current) => current ? { ...current, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight } : current); }} style={getCropPreviewStyle(cropImage, cropZoom, cropX / 100, cropY / 100)} />
+          <div
+            className={"crop-preview " + (cropImage.kind === "banner" ? "is-banner" : "is-avatar")}
+            style={getCropPreviewStyle(cropImage, cropZoom, cropX / 100, cropY / 100)}
+            role="img"
+            aria-label="Предпросмотр кадрирования"
+          >
+            {!cropImage.naturalWidth && <span className="crop-preview-loading">Загружаем изображение…</span>}
           </div>
           <label className="crop-control">Масштаб <input type="range" min="1" max="3" step=".01" value={cropZoom} onChange={event => setCropZoom(Number(event.target.value))} /></label>
           <label className="crop-control">По горизонтали <input type="range" min="0" max="100" value={cropX} onChange={event => setCropX(Number(event.target.value))} /></label>
