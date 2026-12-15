@@ -370,7 +370,10 @@ Object.assign(EN_UI, {
   "Одобренная экспертная рецензия — +15 IQ.":"An approved expert review — +15 IQ.",
   "Полезная реакция на экспертную рецензию — +5 IQ автору, один раз на рецензию.":"A helpful reaction to an expert review — +5 IQ to its author, once per review.",
   "Решение модерации — +5 IQ модератору.":"A moderation decision — +5 IQ to the moderator.",
-  "Прослушивания и обычные оценки IQ не дают — так нельзя накручивать баланс.":"Listening and regular ratings do not earn IQ, preventing balance farming."
+  "Прослушивания и обычные оценки IQ не дают — так нельзя накручивать баланс.":"Listening and regular ratings do not earn IQ, preventing balance farming.",
+  "У этого трека пока нет загруженного аудиофайла.":"This track does not have an uploaded audio file yet.",
+  "В этом релизе пока нет доступных аудиофайлов.":"There are no playable audio files in this release yet.",
+  "Рейтинг появится после первых оценок сообщества.":"The ranking will appear after the community submits its first ratings."
 });
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
