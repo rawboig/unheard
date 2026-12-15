@@ -15,28 +15,40 @@ alter table public.site_content enable row level security;
 
 drop policy if exists "Shared site copy is public" on public.site_content;
 create policy "Shared site copy is public"
-  on public.site_content for select
-  to anon, authenticated
-  using (true);
+  on public.site_content for select to anon, authenticated using (true);
 
 drop policy if exists "CEO manages shared site copy" on public.site_content;
-create policy "CEO manages shared site copy"
-  on public.site_content for all
-  to authenticated
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid())
-        and p.roles @> array['ceo']::text[]
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid())
-        and p.roles @> array['ceo']::text[]
-    )
-  );
+drop policy if exists "CEO inserts shared site copy" on public.site_content;
+create policy "CEO inserts shared site copy"
+  on public.site_content for insert to authenticated
+  with check (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.roles @> array['ceo']::text[]
+  ));
 
+drop policy if exists "CEO updates shared site copy" on public.site_content;
+create policy "CEO updates shared site copy"
+  on public.site_content for update to authenticated
+  using (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.roles @> array['ceo']::text[]
+  ))
+  with check (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.roles @> array['ceo']::text[]
+  ));
+
+drop policy if exists "CEO deletes shared site copy" on public.site_content;
+create policy "CEO deletes shared site copy"
+  on public.site_content for delete to authenticated
+  using (exists (
+    select 1 from public.profiles p
+    where p.id = (select auth.uid()) and p.roles @> array['ceo']::text[]
+  ));
+
+revoke insert, update, delete, truncate, references, trigger on public.site_content from anon;
+revoke delete, truncate, references, trigger on public.site_content from authenticated;
 grant select on public.site_content to anon, authenticated;
-grant insert, update, delete on public.site_content to authenticated;
+grant insert, update on public.site_content to authenticated;
+
+notify pgrst, 'reload schema';
