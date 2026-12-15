@@ -4053,4 +4053,16 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
   cursor: pointer;
 }
 
-
+/* Do not allow moderation to publish a release whose audio is missing. */
+.studio-media-warning {
+  display:block;
+  margin:8px 0;
+  color:#f0b77e;
+  font-size:10px;
+  line-height:1.5;
+}
+.studio-review-actions button:disabled {
+  opacity:.38;
+  cursor:not-allowed;
+  filter:saturate(.35);
+}
