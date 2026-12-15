@@ -238,7 +238,6 @@ export default function ReleaseDetailPage({
     setNotice("");
     setHasMyReview(false);
     setMyValue("");
-    setChosenValue("");
     setFullscreen(false);
     try {
       const raw = localStorage.getItem(draftKey);
