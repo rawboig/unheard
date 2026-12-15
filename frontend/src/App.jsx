@@ -848,6 +848,7 @@ export default function App() {
   const [playerQueue, setPlayerQueue] = useState([]);
   const [playerIndex, setPlayerIndex] = useState(0);
   const [playerPlaying, setPlayerPlaying] = useState(false);
+  const [playbackError, setPlaybackError] = useState("");
   const [playerMountKey, setPlayerMountKey] = useState(0);
   const [playerDockOpen, setPlayerDockOpen] = useState(false);
   const [playerDockAnchorElement, setPlayerDockAnchorElement] = useState(null);
@@ -1995,7 +1996,7 @@ export default function App() {
         else {
           setPlayerPlaying(false);
           setPlayerDockOpen(false);
-          setError("У этого трека пока нет загруженного аудиофайла.");
+          setPlaybackError("У этого трека пока нет загруженного аудиофайла.");
           return;
         }
       }
@@ -2008,6 +2009,7 @@ export default function App() {
       const prefetchEpoch = ++queuePrefetchEpoch.current;
 
       // Open the detail and player shell immediately; never wait for the rest of the playlist.
+      setPlaybackError("");
       setPlayerQueue(preparedQueue);
       setPlayerIndex(index);
       setPlayerMountKey((key) => key + 1);
@@ -2050,7 +2052,10 @@ export default function App() {
               ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt
             } : current);
           })
-          .catch((error) => setError(error?.message || "Не удалось подготовить аудиофайл."));
+          .catch((error) => {
+            setPlayerDockOpen(false);
+            setPlaybackError(error?.message || "Не удалось подготовить аудиофайл.");
+          });
       }
 
       if (supabase && currentUser) {
@@ -2344,6 +2349,7 @@ export default function App() {
         currentUser={currentUser}
         profile={profile}
         badgeCatalog={badgeCatalog}
+        playbackError={playbackError}
         favoriteIds={favoriteIds}
         listenUnlocked={listenUnlocked}
         onBack={returnToCatalog}
@@ -2360,12 +2366,12 @@ export default function App() {
           const isPlayable = (track) => !!track?.audio_path || (!!track?.audio_signed_url && Number(track.audio_signed_expires_at || 0) > Date.now() + 30_000);
           const first = selected.kind === "album" ? selected.tracks?.find(isPlayable) : selected;
           if (!first) {
-            setError("В этом релизе пока нет доступных аудиофайлов.");
+            setPlaybackError("В этом релизе пока нет доступных аудиофайлов.");
             return;
           }
           setPlayerDockAnchorElement(anchorElement || null);
           setPlayerDockOpen(true);
-          openItem(first, false, { keepDetail: true }).catch((e) => setError(e.message));
+          openItem(first, false, { keepDetail: true }).catch((e) => setPlaybackError(e.message));
         }}
         onToggleFavorite={(target) => toggleFavorite(target)}
         isCeo={profile?.roles?.includes("ceo")}
