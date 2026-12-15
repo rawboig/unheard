@@ -333,6 +333,25 @@ Object.assign(EN_UI, {
   "Всего голосов:":"Total votes:",
   "Ценность альбома складывается из пяти критериев: редкость, ценность, глубина, качество и влияние. Участники РЗТ присваивают уровень, а итоговый статус определяется голосами сообщества.":"Album value is based on five criteria: rarity, worth, depth, quality, and influence. UNHEARD members assign a tier, and the final status is determined by community votes."
 });
+Object.assign(EN_UI, {
+  "Люди":"People","Поиск…":"Searching…","Пользователи не найдены.":"No users found.",
+  "Поиск треков, альбомов, артистов и людей…":"Search tracks, albums, artists and people…",
+  "Кадрирование аватара":"Crop avatar","Кадрирование шапки":"Crop banner","Масштаб":"Zoom",
+  "По горизонтали":"Horizontal position","По вертикали":"Vertical position","Применить":"Apply",
+  "Отмена":"Cancel","Общие тексты сайта":"Shared site copy","Редактор текстов":"Text editor",
+  "Изменения сохраняются в базе и применяются у всех посетителей. Редактируй русскую и английскую версии отдельно.":"Changes are saved to the database and applied to all visitors. Edit Russian and English versions separately.",
+  "Найти фразу или подпись…":"Find a phrase or label…","Русский":"Russian","Сохранить":"Save",
+  "Сохраняем…":"Saving…","Текст не может быть пустым.":"Text cannot be empty.",
+  "Доступно ":"Available "," системных фраз. Пользовательские названия треков, рецензии и биографии не изменяются.":" system phrases. User-generated track titles, reviews and bios are not changed.",
+  "Редкость":"Rarity","Ценность":"Worth","Глубина":"Depth","Качество":"Quality","Влияние":"Influence",
+  "Оценить ценность":"Rate value","Обновить оценку":"Update rating","Отправить мнение":"Post opinion",
+  "Пока нет обсуждений. Начни разговор о ценности релиза.":"No discussion yet. Start the conversation about this release.",
+  "Ожидает первых оценок":"Waiting for first ratings","голосов":"votes",
+  "Оценка ценности учтена.":"Your value rating has been recorded.",
+  "Поделись аргументами: почему альбом заслуживает такой оценки?":"Share your reasoning: why does this album deserve this score?",
+  "Итоговый уровень рассчитывается автоматически по средневзвешенной оценке сообщества.":"The final tier is calculated automatically from the community's weighted average.",
+  "Итог складывается из средних оценок сообщества: редкость 15%, ценность 20%, глубина 20%, качество 25% и влияние 20%. Каждый участник может изменить свой голос; повторные голоса не увеличивают количество участников.":"The final value is based on community averages: rarity 15%, worth 20%, depth 20%, quality 25%, and influence 20%. Each member can update their vote; repeat votes do not increase the member count."
+});
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
 );
@@ -753,6 +772,8 @@ export default function App() {
   const [activeView, setActiveView] = useState("discover");
   const [topType, setTopType] = useState("tracks");
   const [topPeriod, setTopPeriod] = useState("week");
+  const [topRatingStats, setTopRatingStats] = useState({ tracks: {}, albums: {} });
+  const [topStatsRefresh, setTopStatsRefresh] = useState(0);
   const [loading, setLoading] = useState(() => !cachedCatalog);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
@@ -1357,6 +1378,7 @@ export default function App() {
       if (selected.kind === "album") setAlbums((rows) => rows.map((row) => String(row.id) === String(selected.id) ? { ...row, ...(data || {}) } : row));
       else setTracks((rows) => rows.map((row) => String(row.id) === String(selected.id) ? { ...row, ...(data || {}) } : row));
       setRatingMessage("Оценка сохранена. Повторная отправка обновит её.");
+      setTopStatsRefresh(value => value + 1);
     } catch (e) { setRatingMessage("Не удалось сохранить оценку: " + (e.message || "ошибка")); }
     finally { setRatingBusy(false); }
   }
@@ -1729,9 +1751,56 @@ export default function App() {
   const visibleAlbums = useMemo(() => albums.filter((album) =>
     !query || [album.title, album.artist_name, album.description].join(" ").toLocaleLowerCase().includes(query.toLocaleLowerCase())
   ), [albums, query]);
-  const topCutoff = topPeriod === "week" ? Date.now() - 7 * 86400000 : topPeriod === "month" ? Date.now() - 30 * 86400000 : 0;
-  const rankedTracks = useMemo(() => [...tracks].filter((track) => Number(track.rating_count) > 0 && (!topCutoff || new Date(track.created_at).getTime() >= topCutoff)).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [tracks, topCutoff]);
-  const rankedAlbums = useMemo(() => [...albums].filter((album) => Number(album.rating_count) > 0 && (!topCutoff || new Date(album.created_at).getTime() >= topCutoff)).sort((a, b) => Number(b.average_score) - Number(a.average_score) || Number(b.rating_count) - Number(a.rating_count)), [albums, topCutoff]);
+  useEffect(() => {
+    let active = true;
+    if (!supabase) { setTopRatingStats({ tracks: {}, albums: {} }); return undefined; }
+    const since = topPeriod === "week" ? Date.now() - 7 * 86400000 : topPeriod === "month" ? Date.now() - 30 * 86400000 : 0;
+    const sinceIso = since ? new Date(since).toISOString() : null;
+    const loadRows = async (table) => {
+      let rows = [], offset = 0, pageSize = 1000;
+      while (offset < 10000) {
+        let request = supabase.from(table).select("track_id,album_id,rhymes,structure,style,charisma,atmosphere,created_at").order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
+        if (sinceIso) request = request.gte("created_at", sinceIso);
+        const { data, error } = await request;
+        if (error) throw error;
+        rows = rows.concat(data || []);
+        if (!data || data.length < pageSize) break;
+        offset += pageSize;
+      }
+      return rows;
+    };
+    (async () => {
+      try {
+        const [trackRows, albumRows] = await Promise.all([loadRows("track_ratings"), loadRows("album_ratings")]);
+        const summarize = (rows, key) => {
+          const grouped = {};
+          rows.forEach(row => {
+            const id = String(row[key]);
+            if (!id) return;
+            if (!grouped[id]) grouped[id] = { sum: 0, count: 0 };
+            grouped[id].sum += Number(row.rhymes || 0) + Number(row.structure || 0) + Number(row.style || 0) + Number(row.charisma || 0) + Number(row.atmosphere || 0);
+            grouped[id].count += 1;
+          });
+          Object.keys(grouped).forEach(id => { grouped[id].average = grouped[id].count ? grouped[id].sum / grouped[id].count : 0; });
+          return grouped;
+        };
+        if (active) setTopRatingStats({ tracks: summarize(trackRows, "track_id"), albums: summarize(albumRows, "album_id") });
+      } catch (error) {
+        console.warn("UNHEARD ranking stats failed:", error?.message || error);
+        if (active) setTopRatingStats({ tracks: {}, albums: {} });
+      }
+    })();
+    return () => { active = false; };
+  }, [supabase, topPeriod, topStatsRefresh]);
+
+  const rankedTracks = useMemo(() => [...tracks].map(track => {
+    const stat = topRatingStats.tracks[String(track.id)];
+    return { ...track, _periodAverage: stat?.average ?? 0, _periodCount: stat?.count ?? 0 };
+  }).filter(track => track._periodCount > 0).sort((a, b) => b._periodAverage - a._periodAverage || b._periodCount - a._periodCount), [tracks, topRatingStats.tracks]);
+  const rankedAlbums = useMemo(() => [...albums].map(album => {
+    const stat = topRatingStats.albums[String(album.id)];
+    return { ...album, _periodAverage: stat?.average ?? 0, _periodCount: stat?.count ?? 0 };
+  }).filter(album => album._periodCount > 0).sort((a, b) => b._periodAverage - a._periodAverage || b._periodCount - a._periodCount), [albums, topRatingStats.albums]);
   const viewTracks = activeView === "favorites" ? tracks.filter((track) => favoriteIds.includes(String(track.id))) : activeView === "top" ? (topType === "tracks" ? rankedTracks : []) : visibleTracks;
   const viewAlbums = activeView === "top" ? (topType === "albums" ? rankedAlbums : []) : activeView === "favorites" ? [] : visibleAlbums;
   const iqValue = Math.max(0, Number(viewedProfile?.iq || 0));
