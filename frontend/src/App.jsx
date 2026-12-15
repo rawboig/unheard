@@ -355,7 +355,6 @@ Object.assign(EN_UI, {
   "Значок за уровень IQ отображается автоматически, если не выбран купленный.":"An IQ-level badge appears automatically unless you equip a purchased one.",
   "Купить":"Buy","Надеть":"Equip","Установлен":"Equipped","Снять значок":"Remove badge",
   "Значок куплен. Остаток: ":"Badge purchased. Remaining balance: ","Недостаточно IQ.":"Not enough IQ.",
-  "Первый знак присутствия в UNHEARD.":"Your first sign of presence in UNHEARD.",
   "Сначала получи этот значок.":"Unlock this badge first.",
   "Сигнал":"Signal","Орбита":"Orbit","Призма":"Prism","Комета":"Comet","Ореол":"Halo","Корона":"Crown","Пустота":"Void",
   "Первый знак присутствия в UNHEARD.":"Your first sign of presence in UNHEARD.",
