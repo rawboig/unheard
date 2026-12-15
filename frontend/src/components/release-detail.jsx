@@ -157,6 +157,7 @@ export default function ReleaseDetailPage({
   onBack,
   onOpenTrack,
   onOpenArtist,
+  onOpenReviewer,
   onPlayRelease,
   onToggleFavorite,
   isCeo = false,
@@ -243,7 +244,7 @@ export default function ReleaseDetailPage({
         try {
           const { data, error } = await supabase
             .from("release_reviews")
-            .select("id,reviewer_id,title,body,rhymes,structure,style,charisma,atmosphere,total_score,created_at,author:profiles!release_reviews_reviewer_id_fkey(username,avatar_url,handle)")
+            .select("id,reviewer_id,title,body,rhymes,structure,style,charisma,atmosphere,total_score,created_at,author:profiles!release_reviews_reviewer_id_fkey(id,username,avatar_url,handle)")
             .eq(targetKey, item.id)
             .eq("status", "published")
             .order("created_at", { ascending: false })
@@ -830,13 +831,15 @@ export default function ReleaseDetailPage({
               {reviews.map((review) => (
                 <article className="rd-review glass3d" key={review.id}>
                   <header>
-                    <span className="rd-review-ava">
-                      {review.author?.avatar_url ? <img src={review.author.avatar_url} alt="" /> : (review.author?.username || "U").slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="rd-review-author">
-                      <b>{review.author?.username || "UNHEARD user"}</b>
-                      <small>{formatDate(review.created_at)}</small>
-                    </div>
+                    <button type="button" className="rd-review-profile" onClick={() => review.author?.id && onOpenReviewer?.(review.author)} disabled={!review.author?.id} aria-label={"Открыть профиль " + (review.author?.username || "UNHEARD user")}>
+                      <span className="rd-review-ava">
+                        {review.author?.avatar_url ? <img src={review.author.avatar_url} alt="" /> : (review.author?.username || "U").slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="rd-review-author">
+                        <b>{review.author?.username || "UNHEARD user"}</b>
+                        <small>{review.author?.handle ? "@" + review.author.handle : formatDate(review.created_at)}</small>
+                      </span>
+                    </button>
                     <span className="rd-review-score">{review.total_score}/90</span>
                   </header>
                   {review.title && <h3>{review.title}</h3>}
