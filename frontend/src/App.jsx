@@ -2123,6 +2123,16 @@ export default function App() {
           <p className="eyebrow">UNHEARD · PROFILE COSMETICS</p><h2>Значки профиля</h2>
           <div className="badge-store-balance"><span>Твой баланс</span><strong>{Number(profile?.iq || 0).toLocaleString("ru-RU")} IQ</strong></div>
           <p className="badge-store-note">Значок отображается рядом с ником в профиле и рецензиях. Часть значков открывается за накопленный IQ, остальные можно купить за IQ.</p>
+          <div className="badge-iq-rules">
+            <b>Как получать IQ</b>
+            <span>Заполненный профиль — +10 IQ один раз.</span>
+            <span>Первый одобренный релиз — +10 IQ один раз.</span>
+            <span>Опубликованная рецензия от 300 символов — +5 IQ на релиз.</span>
+            <span>Одобренная экспертная рецензия — +15 IQ.</span>
+            <span>Полезная реакция на экспертную рецензию — +5 IQ автору, один раз на рецензию.</span>
+            <span>Решение модерации — +5 IQ модератору.</span>
+            <small>Прослушивания и обычные оценки IQ не дают — так нельзя накручивать баланс.</small>
+          </div>
           {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
           <div className="badge-store-list">
             {badgeCatalog.map(badge => {
