@@ -581,6 +581,29 @@ function ProfileBadge({ badgeCode, iq, badgeCatalog = [] }) {
   return <span className="unheard-profile-badge" title={badge.label} aria-label={badge.label} style={{ "--profile-badge-color": badge.color }}>{badge.icon}</span>;
 }
 
+function getCropPreviewStyle(cropImage, zoom, x, y) {
+  const naturalWidth = Number(cropImage?.naturalWidth || 0);
+  const naturalHeight = Number(cropImage?.naturalHeight || 0);
+  if (!naturalWidth || !naturalHeight) return { visibility: "hidden" };
+
+  const frameAspect = cropImage.kind === "avatar" ? 1 : 4;
+  const imageAspect = naturalWidth / naturalHeight;
+  const widthRatio = Math.max(1, imageAspect / frameAspect) * zoom;
+  const heightRatio = Math.max(1, frameAspect / imageAspect) * zoom;
+
+  return {
+    position: "absolute",
+    width: (widthRatio * 100) + "%",
+    height: (heightRatio * 100) + "%",
+    left: ((1 - widthRatio) * x) + "%",
+    top: ((1 - heightRatio) * y) + "%",
+    maxWidth: "none",
+    maxHeight: "none",
+    objectFit: "fill",
+    transform: "none"
+  };
+}
+
 function Cover({ src, title, className = "", priority = false }) {
   return (
     <div className={`artwork ${className}`}>
@@ -2241,7 +2264,7 @@ export default function App() {
           <button className="social-close" type="button" onClick={closeProfileCrop} disabled={imageBusy} aria-label="Закрыть">×</button>
           <p className="eyebrow">PROFILE IMAGE</p><h2>{cropImage.kind === "avatar" ? "Кадрирование аватара" : "Кадрирование шапки"}</h2>
           <div className={"crop-preview " + (cropImage.kind === "banner" ? "is-banner" : "is-avatar")}>
-            <img src={cropImage.url} alt="Предпросмотр кадрирования" style={{ objectPosition: cropX + "% " + cropY + "%", transform: "scale(" + cropZoom + ")" }} />
+            <img src={cropImage.url} alt="Предпросмотр кадрирования" onLoad={(event) => { const image = event.currentTarget; setCropImage((current) => current ? { ...current, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight } : current); }} style={getCropPreviewStyle(cropImage, cropZoom, cropX / 100, cropY / 100)} />
           </div>
           <label className="crop-control">Масштаб <input type="range" min="1" max="3" step=".01" value={cropZoom} onChange={event => setCropZoom(Number(event.target.value))} /></label>
           <label className="crop-control">По горизонтали <input type="range" min="0" max="100" value={cropX} onChange={event => setCropX(Number(event.target.value))} /></label>
