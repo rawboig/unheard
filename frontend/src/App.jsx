@@ -1756,10 +1756,10 @@ export default function App() {
     if (!supabase) { setTopRatingStats({ tracks: {}, albums: {} }); return undefined; }
     const since = topPeriod === "week" ? Date.now() - 7 * 86400000 : topPeriod === "month" ? Date.now() - 30 * 86400000 : 0;
     const sinceIso = since ? new Date(since).toISOString() : null;
-    const loadRows = async (table) => {
+    const loadRows = async (table, key) => {
       let rows = [], offset = 0, pageSize = 1000;
       while (offset < 10000) {
-        let request = supabase.from(table).select("track_id,album_id,rhymes,structure,style,charisma,atmosphere,created_at").order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
+        let request = supabase.from(table).select(key + ",rhymes,structure,style,charisma,atmosphere,created_at").order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
         if (sinceIso) request = request.gte("created_at", sinceIso);
         const { data, error } = await request;
         if (error) throw error;
@@ -1771,7 +1771,7 @@ export default function App() {
     };
     (async () => {
       try {
-        const [trackRows, albumRows] = await Promise.all([loadRows("track_ratings"), loadRows("album_ratings")]);
+        const [trackRows, albumRows] = await Promise.all([loadRows("track_ratings", "track_id"), loadRows("album_ratings", "album_id")]);
         const summarize = (rows, key) => {
           const grouped = {};
           rows.forEach(row => {
