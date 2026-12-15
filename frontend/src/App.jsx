@@ -356,7 +356,15 @@ Object.assign(EN_UI, {
   "Купить":"Buy","Надеть":"Equip","Установлен":"Equipped","Снять значок":"Remove badge",
   "Значок куплен. Остаток: ":"Badge purchased. Remaining balance: ","Недостаточно IQ.":"Not enough IQ.",
   "Первый знак присутствия в UNHEARD.":"Your first sign of presence in UNHEARD.",
-  "Сначала получи этот значок.":"Unlock this badge first."
+  "Сначала получи этот значок.":"Unlock this badge first.",
+  "Сигнал":"Signal","Орбита":"Orbit","Призма":"Prism","Комета":"Comet","Ореол":"Halo","Корона":"Crown","Пустота":"Void",
+  "Первый знак присутствия в UNHEARD.":"Your first sign of presence in UNHEARD.",
+  "Знак постоянного движения.":"A sign of steady momentum.",
+  "Для тех, кто видит музыку под разными углами.":"For those who see music from different angles.",
+  "Яркий след в сообществе.":"A bright trace in the community.",
+  "Редкое оформление профиля.":"A rare profile style.",
+  "Премиальный символ профиля.":"A premium profile symbol.",
+  "Минималистичный знак для коллекционеров.":"A minimal mark for collectors."
 });
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
@@ -2116,6 +2124,7 @@ export default function App() {
           <p className="eyebrow">UNHEARD · PROFILE COSMETICS</p><h2>Значки профиля</h2>
           <div className="badge-store-balance"><span>Твой баланс</span><strong>{Number(profile?.iq || 0).toLocaleString("ru-RU")} IQ</strong></div>
           <p className="badge-store-note">Значок отображается рядом с ником в профиле и рецензиях. Часть значков открывается за накопленный IQ, остальные можно купить за IQ.</p>
+          {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
           <div className="badge-store-list">
             {badgeCatalog.map(badge => {
               const owned = ownedBadges.includes(badge.code);
