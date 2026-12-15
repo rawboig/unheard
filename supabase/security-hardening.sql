@@ -107,3 +107,35 @@ alter table public.release_reviews
   check (status <> 'published' or char_length(btrim(body)) >= 300);
 
 notify pgrst, 'reload schema';
+
+
+-- Evaluate auth.uid() once per statement in RLS policies (Supabase linter 0003).
+-- Existing policy predicates and role grants remain unchanged.
+do $$
+declare
+  policy_row record;
+  alter_sql text;
+begin
+  for policy_row in
+    select schemaname, tablename, policyname, qual, with_check
+    from pg_policies
+    where schemaname = 'public'
+      and (
+        (coalesce(qual, '') like '%auth.uid()%' and coalesce(qual, '') !~* '\(\s*select\s+auth\.uid\(\)')
+        or
+        (coalesce(with_check, '') like '%auth.uid()%' and coalesce(with_check, '') !~* '\(\s*select\s+auth\.uid\(\)')
+      )
+  loop
+    alter_sql := format('ALTER POLICY %I ON %I.%I', policy_row.policyname, policy_row.schemaname, policy_row.tablename);
+    if policy_row.qual is not null then
+      alter_sql := alter_sql || format(' USING (%s)', replace(policy_row.qual, 'auth.uid()', '(select auth.uid())'));
+    end if;
+    if policy_row.with_check is not null then
+      alter_sql := alter_sql || format(' WITH CHECK (%s)', replace(policy_row.with_check, 'auth.uid()', '(select auth.uid())'));
+    end if;
+    execute alter_sql;
+  end loop;
+end
+$$;
+
+notify pgrst, 'reload schema';
