@@ -1319,7 +1319,12 @@ export default function App() {
   }
 
   async function toggleFavorite(track) {
-    if (!supabase || !currentUser) { setAuthMessage("Войди в аккаунт, чтобы сохранять избранное."); return; }
+    if (!supabase || !currentUser) {
+      setAuthMode("signin");
+      setAuthOpen(true);
+      setAuthMessage("Войди в аккаунт, чтобы сохранять избранное.");
+      return;
+    }
     const id = String(track.id), exists = favoriteIds.includes(id);
     const result = exists
       ? await supabase.from("track_favorites").delete().eq("track_id", track.id).eq("user_id", currentUser.id)
