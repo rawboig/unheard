@@ -4,7 +4,7 @@ import { GlowCard } from "@/components/ui/spotlight-card";
 import EffortSlider from "@/components/ui/effort-slider";
 import MeshDriftBackground from "@/components/ui/mesh-drift-background";
 import ReleaseDetailPage from "@/components/release-detail";
-import { CoverflowCarousel } from "@/components/ui/coverflow-carousel";
+import { CometCard } from "@/components/ui/comet-card";
 
 
 const DOM_TRANSLATION_STATE = {
@@ -2300,21 +2300,48 @@ export default function App() {
           {iqValue > 0 && <div className="artist-iq"><div className="artist-iq-head"><span>UNHEARD IQ · УРОВЕНЬ {iqLevel}</span><strong>{iqValue.toLocaleString(language === "en" ? "en-US" : "ru-RU")} IQ</strong></div><div className="artist-iq-track"><span style={{width: iqProgress + "%"}} /></div><small>{iqLevel >= 10 ? "Максимальный уровень" : "До уровня " + (iqLevel + 1) + " · " + Math.max(0, iqCeiling - iqValue).toLocaleString(language === "en" ? "en-US" : "ru-RU") + " IQ"}</small></div>}
         </div>}
         <div className="section-title"><div><p className="eyebrow">ARTIST PORTFOLIO</p><h2>{language === "en" ? "Portfolio" : "Портфолио"}</h2></div><span>{profileTracks.length+profileAlbums.length} {language === "en" ? "RELEASES" : "РЕЛИЗОВ"}</span></div>
-        {profileLoading?<div className="state-message">{language === "en" ? "Loading portfolio…" : "Загружаем портфолио…"}</div>:<CoverflowCarousel
-          slides={[
-            ...profileAlbums.map((item) => ({ src: item.cover_url || "", alt: item.title || "Album artwork", title: item.title, subtitle: item.release_type || (language === "en" ? "Album" : "Альбом"), meta: [{ label: language === "en" ? "Artist" : "Артист", value: item.artist_name || viewedProfile.username }, { label: language === "en" ? "Year" : "Год", value: item.created_at ? new Date(item.created_at).getFullYear() : "—" }, { label: language === "en" ? "Tracks" : "Треков", value: String(item.tracks?.length || 0) }] })),
-            ...profileTracks.map((item) => ({ src: item.cover_url || "", alt: item.title || "Track artwork", title: item.title, subtitle: language === "en" ? "Single" : "Трек", meta: [{ label: language === "en" ? "Artist" : "Артист", value: item.artist_name || viewedProfile.username }, { label: language === "en" ? "Year" : "Год", value: item.created_at ? new Date(item.created_at).getFullYear() : "—" }, { label: language === "en" ? "Genre" : "Жанр", value: item.genre || "—" }] }))
-          ]}
-          showCaption
-          onSlideClick={(index) => {
-            if (index < profileAlbums.length) {
-              openItem(profileAlbums[index], true).catch((error) => setError(error.message));
-            } else {
-              const track = profileTracks[index - profileAlbums.length];
-              if (track) openItem(track).catch((error) => setError(error.message));
-            }
-          }}
-        />}
+        {profileLoading?<div className="state-message">{language === "en" ? "Loading portfolio…" : "Загружаем портфолио…"}</div>:<div className="flex flex-wrap justify-center gap-8 py-8">
+          {[
+            ...profileAlbums.map((item) => ({ item, kind: "album" })),
+            ...profileTracks.map((item) => ({ item, kind: "track" }))
+          ].map(({ item, kind }) => (
+            <CometCard key={item.id}>
+              <button
+                type="button"
+                className="my-10 flex w-80 cursor-pointer flex-col items-stretch rounded-[16px] border-0 bg-[#1F2121] p-2 saturate-0 md:my-20 md:p-4"
+                aria-label={language === "en" ? `View ${item.title}` : `Открыть ${item.title}`}
+                onClick={() => openItem(item, kind === "album").catch((error) => setError(error.message))}
+                style={{
+                  transformStyle: "preserve-3d",
+                  transform: "none",
+                  opacity: 1,
+                }}
+              >
+                <div className="mx-2 flex-1">
+                  <div className="relative mt-2 aspect-[3/4] w-full">
+                    <img
+                      loading="lazy"
+                      className="absolute inset-0 h-full w-full rounded-[16px] bg-[#000000] object-cover contrast-75"
+                      alt={item.title || (language === "en" ? "Release artwork" : "Обложка релиза")}
+                      src={item.cover_url || ""}
+                      style={{
+                        boxShadow: "rgba(0, 0, 0, 0.05) 0px 5px 6px 0px",
+                        opacity: 1,
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-shrink-0 items-center justify-between gap-3 p-4 font-mono text-white">
+                  <div className="min-w-0 text-xs">
+                    <div className="truncate">{item.title}</div>
+                    <div className="mt-1 truncate text-gray-300 opacity-50">{item.artist_name || viewedProfile.username}</div>
+                  </div>
+                  <div className="flex-shrink-0 text-xs text-gray-300 opacity-50">{kind === "album" ? (language === "en" ? "ALBUM" : "АЛЬБОМ") : (language === "en" ? "TRACK" : "ТРЕК")}</div>
+                </div>
+              </button>
+            </CometCard>
+          ))}
+        </div>}
       </section>}
       {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog glass3d" role="dialog" aria-modal="true">
         <button className="social-close" onClick={()=>setEditOpen(false)}>×</button><p className="eyebrow">YOUR IDENTITY</p><h2>Редактировать профиль</h2>
