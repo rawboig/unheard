@@ -511,6 +511,7 @@ export default function ReleaseDetailPage({
 
   async function sendValueDiscussion(event) {
     event?.preventDefault?.();
+    if (!isAlbum) { setNotice("Обсуждения ценности доступны только на страницах альбомов."); return; }
     if (!currentUser) { setNotice("Войдите в аккаунт, чтобы участвовать в обсуждении."); return; }
     const body = discussionText.trim();
     if (body.length < 2) { setNotice("Напишите хотя бы два символа."); return; }
@@ -884,10 +885,10 @@ export default function ReleaseDetailPage({
 
           <div className="rd-bottom-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={bottomTab === "reviews"} className={bottomTab === "reviews" ? "active" : ""} onClick={() => setBottomTab("reviews")}>Рецензии</button>
-            <button type="button" role="tab" aria-selected={bottomTab === "value"} className={bottomTab === "value" ? "active" : ""} onClick={() => setBottomTab("value")}>Расчёты и обсуждения ценности</button>
+            {isAlbum && <button type="button" role="tab" aria-selected={bottomTab === "value"} className={bottomTab === "value" ? "active" : ""} onClick={() => setBottomTab("value")}>Расчёты и обсуждения ценности</button>}
           </div>
 
-          {bottomTab === "reviews" ? (
+          {!isAlbum || bottomTab === "reviews" ? (
             <div className="rd-review-list">
               {loading && <p className="rd-empty">Загружаем рецензии…</p>}
               {!loading && !reviews.length && <p className="rd-empty">Пока нет рецензий. Станьте первым, кто оценит этот релиз.</p>}
