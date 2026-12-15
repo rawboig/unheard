@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CometCard } from "@/components/ui/comet-card";
 
 const cn = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" ");
 
@@ -336,13 +337,17 @@ export function CoverflowCarousel({
                   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSlideClick(index); }
                 } : undefined}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={slide.src}
-                  alt={slide.alt}
-                  draggable={false}
-                  className="h-full w-full select-none object-cover"
-                />
+                <CometCard className="h-full w-full">
+                  <div className="relative aspect-square w-full">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={slide.src}
+                      alt={slide.alt}
+                      draggable={false}
+                      className="h-full w-full select-none object-cover"
+                    />
+                  </div>
+                </CometCard>
               </div>
             ))}
           </div>
