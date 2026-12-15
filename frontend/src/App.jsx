@@ -373,6 +373,12 @@ Object.assign(EN_UI, {
   "Прослушивания и обычные оценки IQ не дают — так нельзя накручивать баланс.":"Listening and regular ratings do not earn IQ, preventing balance farming.",
   "У этого трека пока нет загруженного аудиофайла.":"This track does not have an uploaded audio file yet.",
   "В этом релизе пока нет доступных аудиофайлов.":"There are no playable audio files in this release yet.",
+  "Загружаем релиз…":"Loading release…",
+  "Не удалось найти этот релиз":"This release could not be found",
+  "Подгружаем информацию о треке и его странице.":"Loading track information and its page.",
+  "Возможно, релиз был удалён или ссылка устарела.":"The release may have been deleted or the link may be outdated.",
+  "Вернуться в каталог":"Back to catalog",
+
 });
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
