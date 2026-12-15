@@ -337,8 +337,18 @@ const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
 );
 
-function translateUiText(value, language) {
-  if (language !== "en" || typeof value !== "string") return value;
+function translateUiText(value, language, overrides = {}) {
+  if (typeof value !== "string") return value;
+  const trimmedValue = value.trim();
+  const customCopy = overrides[value] || overrides[trimmedValue];
+  if (customCopy) {
+    const customText = language === "en" ? customCopy.en_text : customCopy.ru_text;
+    if (typeof customText === "string" && customText.trim()) {
+      const start = value.indexOf(trimmedValue);
+      return value.slice(0, start) + customText + value.slice(start + trimmedValue.length);
+    }
+  }
+  if (language !== "en") return value;
   if (Object.prototype.hasOwnProperty.call(EN_UI, value)) return EN_UI[value];
   let match = value.match(/^(\d+) оценок$/);
   if (match) return `${match[1]} ${Number(match[1]) === 1 ? "rating" : "ratings"}`;
@@ -583,6 +593,11 @@ function ReleaseCard({ item, album, onOpen, isCeo = false, onDelete, language = 
 
 export default function App() {
   const [supabase, setSupabase] = useState(null);
+  const [siteCopyOverrides, setSiteCopyOverrides] = useState({});
+  const [siteCopyDrafts, setSiteCopyDrafts] = useState({});
+  const [siteCopyEditorOpen, setSiteCopyEditorOpen] = useState(false);
+  const [siteCopySearch, setSiteCopySearch] = useState("");
+  const [siteCopySaving, setSiteCopySaving] = useState("");
   const [language, setLanguage] = useState(() => {
     try { return localStorage.getItem("unheard-language") === "en" ? "en" : "ru"; }
     catch { return "ru"; }
@@ -654,7 +669,7 @@ export default function App() {
         source = current;
         DOM_TRANSLATION_STATE.textOriginal.set(node, source);
       }
-      const translated = translateUiText(source, language);
+      const translated = translateUiText(source, language, siteCopyOverrides);
       if (translated !== current) {
         DOM_TRANSLATION_STATE.textApplied.set(node, translated);
         node.nodeValue = translated;
@@ -683,7 +698,7 @@ export default function App() {
           source = current;
           originals.set(attribute, source);
         }
-        const translated = translateUiText(source, language);
+        const translated = translateUiText(source, language, siteCopyOverrides);
         if (translated !== current) element.setAttribute(attribute, translated);
         applied.set(attribute, translated);
       });
@@ -721,7 +736,7 @@ export default function App() {
       attributeFilter: translatableAttributes
     });
     return () => observer.disconnect();
-  }, [language]);
+  }, [language, siteCopyOverrides]);
   useEffect(() => {
     try {
       localStorage.setItem("unheard-mesh-enabled", String(backgroundEnabled));
@@ -1018,6 +1033,16 @@ export default function App() {
         });
         if (!alive) return;
         setSupabase(client);
+        client.from("site_content").select("copy_key,ru_text,en_text").then(({ data, error }) => {
+          if (!alive) return;
+          if (error) {
+            console.warn("UNHEARD shared site copy is unavailable:", error.message);
+            return;
+          }
+          const next = Object.fromEntries((data || []).map(row => [row.copy_key, { ru_text: row.ru_text, en_text: row.en_text }]));
+          setSiteCopyOverrides(next);
+          setSiteCopyDrafts(next);
+        }).catch(error => console.warn("UNHEARD shared site copy:", error));
 
         let profileRequestVersion = 0;
         const loadOwnProfile = (user) => {
@@ -1356,6 +1381,31 @@ export default function App() {
       }
     } catch (e) { setAuthMessage(e.message || "Ошибка авторизации."); }
     finally { setAuthBusy(false); }
+  }
+
+  async function saveSiteCopyEntry(copyKey) {
+    if (!supabase || !currentUser || !profile?.roles?.includes("ceo")) return;
+    const draft = siteCopyDrafts[copyKey] || { ru_text: copyKey, en_text: EN_UI[copyKey] || copyKey };
+    const payload = {
+      copy_key: copyKey,
+      ru_text: String(draft.ru_text ?? copyKey).trim(),
+      en_text: String(draft.en_text ?? EN_UI[copyKey] ?? copyKey).trim(),
+      updated_by: currentUser.id
+    };
+    if (!payload.ru_text || !payload.en_text) {
+      setAuthMessage("Текст не может быть пустым.");
+      return;
+    }
+    setSiteCopySaving(copyKey);
+    try {
+      const { error } = await supabase.from("site_content").upsert(payload, { onConflict: "copy_key" });
+      if (error) throw error;
+      const next = { ...siteCopyOverrides, [copyKey]: { ru_text: payload.ru_text, en_text: payload.en_text } };
+      setSiteCopyOverrides(next);
+      setSiteCopyDrafts((rows) => ({ ...rows, [copyKey]: next[copyKey] }));
+    } catch (error) {
+      setAuthMessage("Не удалось сохранить общий текст: " + (error.message || "ошибка"));
+    } finally { setSiteCopySaving(""); }
   }
 
   async function signOut() {
@@ -1839,6 +1889,7 @@ export default function App() {
           </button>
         </div>
         <div className="header-account">
+          {profile?.roles?.includes("ceo") && <button type="button" className="header-auth-button" onClick={() => setSiteCopyEditorOpen(true)}>Тексты</button>}
           {currentUser ? <><button type="button" className="header-user header-user-link" onClick={openOwnProfile}>{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}{profile?.roles?.includes("ceo") && <OwnerCrown />}</button><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <button type="button" className="header-auth-button" onClick={() => { setAuthMode("signin"); setAuthOpen(true); setAuthMessage(""); }}>Войти</button>}
         </div>
       </header>
@@ -1886,6 +1937,26 @@ export default function App() {
         <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => switchView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
         <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => switchView("top")}>Топ</button>
       </nav>
+      {siteCopyEditorOpen && <div className="social-backdrop site-copy-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !siteCopySaving) setSiteCopyEditorOpen(false); }}>
+        <section className="social-dialog site-copy-dialog glass3d" role="dialog" aria-modal="true" aria-label="Глобальный редактор текстов">
+          <button className="social-close" type="button" onClick={() => setSiteCopyEditorOpen(false)} disabled={!!siteCopySaving} aria-label="Закрыть">×</button>
+          <p className="eyebrow">UNHEARD · CEO TOOLS</p><h2>Общие тексты сайта</h2>
+          <p className="site-copy-note">Изменения сохраняются в базе и применяются у всех посетителей. Редактируй русскую и английскую версии отдельно.</p>
+          <input className="site-copy-search" value={siteCopySearch} onChange={event => setSiteCopySearch(event.target.value)} placeholder="Найти фразу или подпись…" />
+          <div className="site-copy-list">
+            {Object.entries(EN_UI).filter(([source]) => !siteCopySearch || source.toLocaleLowerCase().includes(siteCopySearch.toLocaleLowerCase())).map(([source, english]) => {
+              const draft = siteCopyDrafts[source] || siteCopyOverrides[source] || {};
+              return <article className="site-copy-row" key={source}>
+                <div className="site-copy-source">{source}</div>
+                <label>Русский<input value={draft.ru_text ?? source} onChange={event => setSiteCopyDrafts(rows => ({ ...rows, [source]: { ...rows[source], ru_text: event.target.value, en_text: rows[source]?.en_text ?? english } }))} /></label>
+                <label>English<input value={draft.en_text ?? english} onChange={event => setSiteCopyDrafts(rows => ({ ...rows, [source]: { ...rows[source], ru_text: rows[source]?.ru_text ?? source, en_text: event.target.value } }))} /></label>
+                <button type="button" onClick={() => saveSiteCopyEntry(source)} disabled={siteCopySaving === source}>{siteCopySaving === source ? "Сохраняем…" : "Сохранить"}</button>
+              </article>;
+            })}
+          </div>
+          <p className="site-copy-foot">Доступно {Object.keys(EN_UI).length} системных фраз. Пользовательские названия треков, рецензии и биографии не изменяются.</p>
+        </section>
+      </div>}
       {authOpen && <div className="social-backdrop auth-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !authBusy) setAuthOpen(false); }}>
         <form className="social-dialog auth-dialog glass3d" role="dialog" aria-modal="true" aria-label={authMode === "signin" ? "Вход в UNHEARD" : "Регистрация в UNHEARD"} onSubmit={event => { event.preventDefault(); submitAuth(authMode); }}>
           <button className="social-close" type="button" onClick={() => setAuthOpen(false)} aria-label="Закрыть">×</button>
