@@ -85,16 +85,28 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
+declare
+  target_artist uuid;
 begin
-  if new.review_type = 'expert'
-     and new.status = 'published'
-     and (tg_op = 'INSERT' or old.status is distinct from new.status) then
+  if new.review_type <> 'expert'
+     or new.status <> 'published'
+     or (tg_op <> 'INSERT' and old.status is not distinct from new.status) then
+    return new;
+  end if;
+
+  if new.album_id is not null then
+    select artist_id into target_artist from public.albums where id = new.album_id;
+  elsif new.track_id is not null then
+    select artist_id into target_artist from public.tracks where id = new.track_id;
+  end if;
+
+  if target_artist is not null and target_artist <> new.reviewer_id then
     perform public.award_iq_once(new.reviewer_id,15,'expert_review_approved',new.id);
   end if;
   return new;
 end;
-$$;
+$;
 
 drop trigger if exists reviews_reward_expert_review_iq on public.reviews;
 create trigger reviews_reward_expert_review_iq
@@ -141,6 +153,7 @@ as $
 begin
   if new.status not in ('approved','rejected')
      or new.reviewed_by is null
+     or new.reviewed_by = new.artist_id
      or (tg_op <> 'INSERT' and old.status is not distinct from new.status) then
     return new;
   end if;
