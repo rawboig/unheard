@@ -73,6 +73,8 @@ export function CoverflowCarousel({
   const widthRef = React.useRef(0);
   const rafRef = React.useRef<number | null>(null);
   const draggedRef = React.useRef(false);
+  const wheelDeltaRef = React.useRef(0);
+  const wheelTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragRef = React.useRef<{
     id: number;
     x: number;
@@ -242,6 +244,7 @@ export function CoverflowCarousel({
   React.useEffect(
     () => () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (wheelTimerRef.current !== null) clearTimeout(wheelTimerRef.current);
     },
     [],
   );
@@ -262,9 +265,17 @@ export function CoverflowCarousel({
           tabIndex={0}
           onWheel={(event) => {
             const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-            if (Math.abs(delta) < 2) return;
+            if (Math.abs(delta) < 1) return;
+            // Combine trackpad/mouse wheel events into one deliberate card step.
             event.preventDefault();
-            nudge(delta > 0 ? 1 : -1);
+            wheelDeltaRef.current += delta;
+            if (wheelTimerRef.current !== null) clearTimeout(wheelTimerRef.current);
+            wheelTimerRef.current = setTimeout(() => {
+              const accumulated = wheelDeltaRef.current;
+              wheelDeltaRef.current = 0;
+              wheelTimerRef.current = null;
+              if (Math.abs(accumulated) >= 35) nudge(accumulated > 0 ? 1 : -1);
+            }, 110);
           }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
