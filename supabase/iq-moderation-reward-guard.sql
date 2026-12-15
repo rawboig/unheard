@@ -8,6 +8,7 @@ as $$
 begin
   if new.status not in ('approved','rejected')
      or new.reviewed_by is null
+     or new.reviewed_by = new.artist_id
      or (tg_op <> 'INSERT' and old.status is not distinct from new.status) then
     return new;
   end if;
