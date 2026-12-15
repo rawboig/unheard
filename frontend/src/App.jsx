@@ -1372,7 +1372,43 @@ export default function App() {
         persistCatalogCache(nextTracks, nextAlbums);
 
         if (viewedProfile?.id) {
-          void loadArtistProfile(viewedProfile.handle || viewedProfile.id, !viewedProfile.handle);
+          const [profileTrackResult, profileAlbumResult] = await Promise.all([
+            supabase.from("tracks")
+              .select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
+              .eq("artist_id", viewedProfile.id).eq("status", "approved").not("audio_path", "is", null)
+              .order("created_at", { ascending: false }),
+            supabase.from("albums")
+              .select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
+              .eq("artist_id", viewedProfile.id).eq("status", "approved")
+              .order("created_at", { ascending: false })
+          ]);
+          if (profileTrackResult.error) throw profileTrackResult.error;
+          if (profileAlbumResult.error) throw profileAlbumResult.error;
+          const rawProfileAlbums = (profileAlbumResult.data || []).map((album) => ({
+            ...album,
+            tracks: (album.album_tracks || []).slice().sort((a, b) => a.position - b.position).map((row) => row.tracks).filter(Boolean)
+          }));
+          const profileMediaTracks = [...(profileTrackResult.data || []), ...rawProfileAlbums.flatMap((album) => album.tracks)];
+          const [profileCoverMap, profileAudioMap] = await Promise.all([
+            createSignedMediaMap(supabase, [...new Set(profileMediaTracks.map((track) => track.cover_path).filter(Boolean))], "profile refresh cover"),
+            createSignedMediaMap(supabase, [...new Set(profileMediaTracks.map((track) => track.audio_path).filter(Boolean))], "profile refresh audio")
+          ]);
+          if (!active) return;
+          const decorateProfileTrack = (track) => ({
+            ...track,
+            cover_url: track.cover_path ? profileCoverMap.get(track.cover_path) || null : null,
+            audio_signed_url: track.audio_path ? profileAudioMap.get(track.audio_path) || null : null,
+            audio_signed_expires_at: Date.now() + 55 * 60 * 1000,
+            artist: track.artist_name || viewedProfile.username
+          });
+          const cookedProfileAlbums = rawProfileAlbums.map((album) => ({
+            ...album,
+            tracks: album.tracks.map(decorateProfileTrack),
+            cover_url: album.tracks[0]?.cover_path ? profileCoverMap.get(album.tracks[0].cover_path) || null : null
+          }));
+          const albumTrackIds = new Set(cookedProfileAlbums.flatMap((album) => album.tracks.map((track) => String(track.id))));
+          setProfileAlbums(cookedProfileAlbums);
+          setProfileTracks((profileTrackResult.data || []).filter((track) => !albumTrackIds.has(String(track.id))).map(decorateProfileTrack));
         }
       } catch (error) {
         if (active) console.warn("UNHEARD published catalogue refresh:", error?.message || error);
@@ -1405,7 +1441,7 @@ export default function App() {
       if (refreshTimer) window.clearTimeout(refreshTimer);
       void supabase.removeChannel(channel);
     };
-  }, [supabase, viewedProfile?.id, viewedProfile?.handle]);
+  }, [supabase, viewedProfile?.id]);
 
   useEffect(() => {
     if (!supabase) return undefined;
