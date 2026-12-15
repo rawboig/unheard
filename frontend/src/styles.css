@@ -3952,3 +3952,26 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
   .site-copy-source { grid-column:1/-1; }
   .site-copy-row button { grid-column:1/-1; }
 }
+
+
+/* IQ-earned and IQ-purchased profile badges. */
+.unheard-profile-badge,.rd-author-badge { display:inline-grid; place-items:center; width:17px; height:17px; margin-left:6px; border:1px solid color-mix(in srgb,var(--profile-badge-color,currentColor) 55%,transparent); border-radius:6px; background:color-mix(in srgb,var(--profile-badge-color,currentColor) 12%,transparent); color:var(--profile-badge-color,#c9b5e7); font-size:11px; line-height:1; vertical-align:middle; }
+.rd-author-badge { width:15px; height:15px; margin-left:5px; font-size:10px; }
+.badge-store-dialog { width:min(100%,560px); }
+.badge-store-dialog h2 { margin:5px 0 14px; font-size:27px; letter-spacing:-.05em; }
+.badge-store-balance { display:flex; align-items:center; justify-content:space-between; padding:13px 15px; border:1px solid rgba(185,162,212,.18); border-radius:12px; background:rgba(185,162,212,.06); }
+.badge-store-balance span { color:#9c92a8; font-size:10px; }
+.badge-store-balance strong { color:#e8d9f6; font-size:17px; }
+.badge-store-note { color:#908798; font-size:10px; line-height:1.55; }
+.badge-store-list { display:grid; gap:8px; max-height:52vh; overflow:auto; margin:14px 0; }
+.badge-store-item { display:flex; align-items:center; gap:11px; padding:11px; border:1px solid #ffffff12; border-radius:12px; background:#ffffff04; }
+.badge-store-icon { display:grid; place-items:center; width:42px; height:42px; flex:none; border:1px solid color-mix(in srgb,var(--profile-badge-color) 45%,transparent); border-radius:12px; background:color-mix(in srgb,var(--profile-badge-color) 12%,transparent); color:var(--profile-badge-color); font-size:22px; }
+.badge-store-item>div { display:grid; gap:4px; min-width:0; flex:1; }
+.badge-store-item strong { color:#eee8f5; font-size:12px; }
+.badge-store-item small { color:#8d8595; font-size:9px; line-height:1.4; }
+.badge-store-item b { color:#cbb6e3; font-size:10px; }
+.badge-store-item button,.badge-store-footer button { padding:8px 11px; border:1px solid #b99bdf44; border-radius:9px; background:#211a2b; color:#eee5f8; font-size:10px; white-space:nowrap; }
+.badge-store-item button:disabled { opacity:.5; }
+.badge-store-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.badge-store-footer span { color:#81798a; font-size:9px; line-height:1.45; }
+@media(max-width:500px) { .badge-store-item { align-items:flex-start; flex-wrap:wrap; } .badge-store-item button { margin-left:53px; } .badge-store-footer { align-items:flex-start; flex-direction:column; } }
