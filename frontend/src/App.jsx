@@ -363,7 +363,15 @@ Object.assign(EN_UI, {
   "Яркий след в сообществе.":"A bright trace in the community.",
   "Редкое оформление профиля.":"A rare profile style.",
   "Премиальный символ профиля.":"A premium profile symbol.",
-  "Минималистичный знак для коллекционеров.":"A minimal mark for collectors."
+  "Минималистичный знак для коллекционеров.":"A minimal mark for collectors.",
+  "Как получать IQ":"How to earn IQ",
+  "Заполненный профиль — +10 IQ один раз.":"Complete your profile — +10 IQ once.",
+  "Первый одобренный релиз — +10 IQ один раз.":"Your first approved release — +10 IQ once.",
+  "Опубликованная рецензия от 300 символов — +5 IQ на релиз.":"A published review of 300+ characters — +5 IQ per release.",
+  "Одобренная экспертная рецензия — +15 IQ.":"An approved expert review — +15 IQ.",
+  "Полезная реакция на экспертную рецензию — +5 IQ автору, один раз на рецензию.":"A helpful reaction to an expert review — +5 IQ to its author, once per review.",
+  "Решение модерации — +5 IQ модератору.":"A moderation decision — +5 IQ to the moderator.",
+  "Прослушивания и обычные оценки IQ не дают — так нельзя накручивать баланс.":"Listening and regular ratings do not earn IQ, preventing balance farming."
 });
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
