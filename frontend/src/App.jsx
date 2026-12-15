@@ -2306,6 +2306,14 @@ export default function App() {
             ...profileTracks.map((item) => ({ src: item.cover_url || "", alt: item.title || "Track artwork", title: item.title, subtitle: language === "en" ? "Single" : "Трек", meta: [{ label: language === "en" ? "Artist" : "Артист", value: item.artist_name || viewedProfile.username }, { label: language === "en" ? "Year" : "Год", value: item.created_at ? new Date(item.created_at).getFullYear() : "—" }, { label: language === "en" ? "Genre" : "Жанр", value: item.genre || "—" }] }))
           ]}
           showCaption
+          onSlideClick={(index) => {
+            if (index < profileAlbums.length) {
+              openItem(profileAlbums[index], true).catch((error) => setError(error.message));
+            } else {
+              const track = profileTracks[index - profileAlbums.length];
+              if (track) openItem(track).catch((error) => setError(error.message));
+            }
+          }}
         />}
       </section>}
       {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog glass3d" role="dialog" aria-modal="true">
