@@ -279,7 +279,17 @@ export function CoverflowCarousel({
           }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
+          onPointerUp={(event) => {
+            const wasDragging = draggedRef.current;
+            endDrag(event);
+            if (!wasDragging && onSlideClick) {
+              const element = document.elementFromPoint(event.clientX, event.clientY);
+              const card = element?.closest("[data-coverflow-slide]");
+              const index = Number(card?.getAttribute("data-coverflow-slide"));
+              if (Number.isInteger(index) && index >= 0 && index < count) onSlideClick(index);
+            }
+            draggedRef.current = false;
+          }}
           onPointerCancel={endDrag}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") {
@@ -317,11 +327,9 @@ export function CoverflowCarousel({
                   "absolute left-1/2 top-0 aspect-square overflow-hidden rounded-2xl bg-muted shadow-xl will-change-transform",
                   cardClassName,
                 )}
+                data-coverflow-slide={index}
                 style={{ width: "var(--cf-card)", cursor: onSlideClick ? "pointer" : undefined }}
-                onClick={() => {
-                  if (draggedRef.current) { draggedRef.current = false; return; }
-                  onSlideClick?.(index);
-                }}
+                onClick={(event) => event.preventDefault()}
                 role={onSlideClick ? "button" : "group"}
                 tabIndex={onSlideClick ? 0 : undefined}
                 onKeyDown={onSlideClick ? (event) => {
