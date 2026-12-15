@@ -1312,6 +1312,101 @@ export default function App() {
     };
   }, []);
 
+  // Keep the catalogue and an already-open artist portfolio in sync with moderation.
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    let refreshTimer = null;
+
+    const refreshPublishedCatalog = async () => {
+      try {
+        const [trackResult, albumResult] = await Promise.all([
+          supabase.from("tracks")
+            .select("id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count")
+            .eq("status", "approved").not("audio_path", "is", null)
+            .order("created_at", { ascending: false }),
+          supabase.from("albums")
+            .select("id,artist_id,title,artist_name,description,release_type,created_at,average_score,rating_count,album_tracks(position,tracks(id,artist_id,title,artist_name,feat,genre,description,audio_path,cover_path,mime_type,created_at,average_score,rating_count))")
+            .eq("status", "approved").order("created_at", { ascending: false })
+        ]);
+        if (trackResult.error) throw trackResult.error;
+        if (albumResult.error) throw albumResult.error;
+
+        const rawTracks = trackResult.data || [];
+        const rawAlbums = (albumResult.data || []).map((album) => ({
+          ...album,
+          tracks: (album.album_tracks || [])
+            .slice()
+            .sort((a, b) => a.position - b.position)
+            .map((row) => row.tracks)
+            .filter(Boolean)
+        }));
+        const allTracks = [...rawTracks, ...rawAlbums.flatMap((album) => album.tracks)];
+        const coverPaths = [...new Set(allTracks.map((track) => track.cover_path).filter(Boolean))];
+        const audioPaths = [...new Set(allTracks.map((track) => track.audio_path).filter(Boolean))];
+        const [coverMap, audioMap] = await Promise.all([
+          createSignedMediaMap(supabase, coverPaths, "catalog refresh cover"),
+          createSignedMediaMap(supabase, audioPaths, "catalog refresh audio")
+        ]);
+        if (!active) return;
+
+        const expiresAt = Date.now() + 55 * 60 * 1000;
+        const decorateTrack = (track) => ({
+          ...track,
+          cover_url: track.cover_path ? coverMap.get(track.cover_path) || null : null,
+          audio_signed_url: track.audio_path ? audioMap.get(track.audio_path) || null : null,
+          audio_signed_expires_at: expiresAt,
+          artist: (track.artist_name || "UNHEARD artist") + (track.feat ? " feat. " + track.feat : "")
+        });
+        const nextTracks = rawTracks.map(decorateTrack);
+        const nextAlbums = rawAlbums.map((album) => ({
+          ...album,
+          tracks: album.tracks.map(decorateTrack),
+          cover_url: album.tracks[0]?.cover_path ? coverMap.get(album.tracks[0].cover_path) || null : null
+        }));
+
+        setTracks(nextTracks);
+        setAlbums(nextAlbums);
+        setLoading(false);
+        setError("");
+        persistCatalogCache(nextTracks, nextAlbums);
+
+        if (viewedProfile?.id) {
+          void loadArtistProfile(viewedProfile.handle || viewedProfile.id, !viewedProfile.handle);
+        }
+      } catch (error) {
+        if (active) console.warn("UNHEARD published catalogue refresh:", error?.message || error);
+      }
+    };
+
+    const scheduleRefresh = () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void refreshPublishedCatalog();
+      }, 350);
+    };
+
+    const channel = supabase.channel("unheard-published-releases")
+      .on("postgres_changes", { event: "*", schema: "public", table: "tracks" }, (payload) => {
+        if (payload.eventType === "DELETE" || payload.new?.status === "approved" || payload.old?.status === "approved") {
+          scheduleRefresh();
+        }
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "albums" }, (payload) => {
+        if (payload.eventType === "DELETE" || payload.new?.status === "approved" || payload.old?.status === "approved") {
+          scheduleRefresh();
+        }
+      })
+      .subscribe();
+
+    return () => {
+      active = false;
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, viewedProfile?.id, viewedProfile?.handle]);
+
   useEffect(() => {
     if (!supabase) return undefined;
     let active = true;
@@ -1944,6 +2039,13 @@ export default function App() {
     }finally{setUploadBusy(false);}
   }
   async function reviewStudioTrack(id,decision){
+    const target = moderationItems.tracks.find(track => String(track.id) === String(id));
+    if (decision === "approve") {
+      if (!target?.audio_path || !target?.audio_url) {
+        setAuthMessage("Нельзя опубликовать трек: аудиофайл отсутствует в хранилище. Попроси артиста загрузить его заново.");
+        return;
+      }
+    }
     const note=(moderationNotes[id]||"").trim();
     const {error}=await supabase.from("tracks").update({status:decision==="approve"?"approved":"rejected",moderation_note:decision==="approve"?null:(note||"Не соответствует правилам публикации."),reviewed_at:new Date().toISOString(),reviewed_by:currentUser.id}).eq("id",id).eq("status","pending");
     if(error){setAuthMessage("Не удалось изменить статус: "+error.message);return;}
@@ -1951,6 +2053,14 @@ export default function App() {
     setAuthMessage(decision==="approve"?"Трек опубликован.":"Трек отклонён.");
   }
   async function reviewStudioAlbum(id,decision){
+    const target = moderationItems.albums.find(album => String(album.id) === String(id));
+    if (decision === "approve") {
+      const missingAudio = !target?.tracks?.length || target.tracks.some(track => !track.audio_path || !track.audio_url);
+      if (missingAudio) {
+        setAuthMessage("Нельзя опубликовать релиз: у одного или нескольких треков отсутствует аудиофайл.");
+        return;
+      }
+    }
     const {error}=await supabase.rpc("review_album_submission",{p_album_id:id,p_decision:decision,p_note:(moderationNotes[id]||"").trim()||null});
     if(error){setAuthMessage("Не удалось изменить статус альбома: "+error.message);return;}
     await Promise.all([loadStudioModeration(),loadStudioSubmissions()]);
@@ -2364,8 +2474,8 @@ export default function App() {
           <div className="telegram-studio"><h3>Загрузка через Telegram</h3><p>Привяжи Telegram и отправляй альбомы боту. Код действует 10 минут.</p><button type="button" className="profile-edit-button" disabled={telegramBusy} onClick={createTelegramCode}>{telegramBusy?"Создаём код…":"Создать код привязки"}</button>{telegramCode&&<p className="telegram-code">Код: <strong>{telegramCode}</strong> · <a href={"https://t.me/unheard_upload_bot?start="+encodeURIComponent(telegramCode)} target="_blank" rel="noreferrer">Открыть бота →</a></p>}</div></>}
           {studioTab==="submissions" && <div className="studio-list">{mySubmissions.length?mySubmissions.map(t=><article className="studio-submission" key={t.id}><strong>{t.title}</strong><p>{t.artist_name}{t.feat?" feat. "+t.feat:""} · {t.genre||"Жанр не указан"}</p><span className={"studio-status-pill "+t.status}>{t.status==="pending"?"На проверке":"Отклонён"}</span>{t.moderation_note&&<small>Причина: {t.moderation_note}</small>}{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}</article>):<p className="state-message">Пока нет заявок на проверке или отклонённых заявок.</p>}</div>}
           {studioTab==="moderation" && canModerate && <div className="studio-list">
-            {moderationItems.albums.map(a=><article className="studio-submission" key={"a"+a.id}><strong>АЛЬБОМ · {a.title}</strong><p>{a.artist_name} · {a.tracks.length} треков</p>{a.tracks.map((t,i)=><div className="studio-track-line" key={t.id}>{i+1}. {t.title}{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}</div>)}<textarea placeholder="Причина отклонения" value={moderationNotes[a.id]||""} onChange={e=>setModerationNotes(v=>({...v,[a.id]:e.target.value}))}/><div className="studio-review-actions"><button onClick={()=>reviewStudioAlbum(a.id,"approve")}>Одобрить альбом</button><button onClick={()=>reviewStudioAlbum(a.id,"reject")}>Отклонить альбом</button></div></article>)}
-            {moderationItems.tracks.map(t=><article className="studio-submission" key={t.id}><strong>{t.title}</strong><p>{t.artist_name} · {t.genre||"Без жанра"} · {((t.file_size||0)/1048576).toFixed(1)} МБ</p>{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}<textarea placeholder="Причина отклонения" value={moderationNotes[t.id]||""} onChange={e=>setModerationNotes(v=>({...v,[t.id]:e.target.value}))}/><div className="studio-review-actions"><button onClick={()=>reviewStudioTrack(t.id,"approve")}>Одобрить</button><button onClick={()=>reviewStudioTrack(t.id,"reject")}>Отклонить</button></div></article>)}
+            {moderationItems.albums.map(a=><article className="studio-submission" key={"a"+a.id}><strong>АЛЬБОМ · {a.title}</strong><p>{a.artist_name} · {a.tracks.length} треков</p>{a.tracks.map((t,i)=><div className="studio-track-line" key={t.id}>{i+1}. {t.title}{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}</div>)}{a.tracks.some(t=>!t.audio_path||!t.audio_url)&&<small className="studio-media-warning">Нельзя опубликовать: у одного или нескольких треков нет аудиофайла в хранилище.</small>}<textarea placeholder="Причина отклонения" value={moderationNotes[a.id]||""} onChange={e=>setModerationNotes(v=>({...v,[a.id]:e.target.value}))}/><div className="studio-review-actions"><button disabled={!a.tracks.length||a.tracks.some(t=>!t.audio_path||!t.audio_url)} onClick={()=>reviewStudioAlbum(a.id,"approve")}>Одобрить альбом</button><button onClick={()=>reviewStudioAlbum(a.id,"reject")}>Отклонить альбом</button></div></article>)}
+            {moderationItems.tracks.map(t=><article className="studio-submission" key={t.id}><strong>{t.title}</strong><p>{t.artist_name} · {t.genre||"Без жанра"} · {((t.file_size||0)/1048576).toFixed(1)} МБ</p>{t.audio_url&&<audio controls preload="none" src={t.audio_url}/>}<textarea placeholder="Причина отклонения" value={moderationNotes[t.id]||""} onChange={e=>setModerationNotes(v=>({...v,[t.id]:e.target.value}))}/>{(!t.audio_path||!t.audio_url)&&<small className="studio-media-warning">Нельзя опубликовать: аудиофайл не загружен или отсутствует.</small>}<div className="studio-review-actions"><button disabled={!t.audio_path||!t.audio_url} onClick={()=>reviewStudioTrack(t.id,"approve")}>Одобрить</button><button onClick={()=>reviewStudioTrack(t.id,"reject")}>Отклонить</button></div></article>)}
             {!moderationItems.albums.length&&!moderationItems.tracks.length&&<p className="state-message">Очередь модерации пуста.</p>}
           </div>}
         </section>
