@@ -27,7 +27,7 @@ export function CoverflowCarousel({ slides = [], showCaption = true, language = 
               type="button"
               key={slide.id || index}
               className={`portfolio-coverflow-card ${isActive ? "is-active" : ""} ${offset < 0 ? "is-left" : offset > 0 ? "is-right" : ""}`}
-              style={{ "--coverflow-offset": offset, "--coverflow-depth": Math.abs(offset) }}
+              style={{ "--coverflow-offset": offset, "--coverflow-depth": Math.abs(offset), transform: `translate(calc(-50% + ${offset * 55}%), -50%) rotateY(${offset * -28}deg) scale(${1 - Math.abs(offset) * 0.13})`, opacity: Math.max(0.42, 1 - Math.abs(offset) * 0.19), zIndex: 10 - Math.abs(offset) }}
               onClick={() => isActive ? onSlideClick?.(slide) : setActiveIndex(index)}
               aria-label={isActive ? (language === "en" ? `Open ${slide.title}` : `Открыть ${slide.title}`) : slide.title}
               aria-current={isActive ? "true" : undefined}
