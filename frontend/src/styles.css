@@ -4024,3 +4024,35 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
   color: #fff;
   cursor: pointer;
 }
+
+
+/* Coverflow portfolio — scoped exclusively to artist profile pages */
+.portfolio-coverflow{position:relative;margin:8px 0 42px;padding:24px 18px 18px;overflow:hidden;border:1px solid rgba(202,180,226,.13);border-radius:22px;background:radial-gradient(ellipse at 50% 45%,rgba(115,79,139,.16),transparent 58%),linear-gradient(145deg,#121016,#0b0a0e 72%);box-shadow:0 24px 70px #0005,inset 0 1px 0 #ffffff08}
+.portfolio-coverflow-stage{position:relative;display:flex;align-items:center;justify-content:center;height:clamp(250px,36vw,410px);perspective:1100px;isolation:isolate}
+.portfolio-coverflow-card{position:absolute;left:50%;top:50%;width:clamp(170px,25vw,280px);aspect-ratio:1;overflow:hidden;padding:0;border:1px solid #ffffff25;border-radius:13px;background:#17131c;box-shadow:0 22px 55px #0009;transform:translate(calc(-50% + var(--coverflow-offset)*65%),-50%) rotateY(calc(var(--coverflow-offset)*-31deg)) scale(calc(1 - var(--coverflow-depth)*.13));opacity:calc(1 - var(--coverflow-depth)*.19);z-index:calc(10 - var(--coverflow-depth));transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s ease,filter .45s ease;cursor:pointer}
+.portfolio-coverflow-card.is-active{border-color:rgba(207,177,236,.58);box-shadow:0 28px 75px #000b,0 0 45px rgba(169,122,211,.13),inset 0 1px 0 #ffffff24;cursor:pointer}
+.portfolio-coverflow-card img{display:block;width:100%;height:100%;object-fit:cover;user-select:none}
+.portfolio-coverflow-placeholder{display:grid;width:100%;height:100%;place-items:center;background:radial-gradient(circle at 30% 20%,#493451,#1b1721 56%,#0d0b10);color:#e8d9f5;letter-spacing:.28em;font-size:12px}
+.portfolio-coverflow-shade{position:absolute;inset:0;background:linear-gradient(120deg,#09070b22,#09070b99)}
+.portfolio-coverflow-caption{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;max-width:760px;margin:0 auto;padding:10px 12px 4px;animation:portfolioCaptionIn .35s ease both}
+.portfolio-coverflow-copy{min-width:0}
+.portfolio-coverflow-kicker{color:#b69acb;font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.portfolio-coverflow-copy h3{margin:5px 0 13px;color:#f5effa;font-size:clamp(22px,3vw,31px);letter-spacing:-.055em;line-height:1.05}
+.portfolio-coverflow-meta{display:flex;flex-wrap:wrap;gap:20px}
+.portfolio-coverflow-meta span{display:grid;gap:4px}
+.portfolio-coverflow-meta small{color:#77707f;font-size:8px;letter-spacing:.12em;text-transform:uppercase}
+.portfolio-coverflow-meta strong{color:#c9c0d0;font-size:10px;font-weight:550}
+.portfolio-coverflow-actions{display:flex;align-items:center;gap:8px;flex:none}
+.portfolio-coverflow-open,.portfolio-coverflow-delete{padding:10px 14px;border:1px solid #bba1d344;border-radius:999px;background:#211a29;color:#eee5f7;font-size:10px;white-space:nowrap}
+.portfolio-coverflow-open span{margin-left:7px;color:#c9a9e8}
+.portfolio-coverflow-delete{width:34px;height:34px;padding:0;border-color:#a64e4e55;background:#251417;color:#e8b8bd;font-size:19px}
+.portfolio-coverflow-controls{display:flex;align-items:center;justify-content:center;gap:17px;margin:20px auto 0}
+.portfolio-coverflow-controls>button{display:grid;width:32px;height:32px;place-items:center;border:1px solid #ffffff1a;border-radius:50%;background:#ffffff08;color:#e7ddeb;font-size:15px;transition:background .2s,border-color .2s}
+.portfolio-coverflow-controls>button:hover{border-color:#b99bd455;background:#b99bd41a}
+.portfolio-coverflow-dots{display:flex;align-items:center;gap:6px;max-width:min(42vw,280px);overflow:hidden}
+.portfolio-coverflow-dots button{width:5px;height:5px;flex:none;padding:0;border:0;border-radius:99px;background:#655b6c;transition:width .25s,background .25s}
+.portfolio-coverflow-dots button.active{width:19px;background:#c4a4e0}
+.portfolio-coverflow-count{min-width:54px;color:#817989;font-size:9px;font-variant-numeric:tabular-nums;text-align:center}
+.portfolio-coverflow-empty{display:grid;min-height:190px;place-items:center;margin:8px 0 42px;border:1px dashed #ffffff20;border-radius:18px;color:#8f8798;font-size:12px}
+@keyframes portfolioCaptionIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:650px){.portfolio-coverflow{padding:14px 8px 14px;border-radius:16px}.portfolio-coverflow-stage{height:250px}.portfolio-coverflow-card{width:min(58vw,220px);transform:translate(calc(-50% + var(--coverflow-offset)*48%),-50%) rotateY(calc(var(--coverflow-offset)*-25deg)) scale(calc(1 - var(--coverflow-depth)*.15))}.portfolio-coverflow-caption{align-items:flex-start;flex-direction:column;gap:12px;padding:10px 12px}.portfolio-coverflow-copy h3{font-size:24px;margin-bottom:10px}.portfolio-coverflow-meta{gap:15px}.portfolio-coverflow-actions{width:100%;justify-content:flex-end}.portfolio-coverflow-open{padding:9px 13px}.portfolio-coverflow-controls{margin-top:16px;gap:12px}}
