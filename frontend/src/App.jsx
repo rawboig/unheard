@@ -532,6 +532,26 @@ async function createSignedMediaMap(client, paths, label) {
   return signedByPath;
 }
 
+const EARNED_IQ_BADGES = [
+  { min: 100, label: "Signal", icon: "✦", color: "#bca2e8" },
+  { min: 300, label: "Pulse", icon: "◈", color: "#91b9f4" },
+  { min: 600, label: "Resonance", icon: "◆", color: "#e5c16e" },
+  { min: 1000, label: "Orbit", icon: "✧", color: "#85d6c6" },
+  { min: 2000, label: "Eclipse", icon: "◉", color: "#e89cb9" },
+  { min: 4000, label: "Nova", icon: "✺", color: "#b6a5ff" },
+  { min: 7000, label: "Icon", icon: "♛", color: "#f0ca7d" },
+  { min: 12000, label: "Legend", icon: "⬡", color: "#8fd8ed" },
+  { min: 20000, label: "UNHEARD", icon: "✹", color: "#e7d4ff" }
+];
+
+function ProfileBadge({ badgeCode, iq, badgeCatalog = [] }) {
+  const purchased = badgeCode ? badgeCatalog.find(item => item.code === badgeCode) : null;
+  const earned = [...EARNED_IQ_BADGES].reverse().find(item => Number(iq || 0) >= item.min);
+  const badge = purchased || earned;
+  if (!badge) return null;
+  return <span className="unheard-profile-badge" title={badge.label} aria-label={badge.label} style={{ "--profile-badge-color": badge.color }}>{badge.icon}</span>;
+}
+
 function Cover({ src, title, className = "", priority = false }) {
   return (
     <div className={`artwork ${className}`}>
@@ -617,6 +637,10 @@ export default function App() {
   const [siteCopyEditorOpen, setSiteCopyEditorOpen] = useState(false);
   const [siteCopySearch, setSiteCopySearch] = useState("");
   const [siteCopySaving, setSiteCopySaving] = useState("");
+  const [badgeCatalog, setBadgeCatalog] = useState([]);
+  const [ownedBadges, setOwnedBadges] = useState([]);
+  const [badgeStoreOpen, setBadgeStoreOpen] = useState(false);
+  const [badgeBusy, setBadgeBusy] = useState("");
   const [language, setLanguage] = useState(() => {
     try { return localStorage.getItem("unheard-language") === "en" ? "en" : "ru"; }
     catch { return "ru"; }
@@ -1076,7 +1100,7 @@ export default function App() {
           // Profile data is secondary: never hold the catalogue behind it.
           queueMicrotask(() => {
             client.from("profiles")
-              .select("id,username,handle,bio,avatar_url,banner_url,iq,roles")
+              .select("id,username,handle,bio,avatar_url,banner_url,iq,roles,badge_code")
               .eq("id", user.id)
               .maybeSingle()
               .then(({ data, error }) => {
@@ -1201,6 +1225,24 @@ export default function App() {
       authSubscription?.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadBadgeData() {
+      if (!supabase) return;
+      const { data: catalog, error: catalogError } = await supabase.from("badge_catalog").select("code,label,icon,color,description,cost_iq").eq("active", true).order("cost_iq");
+      if (catalogError) console.warn("UNHEARD badge catalog:", catalogError.message);
+      if (!active) return;
+      setBadgeCatalog(catalog || []);
+      if (currentUser?.id) {
+        const { data: owned, error: ownedError } = await supabase.from("user_badges").select("badge_code").eq("user_id", currentUser.id);
+        if (ownedError) console.warn("UNHEARD owned badges:", ownedError.message);
+        if (active) setOwnedBadges((owned || []).map(row => row.badge_code));
+      } else setOwnedBadges([]);
+    }
+    void loadBadgeData();
+    return () => { active = false; };
+  }, [supabase, currentUser?.id]);
 
   useEffect(() => {
     let active = true;
@@ -1405,6 +1447,37 @@ export default function App() {
     finally { setAuthBusy(false); }
   }
 
+  async function purchaseBadge(code) {
+    if (!supabase || !currentUser || !profile) { setAuthMode("signin"); setAuthOpen(true); return; }
+    setBadgeBusy(code);
+    try {
+      const { data, error } = await supabase.rpc("purchase_profile_badge", { p_badge_code: code });
+      if (error) throw error;
+      const { data: refreshed, error: profileError } = await supabase.from("profiles")
+        .select("id,username,handle,bio,avatar_url,banner_url,iq,roles,badge_code").eq("id", currentUser.id).single();
+      if (profileError) throw profileError;
+      setProfile(refreshed);
+      if (viewedProfile?.id === currentUser.id) setViewedProfile(refreshed);
+      setOwnedBadges(rows => rows.includes(code) ? rows : [...rows, code]);
+      setAuthMessage("Значок куплен. Остаток: " + Number(data || 0).toLocaleString("ru-RU") + " IQ.");
+    } catch (error) {
+      setAuthMessage(error.message || "Не удалось купить значок.");
+    } finally { setBadgeBusy(""); }
+  }
+
+  async function equipBadge(code) {
+    if (!supabase || !currentUser) return;
+    setBadgeBusy(code || "none");
+    try {
+      const { error } = await supabase.rpc("equip_profile_badge", { p_badge_code: code || null });
+      if (error) throw error;
+      setProfile(current => current ? { ...current, badge_code: code || null } : current);
+      setViewedProfile(current => current?.id === currentUser.id ? { ...current, badge_code: code || null } : current);
+    } catch (error) {
+      setAuthMessage(error.message || "Не удалось установить значок.");
+    } finally { setBadgeBusy(""); }
+  }
+
   async function saveSiteCopyEntry(copyKey) {
     if (!supabase || !currentUser || !profile?.roles?.includes("ceo")) return;
     const draft = siteCopyDrafts[copyKey] || { ru_text: copyKey, en_text: EN_UI[copyKey] || copyKey };
@@ -1452,8 +1525,8 @@ export default function App() {
       try {
         const pattern = "%" + term + "%";
         const [byName, byHandle] = await Promise.all([
-          supabase.from("profiles").select("id,username,handle,avatar_url,bio").ilike("username", pattern).limit(6),
-          supabase.from("profiles").select("id,username,handle,avatar_url,bio").ilike("handle", pattern).limit(6)
+          supabase.from("profiles").select("id,username,handle,avatar_url,bio,iq,badge_code").ilike("username", pattern).limit(6),
+          supabase.from("profiles").select("id,username,handle,avatar_url,bio,iq,badge_code").ilike("handle", pattern).limit(6)
         ]);
         if (byName.error) throw byName.error;
         if (byHandle.error) throw byHandle.error;
@@ -1482,7 +1555,7 @@ export default function App() {
       const ids = [...new Set((links || []).map(row => row[field]).filter(Boolean))];
       if (!ids.length) { setSocialList({ kind, users: [], error: "" }); return; }
       const { data: users, error: usersError } = await supabase.from("profiles")
-        .select("id,username,handle,avatar_url,bio").in("id", ids);
+        .select("id,username,handle,avatar_url,bio,iq,badge_code").in("id", ids);
       if (usersError) throw usersError;
       const order = new Map(ids.map((id, index) => [id, index]));
       setSocialList({ kind, users: (users || []).sort((a,b) => order.get(a.id)-order.get(b.id)), error: "" });
@@ -1503,7 +1576,7 @@ export default function App() {
         : await supabase.from("follows").insert({ follower_id: currentUser.id, followed_id: targetProfile.id });
       if (result.error) throw result.error;
       const { data: updated } = await supabase.from("profiles")
-        .select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("id", targetProfile.id).maybeSingle();
+        .select("id,username,handle,bio,avatar_url,banner_url,iq,roles,badge_code").eq("id", targetProfile.id).maybeSingle();
       if (updated) { if(profile?.id===updated.id)setProfile(updated); setViewedProfile(updated); }
     } catch (e) { setAuthMessage(e.message || "Не удалось изменить подписку."); }
     finally { setFollowBusy(false); }
@@ -1533,7 +1606,7 @@ export default function App() {
     if (!supabase || !handle) return;
     setProfileLoading(true); setViewedProfile(null); setProfileTracks([]); setProfileAlbums([]);
     try {
-      const lookup = supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles");
+      const lookup = supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles,badge_code");
       const {data:artist,error:pe}=await (byId
         ? lookup.eq("id",String(handle)).maybeSingle()
         : lookup.eq("handle",String(handle).replace(/^@/,"").toLowerCase()).maybeSingle());
@@ -1564,7 +1637,7 @@ export default function App() {
     try{
       const {error}=await supabase.from("profiles").update({username,bio}).eq("id",currentUser.id);if(error)throw error;
       if(handle!==String(profile.handle||"").toLowerCase()){const {error:e}=await supabase.rpc("set_profile_handle",{p_handle:handle});if(e)throw e;}
-      const {data,error:e}=await supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles").eq("id",currentUser.id).single();if(e)throw e;
+      const {data,error:e}=await supabase.from("profiles").select("id,username,handle,bio,avatar_url,banner_url,iq,roles,badge_code").eq("id",currentUser.id).single();if(e)throw e;
       setProfile(data);setViewedProfile(data);setEditOpen(false);if(data.handle)history.replaceState(null,"","#/u/"+data.handle);setAuthMessage("Профиль сохранён.");
     }catch(e){setAuthMessage(e.message||"Не удалось сохранить профиль.");}finally{setProfileSaving(false);}
   }
@@ -1959,7 +2032,7 @@ export default function App() {
         </div>
         <div className="header-account">
           {profile?.roles?.includes("ceo") && <button type="button" className="header-auth-button" onClick={() => setSiteCopyEditorOpen(true)}>Тексты</button>}
-          {currentUser ? <><button type="button" className="header-user header-user-link" onClick={openOwnProfile}>{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}{profile?.roles?.includes("ceo") && <OwnerCrown />}</button><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <button type="button" className="header-auth-button" onClick={() => { setAuthMode("signin"); setAuthOpen(true); setAuthMessage(""); }}>Войти</button>}
+          {currentUser ? <><button type="button" className="header-user header-user-link" onClick={openOwnProfile}>{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}<ProfileBadge badgeCode={profile?.badge_code} iq={profile?.iq} badgeCatalog={badgeCatalog}/>{profile?.roles?.includes("ceo") && <OwnerCrown />}</button><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <button type="button" className="header-auth-button" onClick={() => { setAuthMode("signin"); setAuthOpen(true); setAuthMessage(""); }}>Войти</button>}
         </div>
       </header>
       {backgroundSettingsOpen && <aside className="background-settings glass3d" aria-label="Настройки фона">
@@ -2006,6 +2079,31 @@ export default function App() {
         <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => switchView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
         <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => switchView("top")}>Топ</button>
       </nav>
+      {badgeStoreOpen && <div className="social-backdrop badge-store-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !badgeBusy) setBadgeStoreOpen(false); }}>
+        <section className="social-dialog badge-store-dialog glass3d" role="dialog" aria-modal="true" aria-label="Магазин значков">
+          <button className="social-close" type="button" onClick={() => setBadgeStoreOpen(false)} disabled={!!badgeBusy} aria-label="Закрыть">×</button>
+          <p className="eyebrow">UNHEARD · PROFILE COSMETICS</p><h2>Значки профиля</h2>
+          <div className="badge-store-balance"><span>Твой баланс</span><strong>{Number(profile?.iq || 0).toLocaleString("ru-RU")} IQ</strong></div>
+          <p className="badge-store-note">Значок отображается рядом с ником в профиле и рецензиях. Часть значков открывается за накопленный IQ, остальные можно купить за IQ.</p>
+          <div className="badge-store-list">
+            {badgeCatalog.map(badge => {
+              const owned = ownedBadges.includes(badge.code);
+              const equipped = profile?.badge_code === badge.code;
+              return <article className="badge-store-item" key={badge.code}>
+                <span className="badge-store-icon" style={{ "--profile-badge-color": badge.color }}>{badge.icon}</span>
+                <div><strong>{badge.label}</strong><small>{badge.description}</small><b>{Number(badge.cost_iq).toLocaleString("ru-RU")} IQ</b></div>
+                <button type="button" disabled={!!badgeBusy || (owned && equipped)} onClick={() => owned ? equipBadge(badge.code) : purchaseBadge(badge.code)}>
+                  {badgeBusy === badge.code ? "…" : equipped ? "Установлен" : owned ? "Надеть" : "Купить"}
+                </button>
+              </article>;
+            })}
+          </div>
+          <div className="badge-store-footer">
+            <span>Значок за уровень IQ отображается автоматически, если не выбран купленный.</span>
+            {profile?.badge_code && <button type="button" onClick={() => equipBadge(null)} disabled={!!badgeBusy}>Снять значок</button>}
+          </div>
+        </section>
+      </div>}
       {siteCopyEditorOpen && <div className="social-backdrop site-copy-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !siteCopySaving) setSiteCopyEditorOpen(false); }}>
         <section className="social-dialog site-copy-dialog glass3d" role="dialog" aria-modal="true" aria-label="Глобальный редактор текстов">
           <button className="social-close" type="button" onClick={() => setSiteCopyEditorOpen(false)} disabled={!!siteCopySaving} aria-label="Закрыть">×</button>
@@ -2058,7 +2156,7 @@ export default function App() {
           <p className="eyebrow">UNHEARD COMMUNITY</p><h2>{socialList.kind==="followers"?"Подписчики":"Подписки"}</h2>
           {socialBusy ? <p className="state-message">Загружаем список…</p> : socialList.error ? <p className="state-message error-state">{socialList.error}</p> : socialList.users.length ? <div className="social-user-list">{socialList.users.map(user=><button type="button" className="social-user" key={user.id} onClick={()=>{setSocialList(null);navigateProfile(user.handle,user.id);}}>
             <div className="social-user-avatar">{user.avatar_url?<img src={user.avatar_url} alt=""/>:(user.username||"U").slice(0,1).toUpperCase()}</div>
-            <div><strong>{user.username||"UNHEARD user"}</strong><span>{user.handle?"@"+user.handle:"Участник UNHEARD"}</span></div>
+            <div><strong>{user.username||"UNHEARD user"}<ProfileBadge badgeCode={user.badge_code} iq={user.iq} badgeCatalog={badgeCatalog}/></strong><span>{user.handle?"@"+user.handle:"Участник UNHEARD"}</span></div>
           </button>)}</div> : <p className="state-message">Пока здесь никого нет.</p>}
         </section>
       </div>}
@@ -2094,8 +2192,8 @@ export default function App() {
         <button className="profile-back" type="button" onClick={()=>{history.pushState(null,"",location.pathname);setViewedProfile(null);}}>← Назад к каталогу</button>
         <div className="artist-banner" style={viewedProfile.banner_url?{backgroundImage:"linear-gradient(180deg,transparent,#09090c),url("+JSON.stringify(viewedProfile.banner_url)+")"}:{}} />
         <div className="artist-identity"><div className="artist-avatar">{viewedProfile.avatar_url?<img src={viewedProfile.avatar_url} alt=""/>:(viewedProfile.username||"U").slice(0,1).toUpperCase()}</div>
-          <div className="artist-main"><h1>{viewedProfile.username}{viewedProfile.roles?.includes("ceo") && <OwnerCrown />}</h1><p>@{viewedProfile.handle}</p><div className="artist-bio">{viewedProfile.bio||"Пока здесь ничего не написано."}</div></div>
-          {currentUser?.id===viewedProfile.id?<div className="profile-actions"><button className="profile-edit-button" onClick={()=>{setEditName(profile?.username||"");setEditHandle(profile?.handle||"");setEditBio(profile?.bio||"");setEditOpen(true);}}>Редактировать профиль</button><button className="profile-dashboard-button" type="button" onClick={()=>openStudio("upload")}>Студия артиста</button></div>:<button className="profile-edit-button" disabled={!currentUser||followBusy} onClick={toggleFollow}>{socialCounts.isFollowing?"Вы подписаны ✓":"Подписаться"}</button>}
+          <div className="artist-main"><h1>{viewedProfile.username}<ProfileBadge badgeCode={viewedProfile.badge_code} iq={viewedProfile.iq} badgeCatalog={badgeCatalog}/>{viewedProfile.roles?.includes("ceo") && <OwnerCrown />}</h1><p>@{viewedProfile.handle}</p><div className="artist-bio">{viewedProfile.bio||"Пока здесь ничего не написано."}</div></div>
+          {currentUser?.id===viewedProfile.id?<div className="profile-actions"><button className="profile-edit-button badge-store-open" onClick={()=>setBadgeStoreOpen(true)}>Значки</button><button className="profile-edit-button" onClick={()=>{setEditName(profile?.username||"");setEditHandle(profile?.handle||"");setEditBio(profile?.bio||"");setEditOpen(true);}}>Редактировать профиль</button><button className="profile-dashboard-button" type="button" onClick={()=>openStudio("upload")}>Студия артиста</button></div>:<button className="profile-edit-button" disabled={!currentUser||followBusy} onClick={toggleFollow}>{socialCounts.isFollowing?"Вы подписаны ✓":"Подписаться"}</button>}
         </div>
         <div className="artist-stats"><div className="artist-stat-static"><strong>{profileTracks.length+profileAlbums.length}</strong><span>релизов</span></div><button onClick={()=>showSocialList("followers")}><strong>{socialCounts.followers}</strong> подписчиков</button><button onClick={()=>showSocialList("following")}><strong>{socialCounts.following}</strong> подписок</button></div>
         {(viewedProfile.roles?.some((role) => role !== "ceo") || iqValue > 0) && <div className="artist-status-panel">
@@ -2144,7 +2242,7 @@ export default function App() {
           <div className="people-search-heading">Люди <span>{peopleBusy ? "Поиск…" : peopleResults.length}</span></div>
           {peopleResults.map(person => <button type="button" className="people-search-result" key={person.id} onClick={() => { setQuery(""); navigateProfile(person.handle, person.id); }}>
             <span className="people-search-avatar">{person.avatar_url ? <img src={person.avatar_url} alt="" /> : (person.username || "U").slice(0,1).toUpperCase()}</span>
-            <span><strong>{person.username || "UNHEARD user"}</strong><small>{person.handle ? "@" + person.handle : "Участник UNHEARD"}</small></span>
+            <span><strong>{person.username || "UNHEARD user"}<ProfileBadge badgeCode={person.badge_code} iq={person.iq} badgeCatalog={badgeCatalog}/></strong><small>{person.handle ? "@" + person.handle : "Участник UNHEARD"}</small></span>
             <i>↗</i>
           </button>)}
           {!peopleBusy && !peopleResults.length && <p className="people-search-empty">Пользователи не найдены.</p>}
@@ -2174,6 +2272,7 @@ export default function App() {
         supabase={supabase}
         currentUser={currentUser}
         profile={profile}
+        badgeCatalog={badgeCatalog}
         favoriteIds={favoriteIds}
         listenUnlocked={listenUnlocked}
         onBack={returnToCatalog}
