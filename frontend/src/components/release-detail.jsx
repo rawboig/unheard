@@ -12,13 +12,22 @@ const CRITERIA = [
 const EMPTY_SCORES = { rhymes: 10, structure: 10, style: 10, charisma: 10, atmosphere: 10 };
 
 const VALUE_LEVELS = [
-  { code: "skromny", label: "Скромный", color: "#8b8d94" },
-  { code: "serebryany", label: "Серебряный", color: "#c9ccd3" },
-  { code: "zolotoy", label: "Золотой", color: "#e7bf4f" },
-  { code: "izumrudny", label: "Изумрудный", color: "#35c48a" },
-  { code: "sapfirovy", label: "Сапфировый", color: "#4b8cff" },
-  { code: "rubinovy", label: "Рубиновый", color: "#e35070" },
+  { code: "skromny", label: "Скромный", color: "#8b8d94", range: "0–2.49" },
+  { code: "serebryany", label: "Серебряный", color: "#c9ccd3", range: "2.5–3.99" },
+  { code: "zolotoy", label: "Золотой", color: "#e7bf4f", range: "4–5.49" },
+  { code: "izumrudny", label: "Изумрудный", color: "#35c48a", range: "5.5–6.99" },
+  { code: "sapfirovy", label: "Сапфировый", color: "#4b8cff", range: "7–8.49" },
+  { code: "rubinovy", label: "Рубиновый", color: "#e35070", range: "8.5–10" },
 ];
+
+const VALUE_CRITERIA = [
+  { key: "rarity", label: "Редкость", weight: "15%" },
+  { key: "worth", label: "Ценность", weight: "20%" },
+  { key: "depth", label: "Глубина", weight: "20%" },
+  { key: "quality", label: "Качество", weight: "25%" },
+  { key: "influence", label: "Влияние", weight: "20%" },
+];
+const EMPTY_VALUE_SCORES = { rarity: 5, worth: 5, depth: 5, quality: 5, influence: 5 };
 
 const REVIEW_MIN = 300;
 const REVIEW_MAX = 8500;
@@ -183,7 +192,10 @@ export default function ReleaseDetailPage({
   const [hasMyReview, setHasMyReview] = useState(false);
   const [valueVotes, setValueVotes] = useState([]);
   const [myValue, setMyValue] = useState("");
-  const [chosenValue, setChosenValue] = useState("");
+  const [valueScores, setValueScores] = useState(EMPTY_VALUE_SCORES);
+  const [valueDiscussions, setValueDiscussions] = useState([]);
+  const [discussionText, setDiscussionText] = useState("");
+  const [discussionBusy, setDiscussionBusy] = useState(false);
   const [prefers, setPrefers] = useState(false);
   const [prefCount, setPrefCount] = useState(0);
   const [prefBusy, setPrefBusy] = useState(false);
@@ -237,6 +249,7 @@ export default function ReleaseDetailPage({
       let myRating = null;
       let votes = [];
       let myVote = null;
+      let discussionRows = [];
       let prefMine = false;
       let prefTotal = 0;
 
@@ -295,14 +308,24 @@ export default function ReleaseDetailPage({
 
         if (isAlbum) {
           try {
-            const { data } = await supabase.from("album_value_summary").select("level,votes").eq("album_id", item.id);
+            const { data } = await supabase.from("album_value_summary").select("*").eq("album_id", item.id);
             votes = data || [];
           } catch {}
           if (currentUser) {
             try {
-              const { data } = await supabase.from("album_value_votes").select("level").eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
-              myVote = data?.level || null;
+              const { data } = await supabase.from("album_value_votes")
+                .select("rarity,worth,depth,quality,influence")
+                .eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle();
+              myVote = data || null;
             } catch {}
+          }
+          try {
+            const { data } = await supabase.from("album_value_discussions")
+              .select("id,body,user_id,created_at,author:profiles!album_value_discussions_user_id_fkey(id,username,handle,avatar_url)")
+              .eq("album_id", item.id).order("created_at", { ascending: false }).limit(100);
+            discussionRows = data || [];
+          } catch (error) {
+            console.warn("UNHEARD value discussions failed:", error?.message || error);
           }
           try {
             const { count } = await supabase.from("release_preferences").select("*", { count: "exact", head: true }).eq("album_id", item.id);
@@ -336,8 +359,12 @@ export default function ReleaseDetailPage({
         ratingsCount: ratingsOnly.length,
       });
       setValueVotes(votes);
-      setMyValue(myVote || "");
-      setChosenValue((current) => current || myVote || "");
+      setMyValue(myVote ? "saved" : "");
+      setValueScores(myVote ? {
+        rarity: Number(myVote.rarity), worth: Number(myVote.worth), depth: Number(myVote.depth),
+        quality: Number(myVote.quality), influence: Number(myVote.influence)
+      } : EMPTY_VALUE_SCORES);
+      setValueDiscussions(discussionRows);
       setPrefers(prefMine);
       setPrefCount(prefTotal);
       setHasMyReview(!!myReview);
@@ -367,14 +394,11 @@ export default function ReleaseDetailPage({
     return () => { active = false; };
   }, [item?.id, item?.average_score, item?.rating_count, supabase, currentUser?.id, targetKey, ratingTable, isAlbum, refreshKey]);
 
+  const valueSummary = valueVotes[0] || null;
   const winner = useMemo(() => {
-    if (!valueVotes.length) return null;
-    const sorted = [...valueVotes].sort((a, b) => b.votes - a.votes);
-    const top = sorted[0];
-    const tied = sorted.filter((row) => row.votes === top.votes);
-    if (tied.length > 1) return null;
-    return VALUE_LEVELS.find((level) => level.code === top.level) || null;
-  }, [valueVotes]);
+    if (!valueSummary?.level) return null;
+    return VALUE_LEVELS.find((level) => level.code === valueSummary.level) || null;
+  }, [valueSummary]);
 
   const setCriterion = useCallback((key, value) => {
     setScores((current) => ({ ...current, [key]: value }));
@@ -446,22 +470,43 @@ export default function ReleaseDetailPage({
   }
 
   async function assignValue() {
-    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы присвоить ценность."); return; }
-    if (!chosenValue) { setNotice("Выберите уровень ценности."); return; }
+    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы оценить ценность."); return; }
     if (!supabase) { setNotice("Подключение к базе пока не настроено."); return; }
     setBusy(true); setNotice("");
     try {
-      const { error } = await supabase.from("album_value_votes")
-        .upsert({ album_id: item.id, user_id: currentUser.id, level: chosenValue }, { onConflict: "album_id,user_id" });
+      const { error } = await supabase.from("album_value_votes").upsert({
+        album_id: item.id, user_id: currentUser.id,
+        rarity: valueScores.rarity, worth: valueScores.worth, depth: valueScores.depth,
+        quality: valueScores.quality, influence: valueScores.influence
+      }, { onConflict: "album_id,user_id" });
       if (error) throw error;
-      setMyValue(chosenValue);
-      setNotice("Ценность учтена.");
+      setMyValue("saved");
+      setNotice("Твоя оценка ценности учтена.");
       setRefreshKey((key) => key + 1);
     } catch (error) {
-      setNotice("Не удалось присвоить ценность: " + (error?.message || "ошибка"));
+      setNotice("Не удалось сохранить оценку ценности: " + (error?.message || "ошибка"));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function sendValueDiscussion(event) {
+    event?.preventDefault?.();
+    if (!currentUser) { setNotice("Войдите в аккаунт, чтобы участвовать в обсуждении."); return; }
+    const body = discussionText.trim();
+    if (body.length < 2) { setNotice("Напишите хотя бы два символа."); return; }
+    if (!supabase) { setNotice("Подключение к базе пока не настроено."); return; }
+    setDiscussionBusy(true); setNotice("");
+    try {
+      const { error } = await supabase.from("album_value_discussions").insert({
+        album_id: item.id, user_id: currentUser.id, body
+      });
+      if (error) throw error;
+      setDiscussionText("");
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      setNotice("Не удалось отправить сообщение: " + (error?.message || "ошибка"));
+    } finally { setDiscussionBusy(false); }
   }
 
   async function togglePreference() {
@@ -794,25 +839,23 @@ export default function ReleaseDetailPage({
 
           {tab === "value" && isAlbum && (
             <div className="rd-editor rd-value-picker">
-              <p className="rd-mode-hint">Присвойте альбому уровень ценности. Учитывается голос каждого участника.</p>
-              <div className="rd-value-grid">
-                {VALUE_LEVELS.map((level) => (
-                  <button
-                    type="button"
-                    key={level.code}
-                    className={"rd-value-card" + (chosenValue === level.code ? " is-chosen" : "")}
-                    onClick={() => setChosenValue(level.code)}
-                  >
-                    <i style={{ background: level.color }} />
-                    <span>{level.label}</span>
-                    {myValue === level.code && <small>мой голос</small>}
-                  </button>
+              <p className="rd-mode-hint">Оцени альбом по пяти критериям. Итоговый уровень рассчитывается автоматически по средневзвешенной оценке сообщества.</p>
+              <div className="rd-value-criteria">
+                {VALUE_CRITERIA.map(criterion => (
+                  <div className="rd-value-criterion" key={criterion.key}>
+                    <div className="rd-value-criterion-head"><b>{criterion.label}</b><span>Вес {criterion.weight}</span></div>
+                    <Criterion label={criterion.label} value={valueScores[criterion.key]} onChange={value => setValueScores(current => ({ ...current, [criterion.key]: value }))} disabled={busy} />
+                  </div>
                 ))}
               </div>
+              <div className="rd-value-formula">
+                <b>Формула UNHEARD</b>
+                <span>Редкость 15% · Ценность 20% · Глубина 20% · Качество 25% · Влияние 20%</span>
+              </div>
               <div className="rd-value-foot">
-                <span>Всего голосов: {valueVotes.reduce((sum, row) => sum + Number(row.votes || 0), 0)}</span>
-                <button type="button" className="rd-save" onClick={assignValue} disabled={busy || !chosenValue}>
-                  {busy ? "Сохраняем…" : "Присвоить ценность"}
+                <span>{valueSummary ? valueSummary.votes + " голосов сообщества" : "Пока нет голосов"}{myValue ? " · твоя оценка сохранена" : ""}</span>
+                <button type="button" className="rd-save" onClick={assignValue} disabled={busy}>
+                  {busy ? "Сохраняем…" : myValue ? "Обновить оценку" : "Оценить ценность"}
                 </button>
               </div>
               {notice && <p className="rd-notice" role="status">{notice}</p>}
@@ -851,18 +894,44 @@ export default function ReleaseDetailPage({
             <div className="rd-review-list">
               <div className="rd-discussion">
                 <h3>Расчёты и обсуждения ценности</h3>
-                <p>Ценность альбома складывается из пяти критериев: редкость, ценность, глубина, качество и влияние. Участники РЗТ присваивают уровень, а итоговый статус определяется голосами сообщества.</p>
+                <p>Итог складывается из средних оценок сообщества: редкость 15%, ценность 20%, глубина 20%, качество 25% и влияние 20%. Каждый участник может изменить свой голос; повторные голоса не увеличивают количество участников.</p>
+                <div className="rd-value-result">
+                  <div><small>СРЕДНЯЯ ЦЕННОСТЬ СООБЩЕСТВА</small><strong>{valueSummary ? Number(valueSummary.score).toFixed(2) + "/10" : "—"}</strong></div>
+                  <span>{valueSummary ? valueSummary.votes + " голосов" : "Ожидает первых оценок"}</span>
+                  {winner && <b style={{ color: winner.color }}>{winner.label}</b>}
+                </div>
+                <div className="rd-value-breakdown">
+                  {VALUE_CRITERIA.map(criterion => (
+                    <div className="rd-value-breakdown-row" key={criterion.key}>
+                      <span>{criterion.label} <small>{criterion.weight}</small></span>
+                      <b>{valueSummary ? Number(valueSummary[criterion.key]).toFixed(1) : "—"}</b>
+                    </div>
+                  ))}
+                </div>
                 <div className="rd-value-summary">
-                  {VALUE_LEVELS.map((level) => {
-                    const votes = valueVotes.find((row) => row.level === level.code)?.votes || 0;
-                    return (
-                      <div className="rd-value-summary-row" key={level.code}>
-                        <i style={{ background: level.color }} />
-                        <span>{level.label}</span>
-                        <b>{votes}</b>
-                      </div>
-                    );
-                  })}
+                  {VALUE_LEVELS.map(level => (
+                    <div className={"rd-value-summary-row" + (winner?.code === level.code ? " is-current" : "")} key={level.code}>
+                      <i style={{ background: level.color }} />
+                      <span>{level.label}</span>
+                      <b>{level.range}</b>
+                    </div>
+                  ))}
+                </div>
+                <form className="rd-value-discussion-form" onSubmit={sendValueDiscussion}>
+                  <textarea value={discussionText} maxLength={1500} onChange={event => setDiscussionText(event.target.value)} placeholder="Поделись аргументами: почему альбом заслуживает такой оценки?" />
+                  <button type="submit" disabled={discussionBusy || discussionText.trim().length < 2}>{discussionBusy ? "Отправляем…" : "Отправить мнение"}</button>
+                </form>
+                <div className="rd-value-discussion-list">
+                  {!valueDiscussions.length && <p className="rd-empty">Пока нет обсуждений. Начни разговор о ценности релиза.</p>}
+                  {valueDiscussions.map(comment => (
+                    <article className="rd-value-comment" key={comment.id}>
+                      <button type="button" className="rd-value-comment-author" onClick={() => comment.author?.id && onOpenReviewer?.(comment.author)} disabled={!comment.author?.id}>
+                        {comment.author?.avatar_url ? <img src={comment.author.avatar_url} alt="" /> : (comment.author?.username || "U").slice(0,1).toUpperCase()}
+                        <span><b>{comment.author?.username || "UNHEARD user"}</b><small>{comment.author?.handle ? "@" + comment.author.handle : formatDate(comment.created_at)}</small></span>
+                      </button>
+                      <p>{comment.body}</p>
+                    </article>
+                  ))}
                 </div>
               </div>
             </div>
