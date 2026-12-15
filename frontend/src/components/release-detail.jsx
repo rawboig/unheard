@@ -195,7 +195,7 @@ export default function ReleaseDetailPage({
   const tracks = useMemo(() => (Array.isArray(item?.tracks) ? item.tracks : []), [item?.tracks]);
   const total = totalOf(scores);
 
-  const draftKey = "unheard-review-draft:" + kind + ":" + (item?.id || "");
+  const draftKey = "unheard-review-draft:" + kind + ":" + (item?.id || "") + ":" + (currentUser?.id || "guest");
 
   useEffect(() => {
     setTab("reviews");
@@ -230,6 +230,7 @@ export default function ReleaseDetailPage({
       if (!item?.id) return;
       setLoading(true);
       let reviewRows = [];
+      let reviewStatsRows = [];
       let ratingRows = [];
       let myReview = null;
       let myRating = null;
@@ -247,16 +248,34 @@ export default function ReleaseDetailPage({
             .eq("status", "published")
             .order("created_at", { ascending: false })
             .limit(50);
-          if (!error) reviewRows = data || [];
-        } catch {}
+          if (error) throw error;
+          reviewRows = data || [];
+        } catch (error) {
+          console.warn("UNHEARD release reviews failed:", error?.message || error);
+        }
 
         try {
-          const { data } = await supabase
+          const { data, error } = await supabase
+            .from("release_reviews")
+            .select("reviewer_id,total_score")
+            .eq(targetKey, item.id)
+            .eq("status", "published");
+          if (error) throw error;
+          reviewStatsRows = data || [];
+        } catch (error) {
+          console.warn("UNHEARD release review stats failed:", error?.message || error);
+        }
+
+        try {
+          const { data, error } = await supabase
             .from(ratingTable)
             .select("user_id,rhymes,structure,style,charisma,atmosphere")
             .eq(targetKey, item.id);
+          if (error) throw error;
           ratingRows = data || [];
-        } catch {}
+        } catch (error) {
+          console.warn("UNHEARD release ratings failed:", error?.message || error);
+        }
 
         if (currentUser) {
           try {
@@ -299,21 +318,21 @@ export default function ReleaseDetailPage({
 
       if (!active) return;
 
-      const reviewerIds = new Set(reviewRows.map((row) => row.reviewer_id));
+      const reviewerIds = new Set(reviewStatsRows.map((row) => row.reviewer_id));
       const ratingsOnly = ratingRows.filter((row) => !reviewerIds.has(row.user_id));
-      const reviewsAvg = reviewRows.length
-        ? reviewRows.reduce((sum, row) => sum + Number(row.total_score || 0), 0) / reviewRows.length
+      const reviewsAvg = reviewStatsRows.length
+        ? reviewStatsRows.reduce((sum, row) => sum + Number(row.total_score || 0), 0) / reviewStatsRows.length
         : 0;
       const ratingsAvg = ratingsOnly.length
         ? ratingsOnly.reduce((sum, row) => sum + Number(row.rhymes + row.structure + row.style + row.charisma + row.atmosphere) * 0.9, 0) / ratingsOnly.length
-        : Number(item.average_score || 0) * 0.9;
+        : 0;
 
       setReviews(reviewRows);
       setStats({
         reviewsAvg,
-        reviewsCount: reviewRows.length,
+        reviewsCount: reviewStatsRows.length,
         ratingsAvg,
-        ratingsCount: ratingsOnly.length || Number(item.rating_count || 0),
+        ratingsCount: ratingsOnly.length,
       });
       setValueVotes(votes);
       setMyValue(myVote || "");
@@ -457,9 +476,13 @@ export default function ReleaseDetailPage({
         setPrefCount((count) => Math.max(0, count - 1));
       } else {
         const { error } = await supabase.from("release_preferences").insert({ album_id: item.id, user_id: currentUser.id });
-        if (error && error.code !== "23505") throw error;
-        setPrefers(true);
-        setPrefCount((count) => count + 1);
+        if (error?.code === "23505") {
+          setPrefers(true);
+        } else {
+          if (error) throw error;
+          setPrefers(true);
+          setPrefCount((count) => count + 1);
+        }
       }
     } catch (error) {
       setNotice("Не удалось обновить предпочтения: " + (error?.message || "ошибка"));

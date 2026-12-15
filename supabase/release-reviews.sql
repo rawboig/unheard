@@ -24,6 +24,9 @@ create table if not exists public.release_reviews (
   status text not null default 'published' check (status in ('draft', 'published', 'hidden')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint release_reviews_published_body_min check (
+    status <> 'published' or char_length(btrim(body)) >= 300
+  ),
   constraint release_reviews_single_target check (
     (album_id is not null)::int + (track_id is not null)::int = 1
   )

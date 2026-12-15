@@ -41,11 +41,12 @@ Run the SQL files in Supabase SQL Editor in this order:
 4. `supabase/track-feat.sql` — adds the optional `feat` credit field. This is safe to run on an existing database; the main track-upload migration also adds the column for fresh installs.
 5. `supabase/ceo-track-deletion.sql` — CEO-only deletion policy for tracks and their stored files.
 6. `supabase/albums-and-ratings.sql` — album releases, ordered track membership, and independent album-level ratings.
-7. `supabase/release-reviews.sql` — the release page: reviews with the 90-point criteria system, album preferences, and community album-value levels/votes.
-8. \`supabase/telegram-album-moderation.sql\` — enables pending/rejected album submissions and moderator review.
-9. \`supabase/release-types.sql\` — stores Single, Double Single, EP, and Album release formats.
-10. \`supabase/telegram-upload.sql\` — secure Telegram account linking for the upload bot.
-11. \`supabase/security-hardening.sql\` — removes legacy track-delete access and restricts privileged function execution. Run this last.
+7. `supabase/ceo-album-deletion.sql` — CEO-only release deletion and secure cleanup of release audio and covers.
+8. `supabase/release-reviews.sql` — the release page: reviews with the 90-point criteria system, album preferences, and community album-value levels/votes.
+9. `supabase/telegram-album-moderation.sql` — enables pending/rejected album submissions and moderator review.
+10. `supabase/release-types.sql` — stores Single, Double Single, EP, and Album release formats.
+11. `supabase/telegram-upload.sql` — secure Telegram account linking for the upload bot.
+12. `supabase/security-hardening.sql` — removes legacy track-delete access and restricts privileged function execution. Run this last.
 
 After running `release-reviews.sql`, the release page is fully functional: users can rate a release without a review, publish a 300–8500 character review scored across five criteria (0–10 each, 90 points total), add albums to preferences, and assign an album value level.
 
@@ -64,7 +65,7 @@ Still incomplete: persistent IQ reward/ledger logic. The visible IQ level displa
 
 The Telegram bot writes submissions into the same tracks table and private track-files bucket as website uploads. Every bot upload starts with pending status and uses the existing moderation queue.
 
-1. Run the Telegram migrations listed above (`telegram-album-moderation.sql`, `release-types.sql`, then `telegram-upload.sql`) before `security-hardening.sql`.
+1. Run the Telegram migrations listed above (`ceo-album-deletion.sql`, `telegram-album-moderation.sql`, `release-types.sql`, then `telegram-upload.sql`) before `security-hardening.sql`.
 2. Add these Render environment variables:
    - SUPABASE_SERVICE_ROLE_KEY — server-only Supabase service role key. Never expose it in browser code or commit it to GitHub.
    - TELEGRAM_BOT_TOKEN — token created through BotFather.

@@ -1011,11 +1011,14 @@ export default function App() {
         if (!alive) return;
         setSupabase(client);
 
+        let profileRequestVersion = 0;
         const loadOwnProfile = (user) => {
           if (!user?.id) {
+            profileRequestVersion += 1;
             setProfile(null);
             return;
           }
+          const requestVersion = ++profileRequestVersion;
           // Profile data is secondary: never hold the catalogue behind it.
           queueMicrotask(() => {
             client.from("profiles")
@@ -1023,10 +1026,18 @@ export default function App() {
               .eq("id", user.id)
               .maybeSingle()
               .then(({ data, error }) => {
-                if (!alive || error) return;
-                if (data) setProfile(data);
+                if (!alive || requestVersion !== profileRequestVersion) return;
+                if (error) {
+                  console.warn("UNHEARD profile refresh:", error.message);
+                  return;
+                }
+                setProfile(data || null);
               })
-              .catch((error) => console.warn("UNHEARD profile refresh:", error));
+              .catch((error) => {
+                if (alive && requestVersion === profileRequestVersion) {
+                  console.warn("UNHEARD profile refresh:", error);
+                }
+              });
           });
         };
 
@@ -1034,8 +1045,12 @@ export default function App() {
           const user = session?.user || null;
           if (!alive) return;
           setCurrentUser(user);
-          if (!user) setProfile(null);
-          else loadOwnProfile(user);
+          if (!user) {
+            loadOwnProfile(null);
+          } else {
+            setProfile((current) => current?.id === user.id ? current : null);
+            loadOwnProfile(user);
+          }
         });
         authSubscription = authListener?.subscription || null;
 
@@ -1050,8 +1065,9 @@ export default function App() {
         ]);
 
         if (trackResult.error) throw trackResult.error;
+        if (albumResult.error) throw albumResult.error;
         const rawTracks = trackResult.data || [];
-        const rawAlbums = albumResult.error ? [] : (albumResult.data || []).map((album) => ({
+        const rawAlbums = (albumResult.data || []).map((album) => ({
           ...album,
           tracks: (album.album_tracks || []).sort((a, b) => a.position - b.position).map((row) => row.tracks).filter(Boolean)
         }));
@@ -1157,17 +1173,19 @@ export default function App() {
   async function deleteAlbumById(album) {
     if (!supabase || !currentUser || !profile?.roles?.includes("ceo") || !album) return;
     const target = albums.find((row) => String(row.id) === String(album.id)) || album;
-    if (!window.confirm(language === "en" ? "Delete album “" + target.title + "” and all its tracks? This cannot be undone." : "Удалить альбом «" + target.title + "» и все его треки? Это действие нельзя отменить.")) return;
-    const paths = [...new Set((target.tracks || []).flatMap((track) => [track.audio_path, track.cover_path]).filter(Boolean))];
+    if (!window.confirm(language === "en" ? "Delete album “" + target.title + "” and tracks used only by it? Tracks shared with other releases will remain." : "Удалить альбом «" + target.title + "» и только его отдельные треки? Треки, входящие в другие релизы, сохранятся.")) return;
     try {
-      const { error } = await supabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
+      const { data: deletedTrackIds, error } = await supabase.rpc("delete_album_as_ceo", { p_album_id: target.id });
       if (error) throw error;
+      if (!Array.isArray(deletedTrackIds)) throw new Error("База не вернула список удалённых треков.");
+      const removed = new Set(deletedTrackIds.map(String));
+      const deletedTracks = (target.tracks || []).filter((track) => removed.has(String(track.id)));
+      const paths = [...new Set(deletedTracks.flatMap((track) => [track.audio_path, track.cover_path]).filter(Boolean))];
       let warning = "";
       if (paths.length) {
         const { error: storageError } = await supabase.storage.from("track-files").remove(paths);
         if (storageError) warning = " Альбом удалён из базы, но файлы не удалены: " + storageError.message;
       }
-      const removed = new Set((target.tracks || []).map((track) => String(track.id)));
       if (removed.has(String(playerTrack?.id))) {
         setPlayerTrack(null); setPlayerPlaying(false);
       }
