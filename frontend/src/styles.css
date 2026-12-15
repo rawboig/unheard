@@ -3932,3 +3932,23 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+
+
+/* Shared copy editor for the CEO: edits are persisted in Supabase and broadcast by refresh. */
+.site-copy-dialog { width:min(100%,900px); max-height:88vh; display:flex; flex-direction:column; }
+.site-copy-dialog h2 { margin:5px 0 8px; font-size:27px; letter-spacing:-.05em; }
+.site-copy-note,.site-copy-foot { color:#918999; font-size:11px; line-height:1.55; }
+.site-copy-search { width:100%; margin:12px 0; padding:11px 13px; border:1px solid #ffffff1b; border-radius:10px; outline:none; background:#09090d; color:#f4eff8; }
+.site-copy-list { display:grid; gap:9px; min-height:0; overflow:auto; padding:2px 4px 2px 0; }
+.site-copy-row { display:grid; grid-template-columns:minmax(130px,1fr) minmax(0,1.25fr) minmax(0,1.25fr) auto; align-items:end; gap:9px; padding:11px; border:1px solid #ffffff12; border-radius:12px; background:#ffffff04; }
+.site-copy-source { align-self:center; color:#d5c9e2; font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
+.site-copy-row label { display:grid; gap:5px; color:#8f8798; font-size:9px; }
+.site-copy-row input { min-width:0; width:100%; padding:8px 9px; border:1px solid #ffffff16; border-radius:8px; background:#09090d; color:#eee8f5; font:inherit; font-size:10px; }
+.site-copy-row button { padding:8px 10px; border:1px solid #b99bdf44; border-radius:8px; background:#211a2b; color:#eee5f8; font-size:10px; white-space:nowrap; }
+.site-copy-row button:disabled { opacity:.5; cursor:wait; }
+.site-copy-foot { margin:12px 0 0; }
+@media(max-width:760px) {
+  .site-copy-row { grid-template-columns:1fr 1fr; }
+  .site-copy-source { grid-column:1/-1; }
+  .site-copy-row button { grid-column:1/-1; }
+}
