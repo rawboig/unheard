@@ -180,6 +180,7 @@ export default function ReleaseDetailPage({
   currentUser,
   profile,
   badgeCatalog = [],
+  playbackError = "",
   favoriteIds = [],
   listenUnlocked = true,
   onBack,
@@ -664,6 +665,7 @@ export default function ReleaseDetailPage({
               Слушать
             </button>
           </div>
+          {playbackError && <p className="rd-playback-error" role="status">{playbackError}</p>}
 
           <div className="rd-hero-stats">
             <span className="rd-stats-caption">Средний балл релиза</span>
