@@ -798,6 +798,14 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState("signin");
+  const [peopleResults, setPeopleResults] = useState([]);
+  const [peopleBusy, setPeopleBusy] = useState(false);
+  const [cropImage, setCropImage] = useState(null);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropX, setCropX] = useState(50);
+  const [cropY, setCropY] = useState(50);
   const [socialList, setSocialList] = useState(null);
   const [socialBusy, setSocialBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -1160,6 +1168,23 @@ export default function App() {
     return () => { active = false; };
   }, [supabase, currentUser?.id]);
 
+  function switchView(nextView) {
+    setActiveView(nextView);
+    setSelected(null);
+    setRoutePath("/");
+    if (window.location.pathname !== "/" || window.location.hash) {
+      window.history.pushState(null, "", "/");
+    }
+    setPlayerDockOpen(false);
+    setPlayerDockAnchorElement(null);
+    setPlayerDockPosition(null);
+    if (nextView === "favorites" && !currentUser) {
+      setAuthMode("signin");
+      setAuthOpen(true);
+      setAuthMessage("Войди в аккаунт, чтобы открыть избранное.");
+    }
+  }
+
   async function toggleFavorite(track) {
     if (!supabase || !currentUser) { setAuthMessage("Войди в аккаунт, чтобы сохранять избранное."); return; }
     const id = String(track.id), exists = favoriteIds.includes(id);
@@ -1322,7 +1347,13 @@ export default function App() {
         : await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
       if (result.error) throw result.error;
       if (mode === "signup" && !result.data.session) setAuthMessage("Аккаунт создан. Подтверди почту, затем войди.");
-      else setAuthMessage("Вход выполнен.");
+      else {
+        setAuthMessage("Вход выполнен.");
+        if (mode === "signin" && result.data.session) {
+          setAuthOpen(false);
+          setAuthPassword("");
+        }
+      }
     } catch (e) { setAuthMessage(e.message || "Ошибка авторизации."); }
     finally { setAuthBusy(false); }
   }
@@ -1335,6 +1366,37 @@ export default function App() {
     if (error) setAuthMessage(error.message);
     else { setCurrentUser(null); setProfile(null); setAuthMessage("Ты вышел из аккаунта."); }
   }
+
+  useEffect(() => {
+    let active = true;
+    const term = query.trim().replace(/[%,()]/g, " ").trim();
+    if (!supabase || term.length < 2) {
+      setPeopleResults([]);
+      setPeopleBusy(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(async () => {
+      setPeopleBusy(true);
+      try {
+        const pattern = "%" + term + "%";
+        const [byName, byHandle] = await Promise.all([
+          supabase.from("profiles").select("id,username,handle,avatar_url,bio").ilike("username", pattern).limit(6),
+          supabase.from("profiles").select("id,username,handle,avatar_url,bio").ilike("handle", pattern).limit(6)
+        ]);
+        if (byName.error) throw byName.error;
+        if (byHandle.error) throw byHandle.error;
+        const unique = new Map();
+        [...(byName.data || []), ...(byHandle.data || [])].forEach((person) => unique.set(person.id, person));
+        if (active) setPeopleResults([...unique.values()].slice(0, 8));
+      } catch (error) {
+        console.warn("UNHEARD people search:", error?.message || error);
+        if (active) setPeopleResults([]);
+      } finally {
+        if (active) setPeopleBusy(false);
+      }
+    }, 240);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [supabase, query]);
 
   async function showSocialList(kind) {
     const targetProfile = viewedProfile || profile;
@@ -1435,22 +1497,65 @@ export default function App() {
     }catch(e){setAuthMessage(e.message||"Не удалось сохранить профиль.");}finally{setProfileSaving(false);}
   }
 
-  async function uploadProfileImage(file,kind) {
-    if(!file||!supabase||!currentUser)return;
-    if(!file.type.startsWith("image/")){setAuthMessage("Выбери файл изображения.");return;}
-    if(file.size>8*1024*1024){setAuthMessage("Изображение должно быть не больше 8 МБ.");return;}
-    setImageBusy(true);setAuthMessage("");
-    try{
-      const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas"),w=kind==="avatar"?1000:2000,h=kind==="avatar"?1000:500;
-      canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d"),scale=Math.max(w/bitmap.width,h/bitmap.height),sw=w/scale,sh=h/scale;
-      ctx.drawImage(bitmap,(bitmap.width-sw)/2,(bitmap.height-sh)/2,sw,sh,0,0,w,h);bitmap.close();
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.9));if(!blob)throw new Error("Не удалось обработать изображение.");
-      const objectPath=currentUser.id+"/"+kind+".webp";
-      const {error}=await supabase.storage.from("profile-media").upload(objectPath,blob,{upsert:true,contentType:"image/webp",cacheControl:"31536000"});if(error)throw error;
-      const {data}=supabase.storage.from("profile-media").getPublicUrl(objectPath),column=kind==="avatar"?"avatar_url":"banner_url",url=data.publicUrl+"?v="+Date.now();
-      const {error:e}=await supabase.from("profiles").update({[column]:url}).eq("id",currentUser.id);if(e)throw e;
-      const next={...profile,[column]:url};setProfile(next);setViewedProfile(next);setAuthMessage("Изображение профиля обновлено.");
-    }catch(e){setAuthMessage(e.message||"Не удалось загрузить изображение.");}finally{setImageBusy(false);}
+  function startProfileImageCrop(file, kind) {
+    if (!file || !supabase || !currentUser) return;
+    if (!file.type.startsWith("image/")) { setAuthMessage("Выбери файл изображения."); return; }
+    if (file.size > 8 * 1024 * 1024) { setAuthMessage("Изображение должно быть не больше 8 МБ."); return; }
+    if (cropImage?.url) URL.revokeObjectURL(cropImage.url);
+    setCropImage({ file, kind, url: URL.createObjectURL(file) });
+    setCropZoom(1); setCropX(50); setCropY(50);
+  }
+
+  function closeProfileCrop() {
+    if (cropImage?.url) URL.revokeObjectURL(cropImage.url);
+    setCropImage(null);
+  }
+
+  async function uploadProfileImage(file, kind, crop = {}) {
+    if (!file || !supabase || !currentUser) return false;
+    setImageBusy(true); setAuthMessage("");
+    try {
+      const image = new Image();
+      image.src = URL.createObjectURL(file);
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error("Не удалось обработать изображение."));
+      });
+      const canvas = document.createElement("canvas");
+      const w = kind === "avatar" ? 1000 : 2000;
+      const h = kind === "avatar" ? 1000 : 500;
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Не удалось обработать изображение.");
+      const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight) * Math.max(1, Number(crop.zoom) || 1);
+      const drawW = image.naturalWidth * scale, drawH = image.naturalHeight * scale;
+      const dx = (w - drawW) * (Math.max(0, Math.min(100, Number(crop.x ?? 50))) / 100);
+      const dy = (h - drawH) * (Math.max(0, Math.min(100, Number(crop.y ?? 50))) / 100);
+      ctx.drawImage(image, dx, dy, drawW, drawH);
+      URL.revokeObjectURL(image.src);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", .9));
+      if (!blob) throw new Error("Не удалось обработать изображение.");
+      const objectPath = currentUser.id + "/" + kind + ".webp";
+      const { error } = await supabase.storage.from("profile-media").upload(objectPath, blob, { upsert: true, contentType: "image/webp", cacheControl: "31536000" });
+      if (error) throw error;
+      const { data } = supabase.storage.from("profile-media").getPublicUrl(objectPath);
+      const column = kind === "avatar" ? "avatar_url" : "banner_url";
+      const url = data.publicUrl + "?v=" + Date.now();
+      const { error: updateError } = await supabase.from("profiles").update({ [column]: url }).eq("id", currentUser.id);
+      if (updateError) throw updateError;
+      const next = { ...profile, [column]: url };
+      setProfile(next); setViewedProfile(next); setAuthMessage("Изображение профиля обновлено.");
+      return true;
+    } catch (error) {
+      setAuthMessage(error.message || "Не удалось загрузить изображение.");
+      return false;
+    } finally { setImageBusy(false); }
+  }
+
+  async function confirmProfileCrop() {
+    if (!cropImage || imageBusy) return;
+    const saved = await uploadProfileImage(cropImage.file, cropImage.kind, { zoom: cropZoom, x: cropX, y: cropY });
+    if (saved) closeProfileCrop();
   }
 
   function navigateProfile(handle, profileId){
@@ -1734,7 +1839,7 @@ export default function App() {
           </button>
         </div>
         <div className="header-account">
-          {currentUser ? <><span className="header-user">{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}{profile?.roles?.includes("ceo") && <OwnerCrown />}</span><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <span className="header-caption">INDEPENDENT MUSIC PLATFORM</span>}
+          {currentUser ? <><button type="button" className="header-user header-user-link" onClick={openOwnProfile}>{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}{profile?.roles?.includes("ceo") && <OwnerCrown />}</button><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <button type="button" className="header-auth-button" onClick={() => { setAuthMode("signin"); setAuthOpen(true); setAuthMessage(""); }}>Войти</button>}
         </div>
       </header>
       {backgroundSettingsOpen && <aside className="background-settings glass3d" aria-label="Настройки фона">
@@ -1777,26 +1882,36 @@ export default function App() {
         <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить ручную палитру</button>
       </aside>}
       <nav className="catalog-nav" aria-label="Разделы UNHEARD">
-        <button type="button" className={activeView === "discover" ? "active" : ""} onClick={() => setActiveView("discover")}>Слушать</button>
-        <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => setActiveView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
-        <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => setActiveView("top")}>Топ</button>
+        <button type="button" className={activeView === "discover" ? "active" : ""} onClick={() => switchView("discover")}>Слушать</button>
+        <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => switchView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
+        <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => switchView("top")}>Топ</button>
       </nav>
-      {!viewedProfile && <section className="account-strip">
-        {currentUser && profile ? <div className="mini-profile">
-          <div className="mini-avatar">{profile.avatar_url ? <img src={profile.avatar_url} alt="" /> : (profile.username || "U").slice(0,1).toUpperCase()}</div>
-          <div className="mini-profile-copy"><strong>{profile.username || "UNHEARD user"}{profile.roles?.includes("ceo") && <OwnerCrown />}</strong><span>{profile.handle ? "@"+profile.handle : "Профиль UNHEARD"}</span></div>
-          <div className="mini-social-counts">
-            <button type="button" onClick={() => showSocialList("followers")}><strong>{socialCounts.followers}</strong><span>подписчиков</span></button>
-            <button type="button" onClick={() => showSocialList("following")}><strong>{socialCounts.following}</strong><span>подписок</span></button>
+      {authOpen && <div className="social-backdrop auth-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !authBusy) setAuthOpen(false); }}>
+        <form className="social-dialog auth-dialog glass3d" role="dialog" aria-modal="true" aria-label={authMode === "signin" ? "Вход в UNHEARD" : "Регистрация в UNHEARD"} onSubmit={event => { event.preventDefault(); submitAuth(authMode); }}>
+          <button className="social-close" type="button" onClick={() => setAuthOpen(false)} aria-label="Закрыть">×</button>
+          <p className="eyebrow">WELCOME TO UNHEARD</p>
+          <h2>{authMode === "signin" ? "С возвращением" : "Создать аккаунт"}</h2>
+          <p className="auth-dialog-note">{authMode === "signin" ? "Войди, чтобы сохранять музыку и общаться с артистами." : "Присоединяйся к сообществу независимой музыки."}</p>
+          <label>Email<input type="email" autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="name@example.com" required /></label>
+          <label>Пароль<input type="password" autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="Минимум 8 символов" minLength={8} required /></label>
+          {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
+          <button className="auth-dialog-submit" type="submit" disabled={authBusy}>{authBusy ? "Подождите…" : authMode === "signin" ? "Войти" : "Зарегистрироваться"}</button>
+          <button className="auth-dialog-switch" type="button" onClick={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthMessage(""); }}>{authMode === "signin" ? "Нет аккаунта? Создать" : "Уже есть аккаунт? Войти"}</button>
+        </form>
+      </div>}
+      {cropImage && <div className="social-backdrop crop-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !imageBusy) closeProfileCrop(); }}>
+        <section className="social-dialog crop-dialog glass3d" role="dialog" aria-modal="true" aria-label="Кадрирование изображения">
+          <button className="social-close" type="button" onClick={closeProfileCrop} disabled={imageBusy} aria-label="Закрыть">×</button>
+          <p className="eyebrow">PROFILE IMAGE</p><h2>{cropImage.kind === "avatar" ? "Кадрирование аватара" : "Кадрирование шапки"}</h2>
+          <div className={"crop-preview " + (cropImage.kind === "banner" ? "is-banner" : "is-avatar")}>
+            <img src={cropImage.url} alt="Предпросмотр кадрирования" style={{ objectPosition: cropX + "% " + cropY + "%", transform: "scale(" + cropZoom + ")" }} />
           </div>
-        </div> : <div className="auth-inline">
-          <input type="email" autoComplete="email" placeholder="Почта" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} />
-          <input type="password" autoComplete="current-password" placeholder="Пароль (от 8 символов)" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} />
-          <button type="button" onClick={()=>submitAuth("signin")} disabled={authBusy}>Войти</button>
-          <button type="button" className="auth-secondary" onClick={()=>submitAuth("signup")} disabled={authBusy}>Регистрация</button>
-        </div>}
-        {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
-      </section>}
+          <label className="crop-control">Масштаб <input type="range" min="1" max="3" step=".01" value={cropZoom} onChange={event => setCropZoom(Number(event.target.value))} /></label>
+          <label className="crop-control">По горизонтали <input type="range" min="0" max="100" value={cropX} onChange={event => setCropX(Number(event.target.value))} /></label>
+          <label className="crop-control">По вертикали <input type="range" min="0" max="100" value={cropY} onChange={event => setCropY(Number(event.target.value))} /></label>
+          <div className="crop-actions"><button type="button" onClick={closeProfileCrop} disabled={imageBusy}>Отмена</button><button type="button" onClick={confirmProfileCrop} disabled={imageBusy}>{imageBusy ? "Сохраняем…" : "Применить"}</button></div>
+        </section>
+      </div>}
       {socialList && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSocialList(null);}}>
         <section className="social-dialog glass3d" role="dialog" aria-modal="true" aria-label={socialList.kind==="followers"?"Подписчики":"Подписки"}>
           <button className="social-close" type="button" onClick={()=>setSocialList(null)} aria-label="Закрыть">×</button>
@@ -1855,7 +1970,7 @@ export default function App() {
         <label>Имя<input value={editName} maxLength={40} onChange={e=>setEditName(e.target.value)}/></label>
         <label>Уникальный ID<input value={editHandle} maxLength={21} onChange={e=>setEditHandle(e.target.value)}/></label>
         <label>О себе<textarea value={editBio} maxLength={500} rows={4} onChange={e=>setEditBio(e.target.value)}/></label>
-        <div className="profile-image-actions"><label className="file-pick">Аватар<input type="file" accept="image/*" disabled={imageBusy} onChange={e=>uploadProfileImage(e.target.files?.[0],"avatar")}/></label><label className="file-pick">Шапка<input type="file" accept="image/*" disabled={imageBusy} onChange={e=>uploadProfileImage(e.target.files?.[0],"banner")}/></label></div>
+        <div className="profile-image-actions"><label className="file-pick">Аватар<input type="file" accept="image/*" disabled={imageBusy} onChange={e=>{startProfileImageCrop(e.target.files?.[0],"avatar");e.target.value="";}}/></label><label className="file-pick">Шапка<input type="file" accept="image/*" disabled={imageBusy} onChange={e=>{startProfileImageCrop(e.target.files?.[0],"banner");e.target.value="";}}/></label></div>
         <button className="profile-save-button" disabled={profileSaving||imageBusy} onClick={saveProfileChanges}>{profileSaving?"Сохраняем…":"Сохранить изменения"}</button>
       </section></div>}
 
@@ -1879,11 +1994,22 @@ export default function App() {
           <button type="button" className={topPeriod === "all" ? "active" : ""} onClick={() => setTopPeriod("all")}>Всё время</button>
         </div>
       </div>}
-      {activeView === "discover" && <label className="search-box">
-        <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск треков, альбомов и артистов…" />
-        {query && <button type="button" onClick={() => setQuery("")} aria-label="Очистить поиск">×</button>}
-      </label>}
+      {activeView === "discover" && <div className="catalog-search-area">
+        <label className="search-box">
+          <span aria-hidden="true">⌕</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск треков, альбомов, артистов и людей…" />
+          {query && <button type="button" onClick={() => setQuery("")} aria-label="Очистить поиск">×</button>}
+        </label>
+        {query.trim().length >= 2 && <div className="people-search-results">
+          <div className="people-search-heading">Люди <span>{peopleBusy ? "Поиск…" : peopleResults.length}</span></div>
+          {peopleResults.map(person => <button type="button" className="people-search-result" key={person.id} onClick={() => { setQuery(""); navigateProfile(person.handle, person.id); }}>
+            <span className="people-search-avatar">{person.avatar_url ? <img src={person.avatar_url} alt="" /> : (person.username || "U").slice(0,1).toUpperCase()}</span>
+            <span><strong>{person.username || "UNHEARD user"}</strong><small>{person.handle ? "@" + person.handle : "Участник UNHEARD"}</small></span>
+            <i>↗</i>
+          </button>)}
+          {!peopleBusy && !peopleResults.length && <p className="people-search-empty">Пользователи не найдены.</p>}
+        </div>}
+      </div>}
 
       {activeView === "discover" && <nav className="genre-list" aria-label="Фильтр по жанру">
         {genres.map((item) => <button key={item} type="button" className={genre === item ? "active" : ""} onClick={() => setGenre(item)}>{item}</button>)}
@@ -1918,6 +2044,7 @@ export default function App() {
           openItem(track).catch((e) => setError(e.message));
         }}
         onOpenArtist={(artistId) => navigateProfile("", artistId)}
+        onOpenReviewer={(author) => navigateProfile(author.handle, author.id)}
         onPlayRelease={(anchorElement) => {
           if (!selected) return;
           const first = selected.kind === "album" ? selected.tracks?.[0] : selected;
