@@ -1983,7 +1983,17 @@ export default function App() {
     if (!keepDetail) navigateRelease(item, isAlbum ? "album" : "track");
     if (!isAlbum) {
       const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
-      const nextQueue = queue.length ? queue : [item];
+      const isPlayable = (track) => !!track?.audio_path || (!!track?.audio_signed_url && Number(track.audio_signed_expires_at || 0) > Date.now() + 30_000);
+      const nextQueue = (queue || []).filter(isPlayable);
+      if (!nextQueue.some((track) => String(track.id) === String(item.id))) {
+        if (isPlayable(item)) nextQueue.unshift(item);
+        else {
+          setPlayerPlaying(false);
+          setPlayerDockOpen(false);
+          setError("У этого трека пока нет загруженного аудиофайла.");
+          return;
+        }
+      }
       const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
       const activeTrack = nextQueue[index] || item;
       const hasFreshAudio = !!activeTrack.audio_signed_url &&
@@ -2342,8 +2352,12 @@ export default function App() {
         onOpenReviewer={(author) => navigateProfile(author.handle, author.id)}
         onPlayRelease={(anchorElement) => {
           if (!selected) return;
-          const first = selected.kind === "album" ? selected.tracks?.[0] : selected;
-          if (!first) return;
+          const isPlayable = (track) => !!track?.audio_path || (!!track?.audio_signed_url && Number(track.audio_signed_expires_at || 0) > Date.now() + 30_000);
+          const first = selected.kind === "album" ? selected.tracks?.find(isPlayable) : selected;
+          if (!first) {
+            setError("В этом релизе пока нет доступных аудиофайлов.");
+            return;
+          }
           setPlayerDockAnchorElement(anchorElement || null);
           setPlayerDockOpen(true);
           openItem(first, false, { keepDetail: true }).catch((e) => setError(e.message));
