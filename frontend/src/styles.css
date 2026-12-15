@@ -3917,7 +3917,8 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
 .crop-preview { width:100%; margin:18px 0; overflow:hidden; border:1px solid #ffffff22; border-radius:14px; background:#08080b; }
 .crop-preview.is-avatar { aspect-ratio:1; max-width:280px; margin-inline:auto; border-radius:50%; }
 .crop-preview.is-banner { aspect-ratio:4/1; }
-.crop-preview img { width:100%; height:100%; object-fit:cover; transition:object-position .12s ease, transform .12s ease; }
+.crop-preview { position:relative; }
+.crop-preview img { display:block; max-width:none !important; max-height:none !important; width:auto; height:auto; object-fit:fill; transition:left .12s ease, top .12s ease, width .12s ease, height .12s ease; will-change:left,top,width,height; }
 .crop-control { display:grid; grid-template-columns:125px 1fr; align-items:center; gap:12px; margin:12px 0; color:#bdb4c6; font-size:11px; }
 .crop-control input { width:100%; accent-color:#b99bdf; }
 .crop-actions { display:flex; gap:9px; margin-top:20px; }
