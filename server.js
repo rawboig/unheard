@@ -3,7 +3,7 @@ const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),
 const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
 const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim();
 const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
-const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,sessions=new Map();
+const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,MAX_AUDIO_FILES=30,sessions=new Map(),telegramQueues=new Map();
 async function netFetch(stage,url,options){
  try{return await fetch(url,options);}
  catch(error){
@@ -24,38 +24,66 @@ function ext(name,allowed){const e=path.extname(String(name||"")).toLowerCase().
 async function storagePut(objectPath,buffer,type){const r=await netFetch("Загрузка в Supabase Storage",SB+"/storage/v1/object/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":type,"x-upsert":"false","Cache-Control":"3600"},body:buffer});if(!r.ok)throw new Error("Storage: "+(await r.text()).slice(0,400));}
 async function storageRemove(paths){if(paths.length)await fetch(SB+"/storage/v1/object/track-files",{method:"DELETE",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({prefixes:paths})}).catch(()=>{});}
 async function publishAlbumSubmission(s){
-  const p=await profile(s.userId),artist=clean(s.artistName||p.username||p.handle||"UNHEARD artist",80);
+ const audios=Array.isArray(s.audios)?s.audios:[];
+ if(audios.length<1||audios.length>MAX_AUDIO_FILES)throw new Error("Количество треков должно быть от 1 до "+MAX_AUDIO_FILES+".");
+ const count=audios.length,releaseType=releaseTypeFromCount(count);
+ const p=await profile(s.userId),artist=clean(s.artistName||p.username||p.handle||"UNHEARD artist",80);
+ const releaseTitle=clean(s.title,100);
+ if(!releaseTitle)throw new Error("Название релиза обязательно.");
  const paths=[],trackIds=[];let albumId=null;
  try{
-  for(let i=0;i<s.audios.length;i++){
-   const a=s.audios[i],id=crypto.randomUUID();
-   const title=clean(path.basename(a.fileName,path.extname(a.fileName)).replace(/[_-]+/g," "),100)||("Трек "+(i+1));
+  for(let i=0;i<audios.length;i++){
+   const a=audios[i],id=crypto.randomUUID();
+   const sourceTitle=clean(path.basename(a.fileName,path.extname(a.fileName)).replace(/[_-]+/g," "),100);
+   const title=count===1?releaseTitle:(sourceTitle||("Трек "+(i+1)));
    await db("/rest/v1/tracks",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({id,artist_id:s.userId,title,artist_name:artist,genre:clean(s.genre,40)||null,description:clean(s.description,1000)||null,file_name:clean(a.fileName,255),file_size:a.fileSize,mime_type:TYPES[a.ext],status:"pending"})});
    trackIds.push(id);
    const ap=id+"/audio."+a.ext;
    await storagePut(ap,await getFile(a.fileId,MAX_AUDIO),TYPES[a.ext]);paths.push(ap);
    let cp=null;
-   if(i===0&&s.coverFileId){cp=id+"/cover.webp";const rawCover=await getFile(s.coverFileId,MAX_COVER);const normalizedCover=await sharp(rawCover).rotate().resize(2000,2000,{fit:"cover",position:"centre"}).webp({quality:90,effort:5}).toBuffer();await storagePut(cp,normalizedCover,"image/webp");paths.push(cp);}
+   if(i===0&&s.coverFileId){
+    cp=id+"/cover.webp";
+    const rawCover=await getFile(s.coverFileId,MAX_COVER);
+    const normalizedCover=await sharp(rawCover).rotate().resize(2000,2000,{fit:"cover",position:"centre"}).webp({quality:90,effort:5}).toBuffer();
+    await storagePut(cp,normalizedCover,"image/webp");paths.push(cp);
+   }
    await db("/rest/v1/tracks?id=eq."+encodeURIComponent(id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({audio_path:ap,cover_path:cp})});
   }
-  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:clean(s.title,100),artist_name:artist,description:clean(s.description,1000)||null,status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
-  albumId=created?.[0]?.id;if(!albumId)throw new Error("Не удалось создать альбом.");
+  const created=await db("/rest/v1/albums?select=id",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({artist_id:s.userId,title:releaseTitle,artist_name:artist,description:clean(s.description,1000)||null,release_type:releaseType,status:"pending",cover_path:trackIds.length&&s.coverFileId?trackIds[0]+"/cover.webp":null})});
+  albumId=created?.[0]?.id;if(!albumId)throw new Error("Не удалось создать релиз.");
   await db("/rest/v1/album_tracks",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(trackIds.map((track_id,i)=>({album_id:albumId,track_id,position:i+1})))});
-  return {albumId,count:trackIds.length,releaseType:"single"};
+  return {albumId,count,releaseType};
  }catch(e){
   if(albumId)await db("/rest/v1/albums?id=eq."+encodeURIComponent(albumId),{method:"DELETE"}).catch(()=>{});
   if(trackIds.length)await db("/rest/v1/tracks?id=in.("+trackIds.join(",")+")",{method:"DELETE"}).catch(()=>{});
   await storageRemove(paths);throw e;
  }
 }
+function releaseTypeFromCount(count){
+ if(count===1)return "single";
+ if(count===2)return "multi_single";
+ if(count<=4)return "ep";
+ return "album";
+}
+function releaseTypeLabel(type){
+ return ({single:"Сингл",multi_single:"Двойной сингл",ep:"EP",album:"Альбом"})[type]||"Релиз";
+}
 async function updateBot(u){
  const m=u.message;if(!m?.chat||!m.from)return;
  const chat=m.chat.id,tid=m.from.id,text=clean(m.text||m.caption||"",1200);
  if(m.chat.type!=="private"){await say(chat,"Используй бота в личных сообщениях.");return;}
  if(text.startsWith("/start")){
-  const code=text.split(/\\s+/)[1];
-  if(code){const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");sessions.delete(chat);await say(chat,"Аккаунт UNHEARD привязан!\n\nЧтобы загрузить сингл, отправь один аудиофайл, затем напиши /done.");return;}
-  const a=await linked(tid);await say(chat,a?"Ты уже привязан. Отправь один аудиофайл, затем /done. Команды: /done, /cancel.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");return;
+  const code=text.split(/\s+/)[1];
+  if(code){
+   const v=await db("/rest/v1/rpc/redeem_telegram_link_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({p_code:code.toUpperCase(),p_telegram_user_id:tid,p_telegram_chat_id:chat})});
+   if(!v)throw new Error("Код неверный или истёк. Создай новый на сайте.");
+   sessions.delete(chat);
+   await say(chat,"Аккаунт UNHEARD привязан!\n\nОтправь от 1 до 30 аудиофайлов по одному, затем напиши /done.");
+   return;
+  }
+  const a=await linked(tid);
+  await say(chat,a?"Ты уже привязан. Отправляй от 1 до 30 аудиофайлов по одному, затем /done. Команды: /done, /cancel.":"Привет! На сайте UNHEARD открой профиль → «Привязать Telegram», создай код и отправь сюда /start КОД.");
+  return;
  }
  if(text==="/cancel"){sessions.delete(chat);await say(chat,"Загрузка отменена.");return;}
  const account=await linked(tid);if(!account){await say(chat,"Сначала привяжи аккаунт на сайте UNHEARD.");return;}
@@ -64,50 +92,84 @@ async function updateBot(u){
  if(audio){
   const e=ext(audio.file_name||"",Object.keys(TYPES))||Object.entries(TYPES).find(([,v])=>v===audio.mime_type)?.[0];
   if(!e){await say(chat,"Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG, OPUS.");return;}
-  if(Number(audio.file_size||0)>MAX_AUDIO){await say(chat,"Файл больше 20 МБ.");return;}
-  if(!s||s.userId!==account.user_id||s.step!=="collect")s={userId:account.user_id,step:"collect",audios:[]};
-  if(s.audios.length>=1){await say(chat,"Для сингла нужен только один трек. Напиши /done, чтобы продолжить, или /cancel для отмены.");return;}
-  s.audios.push({fileId:audio.file_id,fileName:audio.file_name||("track-"+(s.audios.length+1)+"."+e),fileSize:Number(audio.file_size||0),ext:e,performer:clean(audio.performer||"",80)});
-  sessions.set(chat,s);await say(chat,"Трек принят. Напиши /done, чтобы продолжить оформление сингла.");return;
+  const fileSize=Number(audio.file_size||0);
+  if(!Number.isFinite(fileSize)||fileSize<=0){await say(chat,"Telegram не передал размер файла. Попробуй отправить его как аудиофайл.");return;}
+  if(fileSize>MAX_AUDIO){await say(chat,"Файл больше 20 МБ.");return;}
+  if(!s||s.userId!==account.user_id)s={userId:account.user_id,step:"collect",audios:[]};
+  if(s.step==="sending"){await say(chat,"Текущий релиз уже загружается. Дождись ответа или напиши /cancel.");return;}
+  if(s.step!=="collect"){await say(chat,"Ты уже оформляешь релиз. Закончи оформление или напиши /cancel, чтобы начать заново.");return;}
+  if(s.audios.length>=MAX_AUDIO_FILES){await say(chat,"Максимум "+MAX_AUDIO_FILES+" треков в одном релизе. Напиши /done, чтобы продолжить.");return;}
+  s.audios.push({fileId:audio.file_id,fileName:audio.file_name||("track-"+(s.audios.length+1)+"."+e),fileSize,ext:e,performer:clean(audio.performer||"",80)});
+  sessions.set(chat,s);
+  await say(chat,"Трек добавлен ("+s.audios.length+"/"+MAX_AUDIO_FILES+"). Отправь следующий файл или /done, чтобы закончить.");
+  return;
  }
  if(text==="/done"){
-  if(!s||s.userId!==account.user_id||s.step!=="collect"||s.audios.length<1){await say(chat,"Сначала отправь хотя бы 1 аудиофайл. Для завершения — /done.");return;}
-  s.releaseType="single";s.step="album_title";await say(chat,"Загружаем сингл. Напиши название трека.");return;
+  if(!s||s.userId!==account.user_id||s.step!=="collect"||s.audios.length<1){await say(chat,"Сначала отправь хотя бы один аудиофайл. Для завершения — /done.");return;}
+  s.releaseType=releaseTypeFromCount(s.audios.length);s.step="album_title";
+  await say(chat,s.audios.length===1?"Оформляем сингл. Напиши его название.":"Получено "+s.audios.length+" треков. Напиши название релиза.");
+  return;
  }
- if(!s||s.userId!==account.user_id){await say(chat,"Отправь один аудиофайл, затем /done.");return;}
- if(s.step==="collect"){await say(chat,"Трек уже принят. Напиши /done, чтобы продолжить оформление сингла.");}
- else if(s.step==="album_title"){if(!text){await say(chat,"Напиши название трека.");return;}s.title=text;s.step="description";await say(chat,"Описание трека или /skip.");}
- else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="genre";await say(chat,"Жанр трека или /skip.");}
- else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку сингла фото или /skip.");}
+ if(!s||s.userId!==account.user_id){await say(chat,"Отправь от 1 до 30 аудиофайлов по одному, затем /done.");return;}
+ if(s.step==="collect"){await say(chat,"Отправляй следующие треки или /done, чтобы закончить.");}
+ else if(s.step==="album_title"){
+  const title=clean(text,100);
+  if(!title){await say(chat,"Напиши название релиза.");return;}
+  s.title=title;s.step="description";await say(chat,"Описание релиза или /skip.");
+ }
+ else if(s.step==="description"){s.description=text==="/skip"?"":text;s.step="genre";await say(chat,"Жанр релиза или /skip.");}
+ else if(s.step==="genre"){s.genre=text==="/skip"?"":text;s.step="cover";await say(chat,"Пришли обложку релиза фото или /skip.");}
  else if(s.step==="cover"){
   if(m.photo?.length){s.coverFileId=m.photo[m.photo.length-1].file_id;s.coverExt="jpg";}
   else if(text!=="/skip"){await say(chat,"Пришли фото обложки или /skip.");return;}
   s.embeddedArtist=s.audios.find(a=>a.performer)?.performer||"";
   s.step="artist_choice";
-  await say(chat,"Как указать исполнителя?\\n\\n1. Ник из профиля UNHEARD\\n2. Имя из аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если есть)")+"\\n3. Указать своё имя\\n\\nОтправь номер варианта.");
+  await say(chat,"Как указать исполнителя?\n\n1. Ник из профиля UNHEARD\n2. Имя из аудиофайла"+(s.embeddedArtist?" («"+s.embeddedArtist+"»)":" (если есть)")+"\n3. Указать своё имя\n\nОтправь номер варианта.");
  }
  else if(s.step==="artist_choice"){
   if(text==="1"){const p=await profile(s.userId);s.artistName=clean(p.username||p.handle||"UNHEARD artist",80);}
   else if(text==="2"){if(!s.embeddedArtist){await say(chat,"В аудиофайлах не найдено имя исполнителя. Выбери 1 или 3.");return;}s.artistName=s.embeddedArtist;}
   else if(text==="3"){s.step="artist_custom";await say(chat,"Напиши ник исполнителя.");return;}
   else {await say(chat,"Ответь цифрой 1, 2 или 3.");return;}
-  s.step="sending";await say(chat,"Загружаю сингл и отправляю его на модерацию…");
-  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! "+"Сингл «"+clean(s.title,100)+"», исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
-  catch(e){s.step="artist_choice";await say(chat,"Не удалось загрузить релиз: "+e.message+". Выбери исполнителя снова или /cancel.");}
+  s.step="sending";await say(chat,"Загружаю релиз и отправляю его на модерацию…");
+  try{
+   const result=await publishAlbumSubmission(s);sessions.delete(chat);
+   await say(chat,"Готово! "+releaseTypeLabel(result.releaseType)+" «"+clean(s.title,100)+"», исполнитель «"+s.artistName+"», отправлен на модерацию. Треков: "+result.count+".");
+  }catch(e){s.step="artist_choice";await say(chat,"Не удалось загрузить релиз: "+e.message+". Выбери исполнителя снова или /cancel.");}
  }
  else if(s.step==="artist_custom"){
-  if(!text){await say(chat,"Напиши ник исполнителя.");return;}
-  s.artistName=clean(text,80);s.step="sending";
-  try{const result=await publishAlbumSubmission(s);sessions.delete(chat);await say(chat,"Готово! "+"Сингл «"+clean(s.title,100)+"», исполнитель «"+s.artistName+"», отправлен одной заявкой на модерацию.");}
-  catch(e){s.step="artist_custom";await say(chat,"Не удалось загрузить релиз: "+e.message+". Попробуй снова или /cancel.");}
+  const artistName=clean(text,80);
+  if(!artistName){await say(chat,"Напиши ник исполнителя.");return;}
+  s.artistName=artistName;s.step="sending";
+  try{
+   const result=await publishAlbumSubmission(s);sessions.delete(chat);
+   await say(chat,"Готово! "+releaseTypeLabel(result.releaseType)+" «"+clean(s.title,100)+"», исполнитель «"+s.artistName+"», отправлен на модерацию. Треков: "+result.count+".");
+  }catch(e){s.step="artist_custom";await say(chat,"Не удалось загрузить релиз: "+e.message+". Попробуй снова или /cancel.");}
  }
+ else if(s.step==="sending"){await say(chat,"Релиз уже загружается. Дождись ответа или напиши /cancel.");}
+}
+function queueTelegramUpdate(update){
+ const chat=update?.message?.chat?.id;
+ const previous=chat===undefined||chat===null?Promise.resolve():(telegramQueues.get(chat)||Promise.resolve());
+ const task=previous.catch(()=>{}).then(async()=>{
+  try{await updateBot(update);}
+  catch(e){
+   console.error("Telegram update:",e);
+   if(chat!==undefined&&chat!==null)await say(chat,"Ошибка обработки: "+String(e.message||e).slice(0,300)).catch(err=>console.error("Telegram error reply:",err));
+  }
+ });
+ if(chat!==undefined&&chat!==null){
+  telegramQueues.set(chat,task);
+  task.then(()=>{if(telegramQueues.get(chat)===task)telegramQueues.delete(chat);});
+ }
+ return task;
 }
 const server=http.createServer(async(req,res)=>{const u=new URL(req.url||"/","http://"+(req.headers.host||"localhost")),p=u.pathname;res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","SAMEORIGIN");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
 if(p==="/health"||p==="/healthz")return reply(res,200,{status:"ok",service:"unheard",telegramConfigured:!!(BOT&&HOOK_SECRET&&SERVICE)});
-if(p==="/telegram/status"&&req.method==="GET"){if(!BOT)return reply(res,200,{configured:false,error:"TELEGRAM_BOT_TOKEN is empty"});try{const tr=await netFetch("Проверка Telegram getMe","https://api.telegram.org/bot"+BOT+"/getMe");const td=await tr.json().catch(()=>({}));return reply(res,200,{configured:true,httpStatus:tr.status,telegramOk:td.ok===true,description:td.description||null,bot:td.result?.username||null,tokenLength:BOT.length,hasWhitespace:/\s/.test(BOT),hasBotPrefix:/^bot/i.test(BOT)});}catch(e){return reply(res,502,{configured:true,error:"Telegram API request failed",detail:String(e.message||e)});}}
-if(p==="/telegram/setup"&&req.method==="GET"){if(!BOT||!HOOK_SECRET)return reply(res,503,{ok:false,error:"Telegram bot is not configured"});try{const result=await tg("setWebhook",{url:"https://unheard-wcgs.onrender.com/telegram/webhook",secret_token:HOOK_SECRET,allowed_updates:["message"]});return reply(res,200,{ok:true,result,webhook:"https://unheard-wcgs.onrender.com/telegram/webhook"});}catch(e){return reply(res,502,{ok:false,error:"Не удалось подключить Telegram webhook",detail:e.message});}}
+if(p==="/telegram/status"&&req.method==="GET"){if(!BOT)return reply(res,200,{configured:false});try{const tr=await netFetch("Проверка Telegram getMe","https://api.telegram.org/bot"+BOT+"/getMe");const td=await tr.json().catch(()=>({}));return reply(res,200,{configured:true,httpStatus:tr.status,telegramOk:td.ok===true,description:td.description||null,bot:td.result?.username||null});}catch(e){return reply(res,502,{configured:true,error:"Telegram API request failed"});}}
+if(p==="/telegram/setup"&&req.method==="POST"){if(!BOT||!HOOK_SECRET)return reply(res,503,{ok:false,error:"Telegram bot is not configured"});if(req.headers["x-telegram-setup-secret"]!==HOOK_SECRET)return reply(res,401,{ok:false,error:"Unauthorized"});try{const result=await tg("setWebhook",{url:"https://unheard-wcgs.onrender.com/telegram/webhook",secret_token:HOOK_SECRET,allowed_updates:["message"]});return reply(res,200,{ok:true,result,webhook:"https://unheard-wcgs.onrender.com/telegram/webhook"});}catch(e){return reply(res,502,{ok:false,error:"Не удалось подключить Telegram webhook"});}}
 if(p==="/api/config")return reply(res,200,{supabaseUrl:process.env.SUPABASE_URL||"",supabasePublishableKey:process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||""});
-if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}let update;try{update=JSON.parse(raw||"{}");}catch(e){return reply(res,400,{ok:false,error:"Invalid JSON"});}reply(res,200,{ok:true});setImmediate(()=>{updateBot(update).catch(async e=>{console.error("Telegram update:",e);const chat=update?.message?.chat?.id;if(chat)await say(chat,"Ошибка обработки: "+String(e.message||e).slice(0,300)).catch(err=>console.error("Telegram error reply:",err));});});return;}
+if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}let update;try{update=JSON.parse(raw||"{}");}catch(e){return reply(res,400,{ok:false,error:"Invalid JSON"});}reply(res,200,{ok:true});setImmediate(()=>{void queueTelegramUpdate(update);});return;}
 if(p==="/app"){res.writeHead(302,{Location:"/","Cache-Control":"no-store"});return res.end();}
 const isReleaseRoute=p==="/album"||p.startsWith("/album/")||p==="/track"||p.startsWith("/track/");
 if(p==="/"||p==="/index.html"||p.startsWith("/assets/")||p==="/app/"||p.startsWith("/app/assets/")||isReleaseRoute){

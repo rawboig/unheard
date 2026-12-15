@@ -42,6 +42,10 @@ Run the SQL files in Supabase SQL Editor in this order:
 5. `supabase/ceo-track-deletion.sql` — CEO-only deletion policy for tracks and their stored files.
 6. `supabase/albums-and-ratings.sql` — album releases, ordered track membership, and independent album-level ratings.
 7. `supabase/release-reviews.sql` — the release page: reviews with the 90-point criteria system, album preferences, and community album-value levels/votes.
+8. \`supabase/telegram-album-moderation.sql\` — enables pending/rejected album submissions and moderator review.
+9. \`supabase/release-types.sql\` — stores Single, Double Single, EP, and Album release formats.
+10. \`supabase/telegram-upload.sql\` — secure Telegram account linking for the upload bot.
+11. \`supabase/security-hardening.sql\` — removes legacy track-delete access and restricts privileged function execution. Run this last.
 
 After running `release-reviews.sql`, the release page is fully functional: users can rate a release without a review, publish a 300–8500 character review scored across five criteria (0–10 each, 90 points total), add albums to preferences, and assign an album value level.
 
@@ -60,13 +64,13 @@ Still incomplete: persistent IQ reward/ledger logic. The visible IQ level displa
 
 The Telegram bot writes submissions into the same tracks table and private track-files bucket as website uploads. Every bot upload starts with pending status and uses the existing moderation queue.
 
-1. Run supabase/telegram-upload.sql in Supabase SQL Editor after the core schema, profile and track-upload migrations.
+1. Run the Telegram migrations listed above (`telegram-album-moderation.sql`, `release-types.sql`, then `telegram-upload.sql`) before `security-hardening.sql`.
 2. Add these Render environment variables:
    - SUPABASE_SERVICE_ROLE_KEY — server-only Supabase service role key. Never expose it in browser code or commit it to GitHub.
    - TELEGRAM_BOT_TOKEN — token created through BotFather.
    - TELEGRAM_WEBHOOK_SECRET — random secret, at least 32 characters.
-3. Configure Telegram webhook to https://YOUR-RENDER-DOMAIN/telegram/webhook with the same value as secret_token.
+3. Configure Telegram webhook to https://YOUR-RENDER-DOMAIN/telegram/webhook with the same value as `secret_token`. To set or refresh it through the app server, send a POST request to `/telegram/setup` with the `x-telegram-setup-secret` header set to the same webhook secret; the endpoint rejects unauthenticated requests.
 4. Sign in to UNHEARD, open your profile, create a Telegram linking code and send /start CODE to the bot. The code expires after 10 minutes and is single-use.
-5. Send an audio file. The bot asks for title, feat, genre, description and optional cover, then creates a pending moderation submission.
+5. Send 1–30 audio files one by one, then send `/done`. The bot classifies 1 track as a Single, 2 as a Double Single, 3–4 as an EP, and 5–30 as an Album. It then asks for the release title, optional description, genre, cover and artist credit, and creates one pending moderation submission.
 
-Supported audio: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS up to 20 MB. Cover: Telegram photo up to 5 MB. The conversation wizard is kept in server memory; if Render restarts during a wizard, send the audio again.
+Supported audio: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS, up to 20 MB per track. A release can contain up to 30 tracks. Cover: Telegram photo up to 5 MB. The conversation wizard is kept in server memory; if Render restarts during a wizard, start the upload again.
