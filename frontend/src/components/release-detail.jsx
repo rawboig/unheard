@@ -48,6 +48,24 @@ function getReleaseFormat(item, isAlbum, tracks) {
   return labels[item?.release_type] || "Релиз";
 }
 
+function ReviewerBadge({ badgeCode, iq, badgeCatalog = [] }) {
+  const purchased = badgeCode ? badgeCatalog.find(item => item.code === badgeCode) : null;
+  const earnedRows = [
+    { min: 100, label: "Signal", icon: "✦", color: "#bca2e8" },
+    { min: 300, label: "Pulse", icon: "◈", color: "#91b9f4" },
+    { min: 600, label: "Resonance", icon: "◆", color: "#e5c16e" },
+    { min: 1000, label: "Orbit", icon: "✧", color: "#85d6c6" },
+    { min: 2000, label: "Eclipse", icon: "◉", color: "#e89cb9" },
+    { min: 4000, label: "Nova", icon: "✺", color: "#b6a5ff" },
+    { min: 7000, label: "Icon", icon: "♛", color: "#f0ca7d" },
+    { min: 12000, label: "Legend", icon: "⬡", color: "#8fd8ed" },
+    { min: 20000, label: "UNHEARD", icon: "✹", color: "#e7d4ff" },
+  ];
+  const earned = [...earnedRows].reverse().find(item => Number(iq || 0) >= item.min);
+  const badge = purchased || earned;
+  return badge ? <span className="rd-author-badge" title={badge.label} style={{ color: badge.color }}>{badge.icon}</span> : null;
+}
+
 function formatDate(value) {
   const date = value ? new Date(value) : new Date();
   if (Number.isNaN(date.getTime())) return "—";
@@ -161,6 +179,7 @@ export default function ReleaseDetailPage({
   supabase,
   currentUser,
   profile,
+  badgeCatalog = [],
   favoriteIds = [],
   listenUnlocked = true,
   onBack,
@@ -257,7 +276,7 @@ export default function ReleaseDetailPage({
         try {
           const { data, error } = await supabase
             .from("release_reviews")
-            .select("id,reviewer_id,title,body,rhymes,structure,style,charisma,atmosphere,total_score,created_at,author:profiles!release_reviews_reviewer_id_fkey(id,username,avatar_url,handle)")
+            .select("id,reviewer_id,title,body,rhymes,structure,style,charisma,atmosphere,total_score,created_at,author:profiles!release_reviews_reviewer_id_fkey(id,username,avatar_url,handle,iq,badge_code)")
             .eq(targetKey, item.id)
             .eq("status", "published")
             .order("created_at", { ascending: false })
@@ -321,7 +340,7 @@ export default function ReleaseDetailPage({
           }
           try {
             const { data } = await supabase.from("album_value_discussions")
-              .select("id,body,user_id,created_at,author:profiles!album_value_discussions_user_id_fkey(id,username,handle,avatar_url)")
+              .select("id,body,user_id,created_at,author:profiles!album_value_discussions_user_id_fkey(id,username,handle,avatar_url,iq,badge_code)")
               .eq("album_id", item.id).order("created_at", { ascending: false }).limit(100);
             discussionRows = data || [];
           } catch (error) {
@@ -879,7 +898,7 @@ export default function ReleaseDetailPage({
                         {review.author?.avatar_url ? <img src={review.author.avatar_url} alt="" /> : (review.author?.username || "U").slice(0, 1).toUpperCase()}
                       </span>
                       <span className="rd-review-author">
-                        <b>{review.author?.username || "UNHEARD user"}</b>
+                        <b>{review.author?.username || "UNHEARD user"}<ReviewerBadge badgeCode={review.author?.badge_code} iq={review.author?.iq} badgeCatalog={badgeCatalog}/></b>
                         <small>{review.author?.handle ? "@" + review.author.handle : formatDate(review.created_at)}</small>
                       </span>
                     </button>
@@ -927,7 +946,7 @@ export default function ReleaseDetailPage({
                     <article className="rd-value-comment" key={comment.id}>
                       <button type="button" className="rd-value-comment-author" onClick={() => comment.author?.id && onOpenReviewer?.(comment.author)} disabled={!comment.author?.id}>
                         {comment.author?.avatar_url ? <img src={comment.author.avatar_url} alt="" /> : (comment.author?.username || "U").slice(0,1).toUpperCase()}
-                        <span><b>{comment.author?.username || "UNHEARD user"}</b><small>{comment.author?.handle ? "@" + comment.author.handle : formatDate(comment.created_at)}</small></span>
+                        <span><b>{comment.author?.username || "UNHEARD user"}<ReviewerBadge badgeCode={comment.author?.badge_code} iq={comment.author?.iq} badgeCatalog={badgeCatalog}/></b><small>{comment.author?.handle ? "@" + comment.author.handle : formatDate(comment.created_at)}</small></span>
                       </button>
                       <p>{comment.body}</p>
                     </article>
