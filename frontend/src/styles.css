@@ -3975,3 +3975,9 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
 .badge-store-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .badge-store-footer span { color:#81798a; font-size:9px; line-height:1.45; }
 @media(max-width:500px) { .badge-store-item { align-items:flex-start; flex-wrap:wrap; } .badge-store-item button { margin-left:53px; } .badge-store-footer { align-items:flex-start; flex-direction:column; } }
+
+
+/* The login/signup panel opens from the upper-right header control. */
+.auth-backdrop { display:flex; align-items:flex-start; justify-content:flex-end; padding:86px max(24px,calc((100vw - 1480px)/2)) 24px; background:rgba(0,0,0,.42); }
+.auth-dialog { margin:0; width:min(390px,calc(100vw - 24px)); animation:unheard-dialog-in .2s cubic-bezier(.2,.8,.2,1) both; }
+@media(max-width:600px) { .auth-backdrop { padding:72px 12px 12px; } .auth-dialog { width:100%; } }
