@@ -1559,7 +1559,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const term = query.trim().replace(/[%,()]/g, " ").trim();
+    const term = query.trim().replace(/^@/, "").replace(/[%,()]/g, " ").trim();
     if (!supabase || term.length < 2) {
       setPeopleResults([]);
       setPeopleBusy(false);
