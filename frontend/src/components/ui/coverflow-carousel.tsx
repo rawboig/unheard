@@ -40,6 +40,7 @@ export interface CoverflowCarouselProps {
   label?: string;
   className?: string;
   cardClassName?: string;
+  onSlideClick?: (index: number) => void;
 }
 
 export function CoverflowCarousel({
@@ -58,6 +59,7 @@ export function CoverflowCarousel({
   label = "Cover carousel",
   className,
   cardClassName,
+  onSlideClick,
 }: CoverflowCarouselProps) {
   const count = slides.length;
 
@@ -70,6 +72,7 @@ export function CoverflowCarousel({
   const targetRef = React.useRef(0);
   const widthRef = React.useRef(0);
   const rafRef = React.useRef<number | null>(null);
+  const draggedRef = React.useRef(false);
   const dragRef = React.useRef<{
     id: number;
     x: number;
@@ -172,6 +175,7 @@ export function CoverflowCarousel({
   );
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    draggedRef.current = false;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -194,6 +198,7 @@ export function CoverflowCarousel({
     const pitch = widthRef.current * (1 + gap);
     if (!pitch) return;
 
+    if (Math.abs(event.clientX - drag.x) > 6) draggedRef.current = true;
     const now = performance.now();
     const previous = posRef.current;
     posRef.current = clamp(drag.pos - (event.clientX - drag.x) / pitch);
@@ -255,6 +260,12 @@ export function CoverflowCarousel({
         <div
           ref={frameRef}
           tabIndex={0}
+          onWheel={(event) => {
+            const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+            if (Math.abs(delta) < 2) return;
+            event.preventDefault();
+            nudge(delta > 0 ? 1 : -1);
+          }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -289,14 +300,22 @@ export function CoverflowCarousel({
                 ref={(node) => {
                   cardRefs.current[index] = node;
                 }}
-                role="group"
                 aria-roledescription="slide"
                 aria-label={`${index + 1} of ${count}`}
                 className={cn(
                   "absolute left-1/2 top-0 aspect-square overflow-hidden rounded-2xl bg-muted shadow-xl will-change-transform",
                   cardClassName,
                 )}
-                style={{ width: "var(--cf-card)" }}
+                style={{ width: "var(--cf-card)", cursor: onSlideClick ? "pointer" : undefined }}
+                onClick={() => {
+                  if (draggedRef.current) { draggedRef.current = false; return; }
+                  onSlideClick?.(index);
+                }}
+                role={onSlideClick ? "button" : "group"}
+                tabIndex={onSlideClick ? 0 : undefined}
+                onKeyDown={onSlideClick ? (event) => {
+                  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSlideClick(index); }
+                } : undefined}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
