@@ -3987,3 +3987,40 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
 .badge-iq-rules>b { margin-bottom:3px; color:#d7c6e8; font-size:10px; }
 .badge-iq-rules>span { color:#a59bac; font-size:9px; line-height:1.45; }
 .badge-iq-rules>small { margin-top:4px; color:#777080; font-size:9px; line-height:1.45; }
+
+
+.release-route-state {
+  width: min(1120px, calc(100% - 56px));
+  min-height: min(58vh, 620px);
+  margin: 34px auto 80px;
+  display: grid;
+  place-items: center;
+  color: #f0f0f1;
+}
+.release-route-state-card {
+  width: min(100%, 520px);
+  padding: clamp(24px, 5vw, 42px);
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(28,29,34,.96), rgba(13,14,17,.94));
+  box-shadow: 0 24px 80px rgba(0,0,0,.32);
+}
+.release-route-state-card h1 {
+  margin: 0 0 10px;
+  font-size: clamp(25px, 4vw, 38px);
+  letter-spacing: -.045em;
+}
+.release-route-state-card p {
+  margin: 0 0 22px;
+  color: #9698a1;
+  line-height: 1.65;
+}
+.release-route-state-card button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 12px;
+  background: rgba(255,255,255,.08);
+  color: #fff;
+  cursor: pointer;
+}
