@@ -350,7 +350,13 @@ Object.assign(EN_UI, {
   "Оценка ценности учтена.":"Your value rating has been recorded.",
   "Поделись аргументами: почему альбом заслуживает такой оценки?":"Share your reasoning: why does this album deserve this score?",
   "Итоговый уровень рассчитывается автоматически по средневзвешенной оценке сообщества.":"The final tier is calculated automatically from the community's weighted average.",
-  "Итог складывается из средних оценок сообщества: редкость 15%, ценность 20%, глубина 20%, качество 25% и влияние 20%. Каждый участник может изменить свой голос; повторные голоса не увеличивают количество участников.":"The final value is based on community averages: rarity 15%, worth 20%, depth 20%, quality 25%, and influence 20%. Each member can update their vote; repeat votes do not increase the member count."
+  "Итог складывается из средних оценок сообщества: редкость 15%, ценность 20%, глубина 20%, качество 25% и влияние 20%. Каждый участник может изменить свой голос; повторные голоса не увеличивают количество участников.":"The final value is based on community averages: rarity 15%, worth 20%, depth 20%, quality 25%, and influence 20%. Each member can update their vote; repeat votes do not increase the member count.",
+  "Значки профиля":"Profile badges","Твой баланс":"Your balance","Значок отображается рядом с ником в профиле и рецензиях. Часть значков открывается за накопленный IQ, остальные можно купить за IQ.":"A badge appears beside your name on your profile and reviews. Some badges unlock as you earn IQ; others can be purchased with IQ.",
+  "Значок за уровень IQ отображается автоматически, если не выбран купленный.":"An IQ-level badge appears automatically unless you equip a purchased one.",
+  "Купить":"Buy","Надеть":"Equip","Установлен":"Equipped","Снять значок":"Remove badge",
+  "Значок куплен. Остаток: ":"Badge purchased. Remaining balance: ","Недостаточно IQ.":"Not enough IQ.",
+  "Первый знак присутствия в UNHEARD.":"Your first sign of presence in UNHEARD.",
+  "Сначала получи этот значок.":"Unlock this badge first."
 });
 const EN_UI_NORMALIZED = new Map(
   Object.entries(EN_UI).map(([source, translated]) => [source.toLocaleLowerCase("ru-RU"), translated])
@@ -1225,6 +1231,31 @@ export default function App() {
       authSubscription?.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    const reloadSharedCopy = async () => {
+      const { data, error } = await supabase.from("site_content").select("copy_key,ru_text,en_text");
+      if (error) {
+        console.warn("UNHEARD shared site copy refresh:", error.message);
+        return;
+      }
+      if (!active) return;
+      const next = Object.fromEntries((data || []).map(row => [row.copy_key, { ru_text: row.ru_text, en_text: row.en_text }]));
+      setSiteCopyOverrides(next);
+      setSiteCopyDrafts(current => {
+        const merged = { ...current };
+        Object.entries(next).forEach(([key, value]) => { if (!merged[key]) merged[key] = value; });
+        return merged;
+      });
+    };
+    void reloadSharedCopy();
+    const channel = supabase.channel("unheard-shared-site-copy")
+      .on("postgres_changes", { event: "*", schema: "public", table: "site_content" }, () => { void reloadSharedCopy(); })
+      .subscribe();
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [supabase]);
 
   useEffect(() => {
     let active = true;
