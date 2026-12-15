@@ -2307,10 +2307,6 @@ export default function App() {
           ]}
           showCaption
           language={language}
-          onSlideClick={(slide) => slide.kind === "album" ? openItem(slide.item, true) : openItem(slide.item).catch((error) => setError(error.message))}
-          canDelete={currentUser?.id === viewedProfile.id && profile?.roles?.includes("ceo")}
-          onDelete={(slide) => slide.kind === "album" ? deleteAlbumById(slide.item) : undefined}
-          emptyLabel={language === "en" ? "No releases yet" : "Пока нет релизов"}
         />}
       </section>}
       {editOpen && <div className="social-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditOpen(false);}}><section className="social-dialog profile-edit-dialog glass3d" role="dialog" aria-modal="true">
