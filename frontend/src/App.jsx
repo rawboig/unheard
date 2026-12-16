@@ -2459,7 +2459,7 @@ export default function App() {
           <h2>{authMode === "signin" ? "С возвращением" : "Создать аккаунт"}</h2>
           <p className="auth-dialog-note">{authMode === "signin" ? "Войди, чтобы сохранять музыку и общаться с артистами." : "Присоединяйся к сообществу независимой музыки."}</p>
           <label>Email<input type="email" autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="name@example.com" required /></label>
-          <label>Пароль<input type="password" autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="Минимум 8 символов" minLength={8} required /></label>
+          <label>Пароль<input type="password" autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder={authMode === "signin" ? "Пароль" : "Не менее 8 символов"} minLength={authMode === "signup" ? 8 : undefined} required /></label>
           {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
           <button className="auth-dialog-submit" type="submit" disabled={authBusy}>{authBusy ? "Подождите…" : authMode === "signin" ? "Войти" : "Зарегистрироваться"}</button>
           <button className="auth-dialog-switch" type="button" onClick={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthMessage(""); }}>{authMode === "signin" ? "Нет аккаунта? Создать" : "Уже есть аккаунт? Войти"}</button>
