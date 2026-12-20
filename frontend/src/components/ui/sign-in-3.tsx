@@ -3,24 +3,19 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowLeft,
   ArrowRight,
   AtSign,
   Eye,
   EyeOff,
-  Headphones,
-  LockKeyhole,
-  Mail,
-  Music2,
-  ShieldCheck,
-  Sparkles,
+  Github,
+  Star,
   UserRound,
 } from "lucide-react";
 import "./sign-in-3.css";
 
 type AuthMode = "signin" | "signup" | "recovery";
 type AuthPreview = { name: string; secondary: string; avatarUrl: string | null; initials: string; found: boolean };
-type SocialProvider = "google" | "apple" | "custom:soundcloud";
+type SocialProvider = "google" | "apple" | "github";
 
 type SignInProps = {
   supabase: any;
@@ -34,15 +29,14 @@ type SignInProps = {
 const COPY = {
   ru: {
     back: "Назад в UNHEARD",
-    eyebrow: "НЕЗАВИСИМАЯ МУЗЫКАЛЬНАЯ СРЕДА",
-    signinTitle: "С возвращением.",
-    signupTitle: "Твоё место в UNHEARD.",
-    recoveryTitle: "Новый пароль.",
-    signinText: "Войди, чтобы открывать новую музыку и быть частью сообщества.",
-    signupText: "Создай аккаунт и собирай собственную музыкальную историю.",
+    signinTitle: "Войти в аккаунт",
+    signupTitle: "Создать аккаунт",
+    recoveryTitle: "Новый пароль",
+    signinText: "Введи данные для входа.",
+    signupText: "Заполни данные, чтобы присоединиться к UNHEARD.",
     recoveryText: "Придумай новый пароль для своего аккаунта.",
     email: "Электронная почта",
-    identifier: "Email, @handle или ID",
+    identifier: "Email или ID пользователя",
     identifierPlaceholder: "name@example.com или @handle",
     password: "Пароль",
     confirmPassword: "Повтори пароль",
@@ -59,10 +53,11 @@ const COPY = {
     submitSignin: "Войти в аккаунт",
     submitSignup: "Создать аккаунт",
     submitRecovery: "Сохранить пароль",
+    keepLoggedIn: "Оставаться в системе",
     or: "ИЛИ ПРОДОЛЖИТЬ С ПОМОЩЬЮ",
     google: "Продолжить с Google",
     apple: "Продолжить с Apple",
-    soundcloud: "Продолжить с SoundCloud",
+    github: "Продолжить с GitHub",
     noAccount: "Впервые здесь?",
     hasAccount: "Уже есть аккаунт?",
     join: "Присоединиться",
@@ -76,25 +71,22 @@ const COPY = {
     resetSent: "Письмо для восстановления отправлено. Проверь входящие и папку «Спам».",
     recoveryDone: "Пароль обновлён. Теперь войди с новым паролем.",
     unknownError: "Не удалось выполнить вход. Попробуй ещё раз.",
-    soundcloudNotReady: "SoundCloud ещё не подключён в настройках авторизации UNHEARD.",
     socialError: "Не удалось начать вход через сервис. Проверь настройки провайдера.",
-    panelTitle: "Музыка, которую ещё не услышали.",
-    panelText: "Открывай независимых артистов, находи новые звучания и становись частью сообщества, которое ценит музыку.",
-    panelFoot: "LISTEN DIFFERENTLY · UNHEARD",
-    secure: "Защищённая авторизация",
-    secureText: "Твои данные авторизации обрабатываются Supabase. UNHEARD не получает пароль от внешних сервисов.",
+    panelTitle: "Твоя музыка. Твоё сообщество.",
+    panelText: "Открывай независимых артистов и находи музыку, которую ещё не услышали.",
+    panelFoot: "UNHEARD · LISTEN DIFFERENTLY",
+    previewLabel: "ТВОЙ АККАУНТ",
   },
   en: {
     back: "Back to UNHEARD",
-    eyebrow: "INDEPENDENT MUSIC COMMUNITY",
-    signinTitle: "Welcome back.",
-    signupTitle: "Your place in UNHEARD.",
-    recoveryTitle: "New password.",
-    signinText: "Sign in to discover new music and become part of the community.",
-    signupText: "Create an account and start building your own music story.",
+    signinTitle: "Sign in to your account",
+    signupTitle: "Create your account",
+    recoveryTitle: "New password",
+    signinText: "Enter your details to sign in.",
+    signupText: "Enter your details to join UNHEARD.",
     recoveryText: "Choose a new password for your account.",
     email: "Email address",
-    identifier: "Email, @handle or ID",
+    identifier: "Email or user ID",
     identifierPlaceholder: "name@example.com or @handle",
     password: "Password",
     confirmPassword: "Confirm password",
@@ -111,10 +103,11 @@ const COPY = {
     submitSignin: "Sign in",
     submitSignup: "Create account",
     submitRecovery: "Save password",
+    keepLoggedIn: "Keep me logged in",
     or: "OR CONTINUE WITH",
     google: "Continue with Google",
     apple: "Continue with Apple",
-    soundcloud: "Continue with SoundCloud",
+    github: "Continue with GitHub",
     noAccount: "New to UNHEARD?",
     hasAccount: "Already have an account?",
     join: "Join now",
@@ -128,13 +121,11 @@ const COPY = {
     resetSent: "Password recovery email sent. Check your inbox and spam folder.",
     recoveryDone: "Password updated. You can now sign in with your new password.",
     unknownError: "Could not complete sign in. Please try again.",
-    soundcloudNotReady: "SoundCloud has not been configured in UNHEARD authentication yet.",
     socialError: "Could not start provider sign-in. Check the provider configuration.",
-    panelTitle: "Music that hasn't been heard yet.",
-    panelText: "Discover independent artists, explore new sounds and join a community that cares about music.",
-    panelFoot: "LISTEN DIFFERENTLY · UNHEARD",
-    secure: "Secure authentication",
-    secureText: "Authentication is handled by Supabase. UNHEARD never receives your password from external providers.",
+    panelTitle: "Your music. Your community.",
+    panelText: "Discover independent artists and find music you haven't heard yet.",
+    panelFoot: "UNHEARD · LISTEN DIFFERENTLY",
+    previewLabel: "YOUR ACCOUNT",
   },
 } as const;
 
@@ -157,22 +148,14 @@ function AppleMark() {
   );
 }
 
-function SoundCloudMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="unheard-auth-provider-svg">
-      <path fill="currentColor" d="M1.2 14.9c-.1 0-.2.1-.2.2l.3 2.6c0 .1.1.2.2.2s.2-.1.2-.2L2 15.1c0-.1-.1-.2-.2-.2h-.6Zm2.1-1.3c-.1 0-.2.1-.2.2l-.2 3.9c0 .1.1.2.2.2s.2-.1.2-.2l.3-3.9c-.1-.1-.2-.2-.3-.2Zm2.2-1.7c-.1 0-.2.1-.2.2l-.2 5.6c0 .1.1.2.2.2s.2-.1.2-.2l.2-5.6c0-.1-.1-.2-.2-.2Zm2.2-1c-.1 0-.2.1-.2.2v6.6c0 .1.1.2.2.2s.2-.1.2-.2v-6.6c0-.1-.1-.2-.2-.2Zm2.2-1.2c-.1 0-.2.1-.2.2v7.8c0 .1.1.2.2.2s.2-.1.2-.2V9.9c0-.1-.1-.2-.2-.2Zm2.1-.2c-.1 0-.2.1-.2.2v8c0 .1.1.2.2.2h8.5a4.1 4.1 0 0 0 0-8.2c-.6 0-1.1.1-1.6.3A6.5 6.5 0 0 0 14 5.7v7.8Z" />
-    </svg>
-  );
-}
-
 const providers: Array<{
   id: SocialProvider;
-  labelKey: "google" | "apple" | "soundcloud";
+  labelKey: "google" | "apple" | "github";
   icon: React.ComponentType;
 }> = [
   { id: "google", labelKey: "google", icon: GoogleMark },
   { id: "apple", labelKey: "apple", icon: AppleMark },
-  { id: "custom:soundcloud", labelKey: "soundcloud", icon: SoundCloudMark },
+  { id: "github", labelKey: "github", icon: Github },
 ];
 
 export function SignIn({
@@ -392,9 +375,7 @@ export function SignIn({
       if (error) throw error;
     } catch (error: any) {
       const text = String(error?.message || "");
-      setMessage(provider === "custom:soundcloud" && /provider|not enabled|unsupported|not found/i.test(text)
-        ? copy.soundcloudNotReady
-        : text || copy.socialError);
+      setMessage(text || copy.socialError);
       setMessageKind("error");
     } finally {
       setBusy(false);
@@ -407,24 +388,17 @@ export function SignIn({
   return (
     <main className="unheard-auth-page">
       <section className="unheard-auth-main">
-        <div className="unheard-auth-topbar">
-          <button type="button" className="unheard-auth-back" onClick={onBack}>
-            <ArrowLeft size={15} />
-            <span>{copy.back}</span>
-          </button>
-          <a className="unheard-auth-wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
-          <span className="unheard-auth-topbar-spacer" />
-        </div>
-
         <motion.div
           className="unheard-auth-form-wrap"
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.34, ease: "easeOut" }}
+          transition={{ duration: 0.28, ease: "easeOut" }}
         >
-          <div className="unheard-auth-emblem"><span><Headphones size={24} /></span><i /></div>
+          <div className="unheard-auth-emblem" aria-hidden="true">
+            <UserRound size={25} strokeWidth={1.6} />
+          </div>
+
           <div className="unheard-auth-intro">
-            <span className="unheard-auth-eyebrow">{copy.eyebrow}</span>
             <h1>{title}</h1>
             <p>{description}</p>
           </div>
@@ -433,21 +407,18 @@ export function SignIn({
             {mode !== "recovery" && (
               <label className="unheard-auth-field" htmlFor={id + "-email"}>
                 <span>{mode === "signin" ? copy.identifier : copy.email}</span>
-                <span className="unheard-auth-input-wrap">
-                  {mode === "signin" ? <AtSign size={16} /> : <Mail size={16} />}
-                  <input
-                    id={id + "-email"}
-                    type={mode === "signin" ? "text" : "email"}
-                    autoComplete={mode === "signin" ? "username" : "email"}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    placeholder={mode === "signin" ? copy.identifierPlaceholder : copy.emailPlaceholder}
-                    value={identifier}
-                    onChange={(event) => setIdentifier(event.target.value)}
-                    required
-                  />
-                </span>
+                <input
+                  id={id + "-email"}
+                  type={mode === "signin" ? "text" : "email"}
+                  autoComplete={mode === "signin" ? "username" : "email"}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder={mode === "signin" ? copy.identifierPlaceholder : copy.emailPlaceholder}
+                  value={identifier}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                  required
+                />
               </label>
             )}
 
@@ -461,15 +432,15 @@ export function SignIn({
                 )}
               </div>
             )}
+
             <label className="unheard-auth-field" htmlFor={id + "-password"}>
               {mode === "recovery" && <span>{copy.password}</span>}
               <span className="unheard-auth-input-wrap">
-                <LockKeyhole size={16} />
                 <input
                   id={id + "-password"}
                   type={showPassword ? "text" : "password"}
                   autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  placeholder={mode === "signin" ? copy.signInPasswordPlaceholder : copy.passwordPlaceholder}
+                  placeholder={mode === "signin" ? "••••••••••" : copy.passwordPlaceholder}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   minLength={mode === "signin" ? 2 : 6}
@@ -490,7 +461,6 @@ export function SignIn({
               <label className="unheard-auth-field" htmlFor={id + "-confirm"}>
                 <span>{copy.confirmPassword}</span>
                 <span className="unheard-auth-input-wrap">
-                  <LockKeyhole size={16} />
                   <input
                     id={id + "-confirm"}
                     type={showPassword ? "text" : "password"}
@@ -505,7 +475,12 @@ export function SignIn({
               </label>
             )}
 
-            {mode === "signup" && <p className="unheard-auth-password-hint">{copy.passwordHint}</p>}
+            {mode === "signin" && (
+              <label className="unheard-auth-remember">
+                <input type="checkbox" />
+                <span>{copy.keepLoggedIn}</span>
+              </label>
+            )}
 
             {message && (
               <p className={"unheard-auth-message " + (messageKind === "success" ? "is-success" : "is-error")} role="status">
@@ -514,8 +489,7 @@ export function SignIn({
             )}
 
             <button className="unheard-auth-submit" type="submit" disabled={busy}>
-              <span>{busy ? copy.loading : mode === "signup" ? copy.submitSignup : mode === "recovery" ? copy.submitRecovery : copy.submitSignin}</span>
-              {!busy && <ArrowRight size={17} />}
+              {busy ? copy.loading : mode === "signup" ? copy.submitSignup : mode === "recovery" ? copy.submitRecovery : copy.submitSignin}
             </button>
           </form>
 
@@ -527,11 +501,11 @@ export function SignIn({
                   <button
                     key={provider}
                     type="button"
-                    className={"unheard-auth-provider unheard-auth-provider-" + labelKey}
+                    className="unheard-auth-provider"
                     onClick={() => void signInWithProvider(provider)}
                     disabled={busy}
                   >
-                    <Icon />
+                    <Icon size={17} strokeWidth={2.2} />
                     <span>{copy[labelKey]}</span>
                   </button>
                 ))}
@@ -554,73 +528,55 @@ export function SignIn({
               </>
             )}
           </div>
-
-          <div className="unheard-auth-security">
-            <ShieldCheck size={15} />
-            <span><b>{copy.secure}</b>{copy.secureText}</span>
-          </div>
         </motion.div>
-
-        <div className="unheard-auth-bottom">UNHEARD® <span>·</span> LISTEN DIFFERENTLY</div>
       </section>
 
       <aside className={"unheard-auth-visual" + (previewReady ? " has-preview" : "")}>
-        <div className="unheard-auth-visual-noise" />
-        <div className="unheard-auth-orbit unheard-auth-orbit-one" />
-        <div className="unheard-auth-orbit unheard-auth-orbit-two" />
-        <motion.div
-          className="unheard-auth-visual-glow"
-          animate={{ opacity: previewReady ? 1 : 0.14, scale: previewReady ? 1 : 0.72 }}
-          transition={{ duration: 0.55, ease: "easeOut" }}
-        />
-        <div className="unheard-auth-visual-content">
-          <div className="unheard-auth-visual-mark"><Music2 size={19} /><span>UNHEARD</span><Sparkles size={15} /></div>
-          <div className="unheard-auth-visual-stage">
-            <AnimatePresence mode="wait" initial={false}>
-              {previewReady ? (
-                <motion.div
-                  key="account-preview"
-                  className="unheard-auth-user-preview"
-                  initial={{ opacity: 0, y: 18, scale: 0.94, filter: "blur(8px)" }}
-                  animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                  exit={{ opacity: 0, y: -12, scale: 0.97, filter: "blur(6px)" }}
-                  transition={{ duration: 0.38, ease: "easeOut" }}
-                >
-                  <div className="unheard-auth-user-aura" />
-                  <div className="unheard-auth-user-avatar">
-                    {profilePreview?.avatarUrl
-                      ? <img src={profilePreview.avatarUrl} alt="" />
-                      : <span>{profilePreview?.initials || "U"}</span>}
-                    <i><span /></i>
-                  </div>
-                  <span className="unheard-auth-user-kicker">{copy.previewLabel}</span>
-                  <h2>{profilePreview?.name || identifier}</h2>
-                  <p>{profilePreview?.secondary || identifier}</p>
-                  <div className="unheard-auth-user-state">
-                    <span />
-                    {profilePreview?.found ? copy.previewFound : copy.previewReady}
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="account-idle"
-                  className="unheard-auth-idle"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.24 }}
-                >
-                  <div className="unheard-auth-idle-avatar"><UserRound size={42} strokeWidth={1.15} /></div>
-                  <span className="unheard-auth-visual-kicker">INDEPENDENT BY NATURE</span>
-                  <h2>{copy.panelTitle}</h2>
-                  <p>{copy.panelText}</p>
-                  <span className="unheard-auth-idle-hint">{copy.previewHint}</span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-          <div className="unheard-auth-visual-footer"><span>{copy.panelFoot}</span><span>UN / ACCOUNT</span></div>
-        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          {previewReady ? (
+            <motion.div
+              key="user"
+              className="unheard-auth-user-preview"
+              initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              exit={{ opacity: 0, y: -10, filter: "blur(8px)" }}
+              transition={{ duration: 0.36, ease: "easeOut" }}
+            >
+              <div className="unheard-auth-user-aura" />
+              <div className="unheard-auth-user-avatar">
+                {profilePreview?.avatarUrl
+                  ? <img src={profilePreview.avatarUrl} alt="" />
+                  : <span>{profilePreview?.initials || "U"}</span>}
+              </div>
+              <span className="unheard-auth-user-kicker">{copy.previewLabel}</span>
+              <h2>{profilePreview?.name || identifier}</h2>
+              <p>{profilePreview?.secondary || identifier}</p>
+              {profilePreview?.found && <span className="unheard-auth-user-found">{copy.previewFound}</span>}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="quote"
+              className="unheard-auth-quote"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.24 }}
+            >
+              <div className="unheard-auth-stars" aria-hidden="true">
+                {Array.from({ length: 5 }).map((_, index) => <Star key={index} size={16} fill="currentColor" strokeWidth={1.3} />)}
+              </div>
+              <blockquote>{copy.panelTitle}</blockquote>
+              <p>{copy.panelText}</p>
+              <div className="unheard-auth-quote-user">
+                <div className="unheard-auth-quote-avatar">U</div>
+                <div>
+                  <b>UNHEARD</b>
+                  <span>{language === "en" ? "Independent music community" : "Музыкальное сообщество"}</span>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </aside>
     </main>
   );
