@@ -240,7 +240,7 @@ export function SignIn({
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: window.location.origin + "/login",
+            emailRedirectTo: window.location.origin + "/",
           },
         });
         if (error) throw error;
@@ -283,7 +283,7 @@ export function SignIn({
     setMessage("");
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: window.location.origin + "/reset-password",
+        redirectTo: window.location.origin + "/",
       });
       if (error) throw error;
       setMessage(copy.resetSent);
