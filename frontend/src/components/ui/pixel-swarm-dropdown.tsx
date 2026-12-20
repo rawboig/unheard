@@ -563,8 +563,7 @@ export function PixelSwarmDropdown(props: PixelSwarmDropdownProps) {
         C.value,
         C.menuRadius,
         fontGen,
-        opts.map((o) => o.label).join("
-"),
+        opts.map((o) => o.label).join("\n"),
       ].join("|");
       if (key === menuKey) return;
       menuKey = key;
