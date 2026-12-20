@@ -7,6 +7,7 @@ import ReleaseDetailPage from "@/components/release-detail";
 import { CometCard } from "@/components/ui/comet-card";
 import PixelSwarmDropdown from "@/components/ui/pixel-swarm-dropdown";
 import NotificationList from "@/components/ui/components-community-notification-list";
+import SignIn from "@/components/ui/sign-in-3";
 
 
 const DOM_TRANSLATION_STATE = {
@@ -737,7 +738,15 @@ export default function App() {
   const [backgroundSettingsOpen, setBackgroundSettingsOpen] = useState(false);
 
   useEffect(() => {
-    const syncPath = () => setRoutePath(window.location.pathname);
+    const syncPath = () => {
+      const path = window.location.pathname;
+      setRoutePath(path);
+      const isAuthPath = ["/login", "/sign-up", "/reset-password"].includes(path);
+      setAuthPageOpen(isAuthPath);
+      if (path === "/sign-up") setAuthMode("signup");
+      else if (path === "/reset-password") setAuthMode("recovery");
+      else if (path === "/login") setAuthMode("signin");
+    };
     window.addEventListener("popstate", syncPath);
     return () => window.removeEventListener("popstate", syncPath);
   }, []);
@@ -947,7 +956,9 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("signin");
+  const [authPageOpen, setAuthPageOpen] = useState(() => ["/login", "/sign-up", "/reset-password"].includes(window.location.pathname));
+  const authReturnPath = useRef("/");
+  const [authMode, setAuthMode] = useState(() => window.location.pathname === "/sign-up" ? "signup" : window.location.pathname === "/reset-password" ? "recovery" : "signin");
   const [peopleResults, setPeopleResults] = useState([]);
   const [peopleBusy, setPeopleBusy] = useState(false);
   const [cropImage, setCropImage] = useState(null);
@@ -1500,6 +1511,28 @@ export default function App() {
     return () => { active = false; };
   }, [supabase, currentUser?.id]);
 
+  function openAuthPage(mode = "signin", message = "") {
+    const currentPath = window.location.pathname;
+    if (!["/login", "/sign-up", "/reset-password"].includes(currentPath)) {
+      authReturnPath.current = currentPath || "/";
+    }
+    const nextPath = mode === "signup" ? "/sign-up" : mode === "recovery" ? "/reset-password" : "/login";
+    setAuthMode(mode);
+    setAuthMessage(message);
+    setAuthOpen(false);
+    setAuthPageOpen(true);
+    if (window.location.pathname !== nextPath) window.history.pushState({ unheardAuth: true }, "", nextPath);
+    setRoutePath(nextPath);
+  }
+
+  function closeAuthPage() {
+    const nextPath = authReturnPath.current || "/";
+    setAuthPageOpen(false);
+    setAuthMessage("");
+    if (window.location.pathname !== nextPath) window.history.pushState(null, "", nextPath);
+    setRoutePath(nextPath);
+  }
+
   function switchView(nextView) {
     setActiveView(nextView);
     setSelected(null);
@@ -1519,9 +1552,7 @@ export default function App() {
 
   async function toggleFavorite(track) {
     if (!supabase || !currentUser) {
-      setAuthMode("signin");
-      setAuthOpen(true);
-      setAuthMessage("Войди в аккаунт, чтобы сохранять избранное.");
+      openAuthPage("signin", language === "en" ? "Sign in to save favorites." : "Войди в аккаунт, чтобы сохранять избранное.");
       return;
     }
     const id = String(track.id), exists = favoriteIds.includes(id);
@@ -1697,7 +1728,7 @@ export default function App() {
   }
 
   async function purchaseBadge(code) {
-    if (!supabase || !currentUser || !profile) { setAuthMode("signin"); setAuthOpen(true); return; }
+    if (!supabase || !currentUser || !profile) { openAuthPage("signin"); return; }
     setBadgeBusy(code);
     try {
       const { data, error } = await supabase.rpc("purchase_profile_badge", { p_badge_code: code });
@@ -2438,9 +2469,7 @@ export default function App() {
           <button className="header-profile-link header-profile-control" type="button" onClick={() => {
             if (currentUser) openOwnProfile();
             else {
-              setAuthMode("signin");
-              setAuthOpen(true);
-              setAuthMessage(language === "en" ? "Sign in to open your profile." : "Войди в аккаунт, чтобы открыть профиль.");
+              openAuthPage("signin", language === "en" ? "Sign in to open your profile." : "Войди в аккаунт, чтобы открыть профиль.");
             }
           }}>
             {currentUser ? (profile?.handle ? "@" + profile.handle : profile?.username || (language === "en" ? "Profile" : "Профиль")) : (language === "en" ? "Profile" : "Профиль")}
@@ -2817,6 +2846,19 @@ export default function App() {
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
     </main>
   );
+  if (authPageOpen) {
+    return (
+      <SignIn
+        supabase={supabase}
+        language={language}
+        initialMode={authMode}
+        notice={authMessage}
+        onBack={closeAuthPage}
+        onAuthenticated={closeAuthPage}
+      />
+    );
+  }
+
   return (
     <>
       <MeshDriftBackground enabled={backgroundEnabled} colors={backgroundAutoColors && (selected?.cover_url || playerTrack?.cover_url) ? artworkColors : backgroundColors} />
