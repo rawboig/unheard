@@ -450,6 +450,7 @@ export function MusicPlayerCard({
               variants={getCardVariants(position)}
               transition={spring}
               style={{ zIndex: upNext.length - position }}
+              disabled={!item.src}
               onClick={() => goTo(index)}
             >
               <span className="unheard-mpc-queue-cover">
