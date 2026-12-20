@@ -2336,7 +2336,7 @@ export default function App() {
     }
   }
 
-  async function startPlayback(item, anchorElement = null) {
+  async function startPlayback(item) {
     if (!item) return;
     const queueSource = selected?.kind === "album" && selected.tracks?.length
       ? selected.tracks
@@ -2366,7 +2366,7 @@ export default function App() {
     setPlayerQueue(preparedQueue);
     setPlayerIndex(index);
     setPlayerMountKey((key) => key + 1);
-    setPlayerDockAnchorElement(anchorElement || null);
+    setPlayerDockAnchorElement(null);
     setPlayerDockOpen(true);
     lastPlaybackPosition.current = null;
     listenedMilliseconds.current = 0;
@@ -2785,7 +2785,7 @@ export default function App() {
               : "В этом релизе пока нет доступных аудиофайлов.");
             return;
           }
-          void startPlayback(first, anchorElement || null).catch((e) => setPlaybackError(e.message));
+          void startPlayback(first).catch((e) => setPlaybackError(e.message));
         }}
         onToggleFavorite={(target) => toggleFavorite(target)}
         isCeo={profile?.roles?.includes("ceo")}
