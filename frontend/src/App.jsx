@@ -2337,21 +2337,8 @@ export default function App() {
   const page = (
     <main lang={language} className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""} ${selected ? "release-page-open" : ""}`}>
       {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
-      <header className="site-header">
+      <header className="site-header site-header-brand-only">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
-        <button className="header-profile-link" type="button" onClick={openOwnProfile}>Профиль</button>
-        <div className="header-tools">
-          <button className="header-tool-button" type="button" onClick={() => setBackgroundSettingsOpen((open) => !open)} aria-expanded={backgroundSettingsOpen} aria-label="Настройки фона">
-            {backgroundEnabled ? "Фон включён" : "Фон выключен"}
-          </button>
-          <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label="Сменить язык">
-            {language === "ru" ? "EN" : "RU"}
-          </button>
-        </div>
-        <div className="header-account">
-          {profile?.roles?.includes("ceo") && <button type="button" className="header-auth-button" onClick={() => setSiteCopyEditorOpen(true)}>Тексты</button>}
-          {currentUser ? <><button type="button" className="header-user header-user-link" onClick={openOwnProfile}>{profile?.handle ? "@"+profile.handle : profile?.username || currentUser.email}<ProfileBadge badgeCode={profile?.badge_code} iq={profile?.iq} badgeCatalog={badgeCatalog}/>{profile?.roles?.includes("ceo") && <OwnerCrown />}</button><button type="button" className="header-auth-button" onClick={signOut} disabled={authBusy}>Выйти</button></> : <button type="button" className="header-auth-button" onClick={() => { setAuthMode("signin"); setAuthOpen(true); setAuthMessage(""); }}>Войти</button>}
-        </div>
       </header>
       {backgroundSettingsOpen && <aside className="background-settings glass3d" aria-label="Настройки фона">
         <div className="background-settings-head">
@@ -2392,10 +2379,10 @@ export default function App() {
         )}
         <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить ручную палитру</button>
       </aside>}
-      <nav className="catalog-nav pixel-swarm-nav" aria-label={language === "en" ? "UNHEARD sections" : "Разделы UNHEARD"}>
+      <nav className="catalog-nav pixel-swarm-nav" aria-label={language === "en" ? "UNHEARD menu" : "Меню UNHEARD"}>
         <PixelSwarmDropdown
           background="transparent"
-          label={language === "en" ? "UNHEARD SECTIONS" : "РАЗДЕЛЫ UNHEARD"}
+          label="UNHEARD"
           size={421}
           cellSize={3}
           speed={20}
@@ -2404,13 +2391,62 @@ export default function App() {
           closeSpeed={50}
           selectedIndex={Math.max(0, ["discover", "favorites", "top"].indexOf(activeView))}
           font={{ fontSize: 25, fontFamily: "Inter", fontWeight: 400, letterSpacing: "0em" }}
+          advanced={{
+            pillHeight: 74,
+            labelInset: 26,
+            menuGap: 8,
+            rowPitch: 40,
+            pillRadius: 38,
+            menuRadius: 20,
+            openMs: 480,
+            closeMs: 380,
+            stagger: 30,
+            jitter: 8,
+            spread: 44,
+            arc: 125,
+            density: 58,
+            hover: 42
+          }}
           options={[
             { label: language === "en" ? "Discover" : "Слушать", color: "#8B6FE0" },
             { label: language === "en" ? `Favorites · ${favoriteIds.length}` : `Избранное · ${favoriteIds.length}`, color: "#E8622C" },
-            { label: language === "en" ? "Top" : "Топ", color: "#2F7AD3" }
+            { label: language === "en" ? "Top" : "Топ", color: "#2F7AD3" },
+            { label: language === "en" ? "My profile" : "Мой профиль", color: "#CFCAC4" },
+            ...(currentUser ? [{ label: language === "en" ? "Artist studio" : "Студия артиста", color: "#65C542" }] : []),
+            { label: language === "en" ? "Background settings" : "Настройки фона", color: "#8B6FE0" },
+            { label: language === "en" ? "Switch language" : "Сменить язык", color: "#E8622C" },
+            ...(profile?.roles?.includes("ceo") ? [{ label: language === "en" ? "Edit site texts" : "Редактор текстов", color: "#2F7AD3" }] : []),
+            { label: currentUser ? (language === "en" ? "Sign out" : "Выйти из аккаунта") : (language === "en" ? "Sign in" : "Войти"), color: "#CFCAC4" }
           ]}
-          onChange={(index) => switchView(["discover", "favorites", "top"][index] || "discover")}
-          style={{ width: "100%", height: "420px", minHeight: "420px", maxWidth: "700px", margin: "0 auto" }}
+          onChange={(index) => {
+            const actions = [
+              () => switchView("discover"),
+              () => switchView("favorites"),
+              () => switchView("top"),
+              () => {
+                if (currentUser) openOwnProfile();
+                else {
+                  setAuthMode("signin");
+                  setAuthOpen(true);
+                  setAuthMessage(language === "en" ? "Sign in to open your profile." : "Войди в аккаунт, чтобы открыть профиль.");
+                }
+              },
+              ...(currentUser ? [() => openStudio("upload")] : []),
+              () => setBackgroundSettingsOpen((open) => !open),
+              () => setLanguage((current) => current === "ru" ? "en" : "ru"),
+              ...(profile?.roles?.includes("ceo") ? [() => setSiteCopyEditorOpen(true)] : []),
+              () => {
+                if (currentUser) signOut();
+                else {
+                  setAuthMode("signin");
+                  setAuthOpen(true);
+                  setAuthMessage("");
+                }
+              }
+            ];
+            actions[index]?.();
+          }}
+          style={{ width: "100%", height: "460px", minHeight: "460px", maxWidth: "700px", margin: "0 auto" }}
         />
       </nav>
       {badgeStoreOpen && <div className="social-backdrop badge-store-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !badgeBusy) setBadgeStoreOpen(false); }}>
@@ -2513,7 +2549,7 @@ export default function App() {
 
 
 
-      {currentUser && !viewedProfile && <button className="header-studio-button" type="button" onClick={()=>openStudio("upload")}>Студия артиста</button>}
+
       {studioOpen && <div className="social-backdrop studio-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setStudioOpen(false);}}>
         <section className="social-dialog studio-dialog glass3d" role="dialog" aria-modal="true" aria-label="Студия артиста">
           <button className="social-close" type="button" onClick={()=>setStudioOpen(false)}>×</button>
