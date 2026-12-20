@@ -5,6 +5,7 @@ import EffortSlider from "@/components/ui/effort-slider";
 import MeshDriftBackground from "@/components/ui/mesh-drift-background";
 import ReleaseDetailPage from "@/components/release-detail";
 import { CometCard } from "@/components/ui/comet-card";
+import PixelSwarmDropdown from "@/components/ui/pixel-swarm-dropdown";
 
 
 const DOM_TRANSLATION_STATE = {
@@ -2391,10 +2392,26 @@ export default function App() {
         )}
         <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить ручную палитру</button>
       </aside>}
-      <nav className="catalog-nav" aria-label="Разделы UNHEARD">
-        <button type="button" className={activeView === "discover" ? "active" : ""} onClick={() => switchView("discover")}>Слушать</button>
-        <button type="button" className={activeView === "favorites" ? "active" : ""} onClick={() => switchView("favorites")}>Избранное <span>{favoriteIds.length}</span></button>
-        <button type="button" className={activeView === "top" ? "active" : ""} onClick={() => switchView("top")}>Топ</button>
+      <nav className="catalog-nav pixel-swarm-nav" aria-label={language === "en" ? "UNHEARD sections" : "Разделы UNHEARD"}>
+        <PixelSwarmDropdown
+          background="transparent"
+          label={language === "en" ? "UNHEARD SECTIONS" : "РАЗДЕЛЫ UNHEARD"}
+          size={421}
+          cellSize={3}
+          speed={20}
+          autoplay={false}
+          openSpeed={50}
+          closeSpeed={50}
+          selectedIndex={Math.max(0, ["discover", "favorites", "top"].indexOf(activeView))}
+          font={{ fontSize: 25, fontFamily: "Inter", fontWeight: 400, letterSpacing: "0em" }}
+          options={[
+            { label: language === "en" ? "Discover" : "Слушать", color: "#8B6FE0" },
+            { label: language === "en" ? `Favorites · ${favoriteIds.length}` : `Избранное · ${favoriteIds.length}`, color: "#E8622C" },
+            { label: language === "en" ? "Top" : "Топ", color: "#2F7AD3" }
+          ]}
+          onChange={(index) => switchView(["discover", "favorites", "top"][index] || "discover")}
+          style={{ width: "100%", height: "420px", minHeight: "420px", maxWidth: "700px", margin: "0 auto" }}
+        />
       </nav>
       {badgeStoreOpen && <div className="social-backdrop badge-store-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !badgeBusy) setBadgeStoreOpen(false); }}>
         <section className="social-dialog badge-store-dialog glass3d" role="dialog" aria-modal="true" aria-label="Магазин значков">
