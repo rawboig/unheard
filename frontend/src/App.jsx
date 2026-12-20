@@ -1544,9 +1544,7 @@ export default function App() {
     setPlayerDockAnchorElement(null);
     setPlayerDockPosition(null);
     if (nextView === "favorites" && !currentUser) {
-      setAuthMode("signin");
-      setAuthOpen(true);
-      setAuthMessage("Войди в аккаунт, чтобы открыть избранное.");
+      openAuthPage("signin", language === "en" ? "Sign in to open your favorites." : "Войди, чтобы открыть избранное.");
     }
   }
 
