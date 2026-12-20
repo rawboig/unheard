@@ -3,8 +3,6 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowRight,
-  AtSign,
   Eye,
   EyeOff,
   Github,
@@ -46,7 +44,7 @@ const COPY = {
     passwordHint: "Минимум 6 символов для нового пароля.",
     recoveryEmailOnly: "Для восстановления пароля введи адрес электронной почты, а не @handle или ID.",
     previewHint: "Введи свой ID или почту и пароль",
-    previewLabel: "ПРОФИЛЬ АККАУНТА",
+    previewLabel: "ТВОЙ АККАУНТ",
     previewReady: "ДАННЫЕ ДЛЯ ВХОДА ВВЕДЕНЫ",
     previewFound: "Публичный профиль UNHEARD",
     forgot: "Забыли пароль?",
@@ -75,7 +73,6 @@ const COPY = {
     panelTitle: "Твоя музыка. Твоё сообщество.",
     panelText: "Открывай независимых артистов и находи музыку, которую ещё не услышали.",
     panelFoot: "UNHEARD · LISTEN DIFFERENTLY",
-    previewLabel: "ТВОЙ АККАУНТ",
   },
   en: {
     back: "Back to UNHEARD",
@@ -96,7 +93,7 @@ const COPY = {
     passwordHint: "At least 6 characters for a new password.",
     recoveryEmailOnly: "Enter your email address to recover your password, not an @handle or ID.",
     previewHint: "Enter your ID or email and password",
-    previewLabel: "ACCOUNT PROFILE",
+    previewLabel: "YOUR ACCOUNT",
     previewReady: "SIGN-IN DETAILS ENTERED",
     previewFound: "Public UNHEARD profile",
     forgot: "Forgot password?",
@@ -125,7 +122,6 @@ const COPY = {
     panelTitle: "Your music. Your community.",
     panelText: "Discover independent artists and find music you haven't heard yet.",
     panelFoot: "UNHEARD · LISTEN DIFFERENTLY",
-    previewLabel: "YOUR ACCOUNT",
   },
 } as const;
 
@@ -151,7 +147,7 @@ function AppleMark() {
 const providers: Array<{
   id: SocialProvider;
   labelKey: "google" | "apple" | "github";
-  icon: React.ComponentType;
+  icon: React.ComponentType<any>;
 }> = [
   { id: "google", labelKey: "google", icon: GoogleMark },
   { id: "apple", labelKey: "apple", icon: AppleMark },
