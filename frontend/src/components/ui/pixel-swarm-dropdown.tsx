@@ -1265,30 +1265,3 @@ export function PixelSwarmDropdown(props: PixelSwarmDropdownProps) {
 
 export const Component = PixelSwarmDropdown;
 export default PixelSwarmDropdown;
-
-demo.tsx
-import PixelSwarmDropdown from "@/components/ui/pixel-swarm-dropdown";
-
-export default function Demo() {
-  return (
-    <div className="w-full h-screen min-h-[520px] bg-black flex items-center justify-center">
-      <PixelSwarmDropdown
-        background="#000000"
-        label="Vibe"
-        size={421}
-        cellSize={3}
-        speed={20}
-        autoplay={true}
-        openSpeed={50}
-        closeSpeed={50}
-        options={[
-          { label: "Aurora Veil", color: "#8B6FE0" },
-          { label: "Ember Rite", color: "#E8622C" },
-          { label: "Obsidian Omen", color: "#CFCAC4" },
-          { label: "Tidecaller", color: "#2F7AD3" },
-          { label: "Verdant Sigil", color: "#65C542" },
-        ]}
-      />
-    </div>
-  );
-}
