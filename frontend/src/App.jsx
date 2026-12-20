@@ -2339,6 +2339,75 @@ export default function App() {
       {playerTrack?.cover_url && <div className="ambient-light" aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, #070709 0%, transparent 45%, #070709 100%), url("${playerTrack.cover_url}")` }} />}
       <header className="site-header site-header-brand-only">
         <a className="wordmark" href="/" aria-label="UNHEARD">UN<span>HEARD</span><sup>®</sup></a>
+        <nav className="catalog-nav pixel-swarm-nav pixel-swarm-header-nav" aria-label={language === "en" ? "UNHEARD menu" : "Меню UNHEARD"}>
+          <PixelSwarmDropdown
+            background="transparent"
+            label="UNHEARD"
+            size={421}
+            cellSize={3}
+            speed={20}
+            autoplay={false}
+            openSpeed={50}
+            closeSpeed={50}
+            selectedIndex={Math.max(0, ["discover", "favorites", "top"].indexOf(activeView))}
+            font={{ fontSize: 25, fontFamily: "Inter", fontWeight: 400, letterSpacing: "0em" }}
+            advanced={{
+              pillHeight: 74,
+              labelInset: 26,
+              menuGap: 8,
+              rowPitch: 40,
+              pillRadius: 38,
+              menuRadius: 20,
+              openMs: 480,
+              closeMs: 380,
+              stagger: 30,
+              jitter: 8,
+              spread: 44,
+              arc: 125,
+              density: 58,
+              hover: 42
+            }}
+            options={[
+              { label: language === "en" ? "Discover" : "Слушать", color: "#8B6FE0" },
+              { label: language === "en" ? `Favorites · ${favoriteIds.length}` : `Избранное · ${favoriteIds.length}`, color: "#E8622C" },
+              { label: language === "en" ? "Top" : "Топ", color: "#2F7AD3" },
+              ...(currentUser ? [{ label: language === "en" ? "Artist studio" : "Студия артиста", color: "#65C542" }] : []),
+              { label: language === "en" ? "Background settings" : "Настройки фона", color: "#8B6FE0" },
+              ...(profile?.roles?.includes("ceo") ? [{ label: language === "en" ? "Edit site texts" : "Редактор текстов", color: "#2F7AD3" }] : []),
+              ...(currentUser ? [{ label: language === "en" ? "Sign out" : "Выйти из аккаунта", color: "#CFCAC4" }] : [])
+            ]}
+            onChange={(index) => {
+              const actions = [
+                () => switchView("discover"),
+                () => switchView("favorites"),
+                () => switchView("top"),
+                ...(currentUser ? [() => openStudio("upload")] : []),
+                () => setBackgroundSettingsOpen((open) => !open),
+                ...(profile?.roles?.includes("ceo") ? [() => setSiteCopyEditorOpen(true)] : []),
+                ...(currentUser ? [() => signOut()] : [])
+              ];
+              actions[index]?.();
+            }}
+            style={{ width: "100%", height: "250px", minHeight: "250px", maxWidth: "350px", margin: 0, overflow: "visible" }}
+          />
+        </nav>
+        <div className="header-top-actions">
+          <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label={language === "en" ? "Switch language" : "Сменить язык"}>
+            {language === "ru" ? "EN" : "RU"}
+          </button>
+          <button className="header-profile-link header-profile-control" type="button" onClick={() => {
+            if (currentUser) openOwnProfile();
+            else {
+              setAuthMode("signin");
+              setAuthOpen(true);
+              setAuthMessage(language === "en" ? "Sign in to open your profile." : "Войди в аккаунт, чтобы открыть профиль.");
+            }
+          }}>
+            {currentUser ? (profile?.handle ? "@" + profile.handle : profile?.username || (language === "en" ? "Profile" : "Профиль")) : (language === "en" ? "Profile" : "Профиль")}
+            {currentUser && <ProfileBadge badgeCode={profile?.badge_code} iq={profile?.iq} badgeCatalog={badgeCatalog}/>}
+            {currentUser && profile?.roles?.includes("ceo") && <OwnerCrown />}
+          </button>
+        </div>
       </header>
       {backgroundSettingsOpen && <aside className="background-settings glass3d" aria-label="Настройки фона">
         <div className="background-settings-head">
@@ -2379,76 +2448,6 @@ export default function App() {
         )}
         <button type="button" className="background-reset" onClick={() => setBackgroundColors(DEFAULT_MESH_COLORS)}>Сбросить ручную палитру</button>
       </aside>}
-      <nav className="catalog-nav pixel-swarm-nav" aria-label={language === "en" ? "UNHEARD menu" : "Меню UNHEARD"}>
-        <PixelSwarmDropdown
-          background="transparent"
-          label="UNHEARD"
-          size={421}
-          cellSize={3}
-          speed={20}
-          autoplay={false}
-          openSpeed={50}
-          closeSpeed={50}
-          selectedIndex={Math.max(0, ["discover", "favorites", "top"].indexOf(activeView))}
-          font={{ fontSize: 25, fontFamily: "Inter", fontWeight: 400, letterSpacing: "0em" }}
-          advanced={{
-            pillHeight: 74,
-            labelInset: 26,
-            menuGap: 8,
-            rowPitch: 40,
-            pillRadius: 38,
-            menuRadius: 20,
-            openMs: 480,
-            closeMs: 380,
-            stagger: 30,
-            jitter: 8,
-            spread: 44,
-            arc: 125,
-            density: 58,
-            hover: 42
-          }}
-          options={[
-            { label: language === "en" ? "Discover" : "Слушать", color: "#8B6FE0" },
-            { label: language === "en" ? `Favorites · ${favoriteIds.length}` : `Избранное · ${favoriteIds.length}`, color: "#E8622C" },
-            { label: language === "en" ? "Top" : "Топ", color: "#2F7AD3" },
-            { label: language === "en" ? "My profile" : "Мой профиль", color: "#CFCAC4" },
-            ...(currentUser ? [{ label: language === "en" ? "Artist studio" : "Студия артиста", color: "#65C542" }] : []),
-            { label: language === "en" ? "Background settings" : "Настройки фона", color: "#8B6FE0" },
-            { label: language === "en" ? "Switch language" : "Сменить язык", color: "#E8622C" },
-            ...(profile?.roles?.includes("ceo") ? [{ label: language === "en" ? "Edit site texts" : "Редактор текстов", color: "#2F7AD3" }] : []),
-            { label: currentUser ? (language === "en" ? "Sign out" : "Выйти из аккаунта") : (language === "en" ? "Sign in" : "Войти"), color: "#CFCAC4" }
-          ]}
-          onChange={(index) => {
-            const actions = [
-              () => switchView("discover"),
-              () => switchView("favorites"),
-              () => switchView("top"),
-              () => {
-                if (currentUser) openOwnProfile();
-                else {
-                  setAuthMode("signin");
-                  setAuthOpen(true);
-                  setAuthMessage(language === "en" ? "Sign in to open your profile." : "Войди в аккаунт, чтобы открыть профиль.");
-                }
-              },
-              ...(currentUser ? [() => openStudio("upload")] : []),
-              () => setBackgroundSettingsOpen((open) => !open),
-              () => setLanguage((current) => current === "ru" ? "en" : "ru"),
-              ...(profile?.roles?.includes("ceo") ? [() => setSiteCopyEditorOpen(true)] : []),
-              () => {
-                if (currentUser) signOut();
-                else {
-                  setAuthMode("signin");
-                  setAuthOpen(true);
-                  setAuthMessage("");
-                }
-              }
-            ];
-            actions[index]?.();
-          }}
-          style={{ width: "100%", height: "460px", minHeight: "460px", maxWidth: "700px", margin: "0 auto" }}
-        />
-      </nav>
       {badgeStoreOpen && <div className="social-backdrop badge-store-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !badgeBusy) setBadgeStoreOpen(false); }}>
         <section className="social-dialog badge-store-dialog glass3d" role="dialog" aria-modal="true" aria-label="Магазин значков">
           <button className="social-close" type="button" onClick={() => setBadgeStoreOpen(false)} disabled={!!badgeBusy} aria-label="Закрыть">×</button>
