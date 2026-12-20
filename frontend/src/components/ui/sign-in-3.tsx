@@ -193,7 +193,7 @@ export function SignIn({
       setMessageKind("error");
       return;
     }
-    if (!email.trim()) {
+    if (mode !== "recovery" && !email.trim()) {
       setMessage(copy.emailRequired);
       setMessageKind("error");
       return;
@@ -348,21 +348,23 @@ export function SignIn({
           </div>
 
           <form className="unheard-auth-form" onSubmit={submit}>
-            <label className="unheard-auth-field" htmlFor={id + "-email"}>
-              <span>{copy.email}</span>
-              <span className="unheard-auth-input-wrap">
-                <Mail size={16} />
-                <input
-                  id={id + "-email"}
-                  type="email"
-                  autoComplete="email"
-                  placeholder={copy.emailPlaceholder}
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                />
-              </span>
-            </label>
+            {mode !== "recovery" && (
+              <label className="unheard-auth-field" htmlFor={id + "-email"}>
+                <span>{copy.email}</span>
+                <span className="unheard-auth-input-wrap">
+                  <Mail size={16} />
+                  <input
+                    id={id + "-email"}
+                    type="email"
+                    autoComplete="email"
+                    placeholder={copy.emailPlaceholder}
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                  />
+                </span>
+              </label>
+            )}
 
             {mode !== "recovery" && (
               <div className="unheard-auth-password-head">
