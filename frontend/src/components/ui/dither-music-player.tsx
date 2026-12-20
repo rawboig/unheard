@@ -543,6 +543,8 @@ export interface AudioEngineControls {
   pause: () => void;
   next: () => void;
   prev: () => void;
+  /** Load and play a specific queue item. */
+  playTrack: (index: number) => void;
   seek: (seconds: number) => void;
   retry: () => void;
   setVolume: (volume: number) => void;
@@ -952,6 +954,10 @@ export function useAudioEngine(
     [updateMediaSessionPosition]
   );
 
+  const playTrack = React.useCallback((index: number) => {
+    loadTrack(index, true);
+  }, [loadTrack]);
+
   const retry = React.useCallback(() => {
     loadTrack(trackIndexRef.current, true);
   }, [loadTrack]);
@@ -1088,6 +1094,7 @@ export function useAudioEngine(
       pause,
       next,
       prev,
+      playTrack,
       seek,
       retry,
       setVolume,
@@ -1109,6 +1116,7 @@ export function useAudioEngine(
       pause,
       next,
       prev,
+      playTrack,
       seek,
       retry,
       setVolume,
