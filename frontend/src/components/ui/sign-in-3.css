@@ -5,7 +5,7 @@
   --ua-border: #303030;
   --ua-accent: #c8ff35;
   display: grid;
-  grid-template-columns: minmax(430px, 1fr) minmax(430px, 1fr);
+  grid-template-columns: minmax(430px, 1.015fr) minmax(430px, .985fr);
   width: 100%;
   min-height: 100vh;
   padding: 0 8px 0 14px;
@@ -28,6 +28,7 @@
 .unheard-auth-form-wrap {
   width: min(100%, 384px);
   margin: 0 auto;
+  transform: translateY(-10px);
 }
 
 .unheard-auth-emblem {
@@ -353,7 +354,7 @@
   min-height: calc(100vh - 28px);
   align-items: flex-end;
   overflow: hidden;
-  margin: 27px 0 1px 16px;
+  margin: 27px 0 1px 0;
   padding: 42px 48px;
   border-radius: 31px;
   background: linear-gradient(180deg, #252525 0%, #313131 48%, #5d5d5d 100%);
