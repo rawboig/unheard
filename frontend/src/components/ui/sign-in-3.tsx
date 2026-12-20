@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
+  AtSign,
   Eye,
   EyeOff,
   Headphones,
@@ -18,6 +19,7 @@ import {
 import "./sign-in-3.css";
 
 type AuthMode = "signin" | "signup" | "recovery";
+type AuthPreview = { name: string; secondary: string; avatarUrl: string | null; initials: string; found: boolean };
 type SocialProvider = "google" | "apple" | "custom:soundcloud";
 
 type SignInProps = {
@@ -40,10 +42,19 @@ const COPY = {
     signupText: "Создай аккаунт и собирай собственную музыкальную историю.",
     recoveryText: "Придумай новый пароль для своего аккаунта.",
     email: "Электронная почта",
+    identifier: "Email, @handle или ID",
+    identifierPlaceholder: "name@example.com или @handle",
     password: "Пароль",
     confirmPassword: "Повтори пароль",
     emailPlaceholder: "name@example.com",
-    passwordPlaceholder: "Не менее 8 символов",
+    passwordPlaceholder: "Не менее 6 символов",
+    signInPasswordPlaceholder: "Введи пароль от 2 символов",
+    passwordHint: "Минимум 6 символов для нового пароля.",
+    recoveryEmailOnly: "Для восстановления пароля введи адрес электронной почты, а не @handle или ID.",
+    previewHint: "Введи свой ID или почту и пароль",
+    previewLabel: "ПРОФИЛЬ АККАУНТА",
+    previewReady: "ДАННЫЕ ДЛЯ ВХОДА ВВЕДЕНЫ",
+    previewFound: "Публичный профиль UNHEARD",
     forgot: "Забыли пароль?",
     submitSignin: "Войти в аккаунт",
     submitSignup: "Создать аккаунт",
@@ -58,7 +69,7 @@ const COPY = {
     signin: "Войти",
     loading: "Подождите…",
     passwordMismatch: "Пароли не совпадают.",
-    passwordShort: "Пароль должен содержать не менее 8 символов.",
+    passwordShort: "Supabase принимает новый пароль длиной не менее 6 символов.",
     emailRequired: "Укажи адрес электронной почты.",
     passwordRequired: "Укажи пароль.",
     signupSent: "Аккаунт создан. Проверь почту и подтверди адрес, затем войди.",
@@ -83,10 +94,19 @@ const COPY = {
     signupText: "Create an account and start building your own music story.",
     recoveryText: "Choose a new password for your account.",
     email: "Email address",
+    identifier: "Email, @handle or ID",
+    identifierPlaceholder: "name@example.com or @handle",
     password: "Password",
     confirmPassword: "Confirm password",
     emailPlaceholder: "name@example.com",
-    passwordPlaceholder: "At least 8 characters",
+    passwordPlaceholder: "At least 6 characters",
+    signInPasswordPlaceholder: "Enter your password (2+ characters)",
+    passwordHint: "At least 6 characters for a new password.",
+    recoveryEmailOnly: "Enter your email address to recover your password, not an @handle or ID.",
+    previewHint: "Enter your ID or email and password",
+    previewLabel: "ACCOUNT PROFILE",
+    previewReady: "SIGN-IN DETAILS ENTERED",
+    previewFound: "Public UNHEARD profile",
     forgot: "Forgot password?",
     submitSignin: "Sign in",
     submitSignup: "Create account",
@@ -101,7 +121,7 @@ const COPY = {
     signin: "Sign in",
     loading: "Please wait…",
     passwordMismatch: "Passwords do not match.",
-    passwordShort: "Password must be at least 8 characters.",
+    passwordShort: "Supabase requires a new password to contain at least 6 characters.",
     emailRequired: "Enter your email address.",
     passwordRequired: "Enter your password.",
     signupSent: "Account created. Check your email to confirm your address, then sign in.",
@@ -166,7 +186,8 @@ export function SignIn({
   const id = React.useId();
   const copy = COPY[language];
   const [mode, setMode] = React.useState<AuthMode>(initialMode);
-  const [email, setEmail] = React.useState("");
+  const [identifier, setIdentifier] = React.useState("");
+  const [profilePreview, setProfilePreview] = React.useState<AuthPreview | null>(null);
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
@@ -179,11 +200,67 @@ export function SignIn({
     setMessage(notice);
   }, [initialMode, notice]);
 
+  const previewReady = mode !== "recovery" && identifier.trim().length > 0 && password.length >= 2;
+
+  React.useEffect(() => {
+    let active = true;
+    if (!previewReady) {
+      setProfilePreview(null);
+      return () => { active = false; };
+    }
+
+    const raw = identifier.trim();
+    const value = raw.replace(/^@/, "");
+    const isEmail = raw.includes("@");
+    const initialsSource = isEmail ? raw.split("@")[0] : value;
+    const initials = initialsSource.slice(0, 2).toUpperCase() || "U";
+
+    setProfilePreview({
+      name: isEmail ? (raw.split("@")[0] || "UNHEARD user") : "@" + value,
+      secondary: raw,
+      avatarUrl: null,
+      initials,
+      found: false,
+    });
+
+    if (!supabase || isEmail) return () => { active = false; };
+
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(value) && !/^[a-z0-9_.-]{2,32}$/i.test(value)) {
+      return () => { active = false; };
+    }
+
+    const timer = window.setTimeout(async () => {
+      try {
+        let query = supabase.from("profiles").select("username,handle,avatar_url");
+        query = uuidPattern.test(value) ? query.eq("id", value) : query.eq("handle", value.toLowerCase());
+        const { data, error } = await query.maybeSingle();
+        if (!active || error || !data) return;
+        const displayName = data.username || (data.handle ? "@" + data.handle : "UNHEARD user");
+        setProfilePreview({
+          name: displayName,
+          secondary: data.handle ? "@" + data.handle : raw,
+          avatarUrl: data.avatar_url || null,
+          initials: (displayName.replace(/^@/, "").slice(0, 2) || "U").toUpperCase(),
+          found: true,
+        });
+      } catch {
+        // Keep the local identifier preview; no private auth data is queried here.
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [supabase, mode, identifier, previewReady]);
+
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setPassword("");
     setConfirmPassword("");
     setMessage("");
+    setProfilePreview(null);
   };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -193,14 +270,14 @@ export function SignIn({
       setMessageKind("error");
       return;
     }
-    if (mode !== "recovery" && !email.trim()) {
+    if (mode !== "recovery" && !identifier.trim()) {
       setMessage(copy.emailRequired);
       setMessageKind("error");
       return;
     }
 
     if (mode === "recovery") {
-      if (password.length < 8) {
+      if (password.length < 6) {
         setMessage(copy.passwordShort);
         setMessageKind("error");
         return;
@@ -214,7 +291,7 @@ export function SignIn({
       setMessage(copy.passwordRequired);
       setMessageKind("error");
       return;
-    } else if (mode === "signup" && password.length < 8) {
+    } else if (mode === "signup" && password.length < 6) {
       setMessage(copy.passwordShort);
       setMessageKind("error");
       return;
@@ -237,7 +314,7 @@ export function SignIn({
         setMessageKind("success");
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: identifier.trim(),
           password,
           options: {
             emailRedirectTo: window.location.origin + "/",
@@ -254,9 +331,14 @@ export function SignIn({
           setMessageKind("success");
         }
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
+        const { data: authData, error: authError } = await supabase.functions.invoke("sign-in-by-identifier", {
+          body: { identifier: identifier.trim(), password },
+        });
+        if (authError) throw authError;
+        if (!authData?.access_token || !authData?.refresh_token) throw new Error(copy.unknownError);
+        const { data, error } = await supabase.auth.setSession({
+          access_token: authData.access_token,
+          refresh_token: authData.refresh_token,
         });
         if (error) throw error;
         setPassword("");
@@ -274,15 +356,15 @@ export function SignIn({
 
   const forgotPassword = async () => {
     if (!supabase) return;
-    if (!email.trim()) {
-      setMessage(copy.emailRequired);
+    if (!identifier.trim() || !identifier.includes("@")) {
+      setMessage(copy.recoveryEmailOnly);
       setMessageKind("error");
       return;
     }
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(identifier.trim(), {
         redirectTo: window.location.origin + "/",
       });
       if (error) throw error;
@@ -350,16 +432,19 @@ export function SignIn({
           <form className="unheard-auth-form" onSubmit={submit}>
             {mode !== "recovery" && (
               <label className="unheard-auth-field" htmlFor={id + "-email"}>
-                <span>{copy.email}</span>
+                <span>{mode === "signin" ? copy.identifier : copy.email}</span>
                 <span className="unheard-auth-input-wrap">
-                  <Mail size={16} />
+                  {mode === "signin" ? <AtSign size={16} /> : <Mail size={16} />}
                   <input
                     id={id + "-email"}
-                    type="email"
-                    autoComplete="email"
-                    placeholder={copy.emailPlaceholder}
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    type={mode === "signin" ? "text" : "email"}
+                    autoComplete={mode === "signin" ? "username" : "email"}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder={mode === "signin" ? copy.identifierPlaceholder : copy.emailPlaceholder}
+                    value={identifier}
+                    onChange={(event) => setIdentifier(event.target.value)}
                     required
                   />
                 </span>
@@ -384,10 +469,10 @@ export function SignIn({
                   id={id + "-password"}
                   type={showPassword ? "text" : "password"}
                   autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  placeholder={copy.passwordPlaceholder}
+                  placeholder={mode === "signin" ? copy.signInPasswordPlaceholder : copy.passwordPlaceholder}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  minLength={8}
+                  minLength={mode === "signin" ? 2 : 6}
                   required
                 />
                 <button
@@ -413,12 +498,14 @@ export function SignIn({
                     placeholder={copy.passwordPlaceholder}
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
-                    minLength={8}
+                    minLength={6}
                     required
                   />
                 </span>
               </label>
             )}
+
+            {mode === "signup" && <p className="unheard-auth-password-hint">{copy.passwordHint}</p>}
 
             {message && (
               <p className={"unheard-auth-message " + (messageKind === "success" ? "is-success" : "is-error")} role="status">
@@ -477,20 +564,62 @@ export function SignIn({
         <div className="unheard-auth-bottom">UNHEARD® <span>·</span> LISTEN DIFFERENTLY</div>
       </section>
 
-      <aside className="unheard-auth-visual">
+      <aside className={"unheard-auth-visual" + (previewReady ? " has-preview" : "")}>
         <div className="unheard-auth-visual-noise" />
         <div className="unheard-auth-orbit unheard-auth-orbit-one" />
         <div className="unheard-auth-orbit unheard-auth-orbit-two" />
+        <motion.div
+          className="unheard-auth-visual-glow"
+          animate={{ opacity: previewReady ? 1 : 0.14, scale: previewReady ? 1 : 0.72 }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+        />
         <div className="unheard-auth-visual-content">
           <div className="unheard-auth-visual-mark"><Music2 size={19} /><span>UNHEARD</span><Sparkles size={15} /></div>
-          <div className="unheard-auth-visual-art">
-            <div className="unheard-auth-art-disc"><div /><span>U</span></div>
-            <div className="unheard-auth-art-lines"><i /><i /><i /><i /><i /><i /><i /></div>
+          <div className="unheard-auth-visual-stage">
+            <AnimatePresence mode="wait" initial={false}>
+              {previewReady ? (
+                <motion.div
+                  key="account-preview"
+                  className="unheard-auth-user-preview"
+                  initial={{ opacity: 0, y: 18, scale: 0.94, filter: "blur(8px)" }}
+                  animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, y: -12, scale: 0.97, filter: "blur(6px)" }}
+                  transition={{ duration: 0.38, ease: "easeOut" }}
+                >
+                  <div className="unheard-auth-user-aura" />
+                  <div className="unheard-auth-user-avatar">
+                    {profilePreview?.avatarUrl
+                      ? <img src={profilePreview.avatarUrl} alt="" />
+                      : <span>{profilePreview?.initials || "U"}</span>}
+                    <i><span /></i>
+                  </div>
+                  <span className="unheard-auth-user-kicker">{copy.previewLabel}</span>
+                  <h2>{profilePreview?.name || identifier}</h2>
+                  <p>{profilePreview?.secondary || identifier}</p>
+                  <div className="unheard-auth-user-state">
+                    <span />
+                    {profilePreview?.found ? copy.previewFound : copy.previewReady}
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="account-idle"
+                  className="unheard-auth-idle"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.24 }}
+                >
+                  <div className="unheard-auth-idle-avatar"><UserRound size={42} strokeWidth={1.15} /></div>
+                  <span className="unheard-auth-visual-kicker">INDEPENDENT BY NATURE</span>
+                  <h2>{copy.panelTitle}</h2>
+                  <p>{copy.panelText}</p>
+                  <span className="unheard-auth-idle-hint">{copy.previewHint}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-          <span className="unheard-auth-visual-kicker">INDEPENDENT BY NATURE</span>
-          <h2>{copy.panelTitle}</h2>
-          <p>{copy.panelText}</p>
-          <div className="unheard-auth-visual-footer"><span>{copy.panelFoot}</span><span>01 / 01</span></div>
+          <div className="unheard-auth-visual-footer"><span>{copy.panelFoot}</span><span>UN / ACCOUNT</span></div>
         </div>
       </aside>
     </main>
