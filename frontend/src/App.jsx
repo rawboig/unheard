@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-const MusicPlayer = lazy(() => import("@/components/ui/dither-music-player").then((module) => ({ default: module.MusicPlayer })));
+const MusicPlayerCard = lazy(() => import("@/components/ui/music-player-card").then((module) => ({ default: module.MusicPlayerCard })));
 import { GlowCard } from "@/components/ui/spotlight-card";
 import EffortSlider from "@/components/ui/effort-slider";
 import MeshDriftBackground from "@/components/ui/mesh-drift-background";
@@ -767,13 +767,12 @@ export default function App() {
     window.history.pushState(null, "", "/");
     setRoutePath("/");
     setSelected(null);
-    setPlayerDockOpen(false);
     setPlayerDockAnchorElement(null);
     setPlayerDockPosition(null);
   }
 
   useEffect(() => {
-    void import("@/components/ui/dither-music-player").catch((error) => {
+    void import("@/components/ui/music-player-card").catch((error) => {
       console.warn("UNHEARD player chunk preload failed:", error);
     });
   }, []);
@@ -1044,11 +1043,13 @@ export default function App() {
     return () => { active = false; };
   }, [supabase, selected?.id, selected?.kind, currentUser?.id]);
 
-  const ditherTracks = useMemo(() => playerQueue.map((track) => ({
-    src: track.audio_signed_url || "",
+  const musicPlayerTracks = useMemo(() => playerQueue.map((track) => ({
+    id: String(track.id),
     title: track.title || "Untitled",
     artist: track.artist_name || track.artist || "UNHEARD artist",
-    artwork: track.cover_url || ""
+    cover: track.cover_url || "",
+    src: track.audio_signed_url || "",
+    duration: Number(track.duration || 0)
   })), [playerQueue]);
 
   useEffect(() => {
@@ -1549,7 +1550,6 @@ export default function App() {
     if (window.location.pathname !== "/" || window.location.hash) {
       window.history.pushState(null, "", "/");
     }
-    setPlayerDockOpen(false);
     setPlayerDockAnchorElement(null);
     setPlayerDockPosition(null);
     if (nextView === "favorites" && !currentUser) {
@@ -2308,103 +2308,124 @@ export default function App() {
     }
   }
 
-  async function openItem(item, isAlbum = false, options = {}) {
-    const keepDetail = options?.keepDetail === true;
-    setPlaying(false);
-    if (!keepDetail) navigateRelease(item, isAlbum ? "album" : "track");
-    if (!isAlbum) {
-      const queue = selected?.kind === "album" && selected.tracks?.length ? selected.tracks : tracks;
-      const isPlayable = (track) => !!track?.audio_path || (!!track?.audio_signed_url && Number(track.audio_signed_expires_at || 0) > Date.now() + 30_000);
-      const nextQueue = (queue || []).filter(isPlayable);
-      if (!nextQueue.some((track) => String(track.id) === String(item.id))) {
-        if (isPlayable(item)) nextQueue.unshift(item);
-        else {
-          setPlayerPlaying(false);
-          setPlayerDockOpen(false);
-          setPlaybackError("У этого трека пока нет загруженного аудиофайла.");
-          return;
-        }
-      }
-      const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
-      const activeTrack = nextQueue[index] || item;
-      const hasFreshAudio = !!activeTrack.audio_signed_url &&
-        Number(activeTrack.audio_signed_expires_at || 0) > Date.now() + 30_000;
-      const preparedQueue = nextQueue.map((track) => ({ ...track }));
-      const audioUrl = hasFreshAudio ? activeTrack.audio_signed_url : "";
-      const prefetchEpoch = ++queuePrefetchEpoch.current;
+  async function openItem(item, isAlbum = false) {
+    if (!item) return;
+    setPlaybackError("");
+    navigateRelease(item, isAlbum ? "album" : "track");
+    setRatingMessage("");
+    setRatingValues([10, 10, 10, 10, 10]);
+    setListenUnlocked(false);
+    setListenedSeconds(0);
+    lastPlaybackPosition.current = null;
+    listenedMilliseconds.current = 0;
 
-      // Open the detail and player shell immediately; never wait for the rest of the playlist.
-      setPlaybackError("");
-      setPlayerQueue(preparedQueue);
-      setPlayerIndex(index);
-      setPlayerMountKey((key) => key + 1);
-      lastPlaybackPosition.current = null;
-      listenedMilliseconds.current = 0;
-      setListenedSeconds(0);
-      setListenUnlocked(false);
-      setRatingMessage("");
-      setRatingValues([10, 10, 10, 10, 10]);
-      setPlayerTrack({ ...activeTrack, audioUrl });
-      setPlayerPlaying(true);
-      if (!keepDetail) setSelected({ ...activeTrack, kind: "track", audioUrl });
-
-      // Sign the next four songs in parallel while the selected song starts.
-      void prefetchNextQueueTracks(preparedQueue, index, prefetchEpoch);
-
-      if (!hasFreshAudio && supabase && activeTrack.audio_path) {
-        void supabase.storage.from("track-files").createSignedUrl(activeTrack.audio_path, 3600)
-          .then(({ data, error }) => {
-            if (error || !data?.signedUrl) throw error || new Error("Не удалось подготовить аудиофайл.");
-            const signedUrl = data.signedUrl;
-            const expiresAt = Date.now() + 55 * 60 * 1000;
-            const isTarget = (row) => String(row.id) === String(activeTrack.id);
-            setPlayerQueue((rows) => rows.map((row) => isTarget(row) ? {
-              ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
-            } : row));
-            setTracks((rows) => rows.map((row) => isTarget(row) ? {
-              ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
-            } : row));
-            setAlbums((rows) => rows.map((album) => ({
-              ...album,
-              tracks: (album.tracks || []).map((row) => isTarget(row) ? {
-                ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
-              } : row)
-            })));
-            setSelected((current) => current && isTarget(current) ? {
-              ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt
-            } : current);
-            setPlayerTrack((current) => current && isTarget(current) ? {
-              ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt
-            } : current);
-          })
-          .catch((error) => {
-            setPlayerDockOpen(false);
-            setPlaybackError(error?.message || "Не удалось подготовить аудиофайл.");
-          });
-      }
-
-      if (supabase && currentUser) {
-        void supabase.from("track_ratings")
-          .select("rhymes,structure,style,charisma,atmosphere")
-          .eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle()
-          .then(({ data, error }) => {
-            if (!error && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
-          });
-      }
-    } else {
-      setSelected({ ...item, kind: "album" });
-      setRatingMessage("");
-      setRatingValues([10, 10, 10, 10, 10]);
-      if (supabase && currentUser) {
-        void supabase.from("album_ratings")
-          .select("rhymes,structure,style,charisma,atmosphere")
-          .eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle()
-          .then(({ data, error }) => {
-            if (!error && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
-          });
-      }
+    if (!isAlbum && supabase && currentUser) {
+      void supabase.from("track_ratings")
+        .select("rhymes,structure,style,charisma,atmosphere")
+        .eq("track_id", item.id).eq("user_id", currentUser.id).maybeSingle()
+        .then(({ data, error }) => {
+          if (!error && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
+        });
+    } else if (isAlbum && supabase && currentUser) {
+      void supabase.from("album_ratings")
+        .select("rhymes,structure,style,charisma,atmosphere")
+        .eq("album_id", item.id).eq("user_id", currentUser.id).maybeSingle()
+        .then(({ data, error }) => {
+          if (!error && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
+        });
     }
   }
+
+  async function startPlayback(item, anchorElement = null) {
+    if (!item) return;
+    const queueSource = selected?.kind === "album" && selected.tracks?.length
+      ? selected.tracks
+      : tracks;
+    const isPlayable = (track) => !!track?.audio_path ||
+      (!!track?.audio_signed_url && Number(track.audio_signed_expires_at || 0) > Date.now() + 30_000);
+    const nextQueue = (queueSource || []).filter(isPlayable);
+    if (!nextQueue.some((track) => String(track.id) === String(item.id))) {
+      if (isPlayable(item)) nextQueue.unshift(item);
+      else {
+        setPlaybackError(language === "en"
+          ? "This track does not have an available audio file yet."
+          : "У этого трека пока нет доступного аудиофайла.");
+        return;
+      }
+    }
+
+    const index = Math.max(0, nextQueue.findIndex((track) => String(track.id) === String(item.id)));
+    const activeTrack = nextQueue[index] || item;
+    const hasFreshAudio = !!activeTrack.audio_signed_url &&
+      Number(activeTrack.audio_signed_expires_at || 0) > Date.now() + 30_000;
+    const preparedQueue = nextQueue.map((track) => ({ ...track }));
+    const audioUrl = hasFreshAudio ? activeTrack.audio_signed_url : "";
+    const prefetchEpoch = ++queuePrefetchEpoch.current;
+
+    setPlaybackError("");
+    setPlayerQueue(preparedQueue);
+    setPlayerIndex(index);
+    setPlayerMountKey((key) => key + 1);
+    setPlayerDockAnchorElement(anchorElement || null);
+    setPlayerDockOpen(true);
+    lastPlaybackPosition.current = null;
+    listenedMilliseconds.current = 0;
+    setListenedSeconds(0);
+    setListenUnlocked(false);
+    setPlayerTrack({ ...activeTrack, audioUrl });
+    setPlayerPlaying(true);
+
+    // Prepare the rest of the queue after the user explicitly presses Listen.
+    void prefetchNextQueueTracks(preparedQueue, index, prefetchEpoch);
+
+    if (!hasFreshAudio && supabase && activeTrack.audio_path) {
+      void supabase.storage.from("track-files").createSignedUrl(activeTrack.audio_path, 3600)
+        .then(({ data, error }) => {
+          if (error || !data?.signedUrl) throw error || new Error("Не удалось подготовить аудиофайл.");
+          const signedUrl = data.signedUrl;
+          const expiresAt = Date.now() + 55 * 60 * 1000;
+          const isTarget = (row) => String(row.id) === String(activeTrack.id);
+          setPlayerQueue((rows) => rows.map((row) => isTarget(row) ? {
+            ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+          } : row));
+          setTracks((rows) => rows.map((row) => isTarget(row) ? {
+            ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+          } : row));
+          setAlbums((rows) => rows.map((album) => ({
+            ...album,
+            tracks: (album.tracks || []).map((row) => isTarget(row) ? {
+              ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+            } : row)
+          })));
+          setSelected((current) => current && current.kind === "track" && isTarget(current) ? {
+            ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt
+          } : current);
+          setPlayerTrack((current) => current && isTarget(current) ? {
+            ...current, audioUrl: signedUrl, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt
+          } : current);
+        })
+        .catch((error) => {
+          setPlaybackError(error?.message || "Не удалось подготовить аудиофайл.");
+          setPlayerDockOpen(false);
+          setPlayerTrack(null);
+        });
+    }
+  }
+
+  function closePlayer() {
+    setPlayerDockOpen(false);
+    setPlayerPlaying(false);
+    setPlayerTrack(null);
+    setPlayerQueue([]);
+    setPlayerIndex(0);
+    setPlayerDockAnchorElement(null);
+    setPlayerDockPosition(null);
+    lastPlaybackPosition.current = null;
+    listenedMilliseconds.current = 0;
+    setListenedSeconds(0);
+    setListenUnlocked(false);
+  }
+
 
   const page = (
     <main lang={language} className={`catalog-shell ${viewedProfile ? "profile-open" : ""} ${playerTrack ? "has-player" : ""} ${selected ? "release-page-open" : ""}`}>
@@ -2750,9 +2771,6 @@ export default function App() {
         listenUnlocked={listenUnlocked}
         onBack={returnToCatalog}
         onOpenTrack={(track) => {
-          setPlayerDockOpen(false);
-          setPlayerDockAnchorElement(null);
-          setPlayerDockPosition(null);
           openItem(track).catch((e) => setError(e.message));
         }}
         onOpenArtist={(artistId) => navigateProfile("", artistId)}
@@ -2762,48 +2780,37 @@ export default function App() {
           const isPlayable = (track) => !!track?.audio_path || (!!track?.audio_signed_url && Number(track.audio_signed_expires_at || 0) > Date.now() + 30_000);
           const first = selected.kind === "album" ? selected.tracks?.find(isPlayable) : selected;
           if (!first) {
-            setPlaybackError("В этом релизе пока нет доступных аудиофайлов.");
+            setPlaybackError(language === "en"
+              ? "There are no playable audio files in this release yet."
+              : "В этом релизе пока нет доступных аудиофайлов.");
             return;
           }
-          setPlayerDockAnchorElement(anchorElement || null);
-          setPlayerDockOpen(true);
-          openItem(first, false, { keepDetail: true }).catch((e) => setPlaybackError(e.message));
+          void startPlayback(first, anchorElement || null).catch((e) => setPlaybackError(e.message));
         }}
         onToggleFavorite={(target) => toggleFavorite(target)}
         isCeo={profile?.roles?.includes("ceo")}
         onDeleteAlbum={deleteAlbum}
         onDeleteTrack={deleteTrack}
       />}
-      {playerTrack && playerQueue.length > 0 && <div
+      {playerTrack && playerQueue.length > 0 && playerDockOpen && <div
         id="unheard-player-dock"
-        className={"unheard-player-dock" + (selected?.kind === "album" && !playerDockOpen ? " is-release-hidden" : selected && playerDockOpen ? " is-release-popout" : "")}
-        data-side={playerDockPosition?.side || "right"}
-        style={playerDockPosition && playerDockOpen && playerDockPosition.side !== "mobile" ? {
-          "--player-dock-top": playerDockPosition.top + "px",
-          "--player-dock-left": playerDockPosition.left + "px",
-        } : undefined}
+        className="unheard-player-dock is-open"
+        data-side="right"
       >
-        {selected && playerDockOpen && <button
-          type="button"
-          className="unheard-player-dismiss"
-          onClick={() => {
-            setPlayerDockOpen(false);
-            setPlayerDockAnchorElement(null);
-            setPlayerDockPosition(null);
-          }}
-          aria-label="Свернуть плеер"
-          title="Свернуть плеер"
-        >×</button>}
         {playerQueue[playerIndex]?.audio_signed_url ? (
-          <Suspense fallback={<div className="player-loading-fallback" role="status">UNHEARD · loading player…</div>}>
-            <MusicPlayer
+          <Suspense fallback={<div className="player-loading-fallback" role="status">{language === "en" ? "UNHEARD · loading player…" : "UNHEARD · загружаем плеер…"}</div>}>
+            <MusicPlayerCard
               key={playerMountKey}
-              tracks={ditherTracks}
-              defaultTrackIndex={playerIndex}
+              tracks={musicPlayerTracks}
+              initialIndex={playerIndex}
               autoPlay
-              autoAdvance
-              color="#ffffff"
-              grain={2.5}
+              language={language}
+              favoriteIds={favoriteIds}
+              onToggleFavorite={(track) => {
+                const source = playerQueue.find((row) => String(row.id) === String(track.id));
+                if (source) void toggleFavorite(source);
+              }}
+              onClose={closePlayer}
               onTrackChange={(index) => {
                 const active = playerQueue[index];
                 if (!active) return;
@@ -2814,7 +2821,6 @@ export default function App() {
                 setListenedSeconds(0);
                 setListenUnlocked(false);
                 void prefetchNextQueueTracks(playerQueue, index, queuePrefetchEpoch.current);
-                // Recovery path if a URL could not be prepared ahead of time.
                 if (!active.audio_signed_url && active.audio_path && supabase) {
                   void supabase.storage.from("track-files").createSignedUrl(active.audio_path, 3600)
                     .then(({ data, error }) => {
@@ -2824,16 +2830,21 @@ export default function App() {
                       setPlayerQueue((rows) => rows.map((row) => String(row.id) === String(active.id)
                         ? { ...row, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt } : row));
                       setPlayerTrack((current) => current && String(current.id) === String(active.id)
-                        ? { ...current, audio_signed_url: signedUrl, audioUrl: signedUrl, audio_signed_expires_at: expiresAt } : current);
-                      setPlayerMountKey((key) => key + 1);
+                        ? { ...current, audioUrl: signedUrl, audio_signed_url: signedUrl, audio_signed_expires_at: expiresAt } : current);
                     })
-                    .catch((error) => setError(error?.message || "Не удалось подготовить следующий трек."));
+                    .catch((error) => setPlaybackError(error?.message || "Не удалось подготовить следующий трек."));
                 }
               }}
               onPlaybackStateChange={(isPlaying) => setPlayerPlaying(isPlaying)}
               onProgress={(seconds) => {
+                const activeTrackId = String(playerQueue[playerIndex]?.id || "");
+                const belongsToSelectedRelease = selected?.kind === "track"
+                  ? String(selected.id) === activeTrackId
+                  : selected?.kind === "album"
+                    ? (selected.tracks || []).some((row) => String(row.id) === activeTrackId)
+                    : false;
                 const previous = lastPlaybackPosition.current;
-                if (previous !== null) {
+                if (belongsToSelectedRelease && previous !== null) {
                   const delta = seconds - previous;
                   if (delta > 0 && delta <= 2.5) {
                     listenedMilliseconds.current += delta * 1000;
@@ -2847,7 +2858,7 @@ export default function App() {
             />
           </Suspense>
         ) : (
-          <div className="player-loading-fallback" role="status">Preparing audio…</div>
+          <div className="player-loading-fallback" role="status">{language === "en" ? "Preparing audio…" : "Подготавливаем аудио…"}</div>
         )}
       </div>}
       <footer className="site-footer"><span>UNHEARD®</span><span>Музыка, которую ещё не услышали.</span></footer>
