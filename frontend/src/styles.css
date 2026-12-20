@@ -4291,3 +4291,61 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
     max-width: 78px;
   }
 }
+
+
+/* UNHEARD prompt player: a fixed right-side drawer, compact bottom dock on mobile. */
+.catalog-shell.has-player { padding-bottom: 0 !important; }
+.catalog-shell .unheard-player-dock.is-open {
+  position: fixed !important;
+  z-index: 150 !important;
+  top: 50% !important;
+  right: max(18px, calc((100vw - 1480px) / 2)) !important;
+  bottom: auto !important;
+  left: auto !important;
+  width: min(370px, calc(100vw - 32px)) !important;
+  transform: translateY(-50%) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  animation: unheard-player-right-drawer .46s cubic-bezier(.2,.8,.2,1) both;
+}
+.catalog-shell .unheard-player-dock.is-open > .unheard-mpc,
+.catalog-shell .unheard-player-dock.is-open > section {
+  width: 100%;
+  max-width: 370px;
+  margin: 0;
+  pointer-events: auto;
+}
+@keyframes unheard-player-right-drawer {
+  from { opacity: 0; transform: translate(28px, -50%) scale(.97); filter: blur(8px); }
+  to { opacity: 1; transform: translate(0, -50%) scale(1); filter: blur(0); }
+}
+@media (max-width: 1080px) and (min-width: 761px) {
+  .catalog-shell .unheard-player-dock.is-open {
+    right: 14px !important;
+    width: min(340px, calc(100vw - 28px)) !important;
+  }
+  .catalog-shell .unheard-player-dock.is-open > .unheard-mpc { max-width: 340px; }
+}
+@media (max-width: 760px) {
+  .catalog-shell.has-player { padding-bottom: 470px !important; }
+  .catalog-shell .unheard-player-dock.is-open {
+    top: auto !important;
+    right: 10px !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    left: 10px !important;
+    width: auto !important;
+    max-height: min(78dvh, 590px);
+    overflow-y: auto;
+    transform: none !important;
+    animation-name: unheard-player-bottom-drawer;
+  }
+  .catalog-shell .unheard-player-dock.is-open > .unheard-mpc { max-width: 440px; margin-inline: auto; }
+  @keyframes unheard-player-bottom-drawer {
+    from { opacity: 0; transform: translateY(24px) scale(.985) !important; filter: blur(8px); }
+    to { opacity: 1; transform: translateY(0) scale(1) !important; filter: blur(0); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-shell .unheard-player-dock.is-open { animation: none !important; }
+}
