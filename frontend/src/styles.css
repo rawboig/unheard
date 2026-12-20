@@ -4182,3 +4182,112 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
     padding: 12px 0 22px;
   }
 }
+
+
+/* Keep the Pixel Swarm menu in the upper-right header, not in the page flow. */
+.site-header.site-header-brand-only {
+  position: relative;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+  height: 72px;
+  overflow: visible;
+}
+.site-header.site-header-brand-only .wordmark {
+  position: relative;
+  z-index: 55;
+  flex: none;
+}
+.site-header.site-header-brand-only .pixel-swarm-header-nav {
+  position: absolute;
+  z-index: 35;
+  top: -8px;
+  right: 190px;
+  display: block;
+  width: 350px;
+  height: 250px;
+  min-height: 250px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.site-header.site-header-brand-only .pixel-swarm-header-nav > div {
+  width: 100%;
+  height: 100%;
+  min-height: 250px;
+  margin: 0;
+  overflow: visible;
+}
+.site-header.site-header-brand-only .pixel-swarm-header-nav canvas {
+  touch-action: pan-y;
+}
+.header-top-actions {
+  position: relative;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.header-profile-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  min-height: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (max-width: 650px) {
+  .site-header.site-header-brand-only {
+    min-height: 64px;
+    height: 64px;
+  }
+  .site-header.site-header-brand-only .wordmark {
+    font-size: 18px;
+  }
+  .site-header.site-header-brand-only .pixel-swarm-header-nav {
+    top: -5px;
+    right: 102px;
+    width: 220px;
+    height: 220px;
+    min-height: 220px;
+  }
+  .site-header.site-header-brand-only .pixel-swarm-header-nav > div {
+    min-height: 220px;
+  }
+  .header-top-actions {
+    gap: 5px;
+  }
+  .header-top-actions .header-tool-button {
+    min-height: 32px;
+    padding-inline: 8px;
+  }
+  .header-top-actions .header-profile-control {
+    max-width: 90px;
+    min-height: 32px;
+    padding-inline: 8px;
+    font-size: 9px;
+  }
+}
+@media (max-width: 390px) {
+  .site-header.site-header-brand-only .pixel-swarm-header-nav {
+    right: 92px;
+    width: 205px;
+  }
+  .site-header.site-header-brand-only .wordmark {
+    font-size: 16px;
+  }
+  .header-top-actions .header-profile-control {
+    max-width: 78px;
+  }
+}
