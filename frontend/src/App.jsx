@@ -6,6 +6,7 @@ import MeshDriftBackground from "@/components/ui/mesh-drift-background";
 import ReleaseDetailPage from "@/components/release-detail";
 import { CometCard } from "@/components/ui/comet-card";
 import PixelSwarmDropdown from "@/components/ui/pixel-swarm-dropdown";
+import NotificationList from "@/components/ui/components-community-notification-list";
 
 
 const DOM_TRANSLATION_STATE = {
@@ -1830,6 +1831,39 @@ export default function App() {
     finally { setFollowBusy(false); }
   }
 
+  function openNotification(notification) {
+    const entityId = notification?.entity_id;
+    if (notification?.entity_type === "track" && entityId) {
+      const item = tracks.find((row) => String(row.id) === String(entityId))
+        || albums.flatMap((album) => album.tracks || []).find((row) => String(row.id) === String(entityId));
+      if (item) navigateRelease(item, "track");
+      return;
+    }
+    if (notification?.entity_type === "album" && entityId) {
+      const item = albums.find((row) => String(row.id) === String(entityId));
+      if (item) navigateRelease(item, "album");
+      return;
+    }
+    if (notification?.entity_type === "profile" && notification.actor_id) {
+      const handle = notification.actor?.handle;
+      void loadArtistProfile(handle || notification.actor_id, !handle);
+      return;
+    }
+    if (notification?.entity_type === "review" && entityId && supabase) {
+      void supabase.from("reviews").select("track_id,album_id").eq("id", entityId).maybeSingle()
+        .then(({ data, error }) => {
+          if (error || !data) return;
+          if (data.track_id) {
+            const item = tracks.find((row) => String(row.id) === String(data.track_id));
+            if (item) navigateRelease(item, "track");
+          } else if (data.album_id) {
+            const item = albums.find((row) => String(row.id) === String(data.album_id));
+            if (item) navigateRelease(item, "album");
+          }
+        });
+    }
+  }
+
   const [socialCounts, setSocialCounts] = useState({ followers: 0, following: 0, isFollowing: false });
   useEffect(() => {
     let active = true;
@@ -2395,6 +2429,12 @@ export default function App() {
           <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label={language === "en" ? "Switch language" : "Сменить язык"}>
             {language === "ru" ? "EN" : "RU"}
           </button>
+          <NotificationList
+            supabase={supabase}
+            userId={currentUser?.id}
+            language={language}
+            onSelect={openNotification}
+          />
           <button className="header-profile-link header-profile-control" type="button" onClick={() => {
             if (currentUser) openOwnProfile();
             else {
