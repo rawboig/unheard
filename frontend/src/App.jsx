@@ -1221,6 +1221,15 @@ export default function App() {
         const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
           const user = session?.user || null;
           if (!alive) return;
+          if (_event === "PASSWORD_RECOVERY") {
+            authReturnPath.current = "/";
+            setAuthMode("recovery");
+            setAuthPageOpen(true);
+            if (window.location.pathname !== "/reset-password") {
+              window.history.replaceState({ unheardAuth: true }, "", "/reset-password");
+            }
+            setRoutePath("/reset-password");
+          }
           setCurrentUser(user);
           if (!user) {
             loadOwnProfile(null);
