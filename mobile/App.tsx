@@ -9,6 +9,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as SecureStore from 'expo-secure-store';
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
+import * as LiveActivity from 'expo-live-activity';
+import UnheardNowPlaying from './modules/unheard-now-playing/src/UnheardNowPlayingModule';
 
 type Track = {
   id: string; artist_id: string; title: string; artist_name: string; feat?: string | null;
@@ -69,6 +71,7 @@ export default function App() {
   const queueRef = useRef<Track[]>([]);
   const currentRef = useRef<Track | null>(null);
   const likedRef = useRef(false);
+  const liveActivityId = useRef<string | void | undefined>(undefined);
 
   const loadCatalog = useCallback(async (client: SupabaseClient) => {
     const { data, error } = await client.from('tracks')
@@ -126,7 +129,12 @@ export default function App() {
       albumTitle: 'UNHEARD',
       artworkUrl: current.cover_url || undefined,
     }, { showNextTrack: queueRef.current.length > 1, showPreviousTrack: queueRef.current.length > 1, showSeekForward: true, showSeekBackward: true });
-  }, [current, playback.isLoaded, player]);
+    if (Platform.OS === 'ios') {
+      const state = { title: current.title, subtitle: current.artist_name, progressBar: { progress: playback.duration > 0 ? Math.min(1, playback.currentTime / playback.duration) : 0 } };
+      if (liveActivityId.current) LiveActivity.updateActivity(liveActivityId.current, state);
+      else liveActivityId.current = LiveActivity.startActivity(state, { backgroundColor: '#17121d', titleColor: '#ffffff', subtitleColor: '#c4b8c6', progressViewTint: '#df4c91', deepLinkUrl: 'unheard://player' });
+    }
+  }, [current, playback.isLoaded, playback.currentTime, playback.duration, player]);
 
   useEffect(() => { queueRef.current = queue; }, [queue]);
   useEffect(() => { currentRef.current = current; }, [current]);
@@ -196,6 +204,33 @@ export default function App() {
     return result;
   }, [tracks, tab, favorites, search]);
 
+  useEffect(() => {
+    if (!current) return;
+    UnheardNowPlaying.setLiked(favorites.includes(current.id));
+  }, [current, favorites]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const subscriptions = [
+      UnheardNowPlaying.addListener('onLikeCommand', ({ isLiked }) => {
+        const active = currentRef.current;
+        if (!active || likedRef.current === isLiked) return;
+        void toggleFavorite(active);
+      }),
+      UnheardNowPlaying.addListener('onNextCommand', () => moveQueue(1)),
+      UnheardNowPlaying.addListener('onPreviousCommand', () => moveQueue(-1)),
+      UnheardNowPlaying.addListener('onPlayCommand', () => player.play()),
+      UnheardNowPlaying.addListener('onPauseCommand', () => player.pause()),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, [toggleFavorite, moveQueue, player]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const index = queue.findIndex((track) => track.id === current?.id);
+    UnheardNowPlaying.setQueueControls(index > 0, index >= 0 && index < queue.length - 1);
+  }, [queue, current]);
+
   const togglePlayback = () => playback.playing ? player.pause() : player.play();
   const seek = async (value: number) => { try { await player.seekTo(value); } catch {} };
 
@@ -214,7 +249,7 @@ export default function App() {
   };
 
   return <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-    <StatusBar barStyle="light-content" backgroundColor={palette.bg} />
+    <StatusBar barStyle="light-content" />
     <LinearGradient colors={['#160c17', palette.bg, palette.bg]} style={StyleSheet.absoluteFill} />
     <View style={styles.header}>
       <View><Text style={styles.wordmark}>UNHEARD</Text><Text style={styles.tagline}>MUSIC THAT HASN'T BEEN HEARD.</Text></View>
@@ -254,7 +289,7 @@ export default function App() {
     </Modal>
 
     <Modal visible={authOpen} transparent animationType="fade" onRequestClose={() => setAuthOpen(false)}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}><View style={styles.authCard}><Pressable onPress={() => setAuthOpen(false)} style={styles.authClose}><Text style={styles.authCloseText}>×</Text></Pressable><Text style={styles.authBrand}>UNHEARD</Text><Text style={styles.authTitle}>{authMode === 'signin' ? 'Welcome back' : 'Create your account'}</Text><Text style={styles.authSubtitle}>Your place in independent music.</Text><TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor="#77717e" keyboardType="email-address" autoCapitalize="none" style={styles.authInput} /><TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#77717e" secureTextEntry style={styles.authInput} />{!!message && <Text style={styles.authMessage}>{message}</Text>}<Pressable disabled={busy} onPress={() => void authenticate()} style={[styles.primaryButton, busy && { opacity: 0.6 }]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{authMode === 'signin' ? 'Sign in' : 'Create account'}</Text>}</Pressable><Pressable onPress={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setMessage(''); }}><Text style={styles.authSwitch}>{authMode === 'signin' ? 'New to UNHEARD? Create account' : 'Already registered? Sign in'}</Text></Pressable></View></View>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}><View style={styles.authCard}><Pressable onPress={() => setAuthOpen(false)} style={styles.authClose}><Text style={styles.authCloseText}>×</Text></Pressable><Text style={styles.authBrand}>UNHEARD</Text><Text style={styles.authTitle}>{authMode === 'signin' ? 'Welcome back' : 'Create your account'}</Text><Text style={styles.authSubtitle}>Your place in independent music.</Text><TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor="#77717e" keyboardType="email-address" autoCapitalize="none" style={styles.authInput} /><TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#77717e" secureTextEntry style={styles.authInput} />{!!message && <Text style={styles.authMessage}>{message}</Text>}<Pressable disabled={busy} onPress={() => void authenticate()} style={[styles.primaryButton, busy && { opacity: 0.6 }]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{authMode === 'signin' ? 'Sign in' : 'Create account'}</Text>}</Pressable><Pressable onPress={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setMessage(''); }}><Text style={styles.authSwitch}>{authMode === 'signin' ? 'New to UNHEARD? Create account' : 'Already registered? Sign in'}</Text></Pressable></View></KeyboardAvoidingView>
     </Modal>
   </SafeAreaView>;
 }
@@ -267,7 +302,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', marginHorizontal: 16, padding: 4, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.045)', borderWidth: 1, borderColor: palette.line }, tab: { flex: 1, paddingVertical: 11, alignItems: 'center', borderRadius: 10 }, tabActive: { backgroundColor: 'rgba(223,76,145,0.16)', borderWidth: 1, borderColor: 'rgba(223,76,145,0.22)' }, tabText: { color: '#8f8796', fontSize: 11, fontWeight: '600' }, tabTextActive: { color: '#ffd7e9' },
   heading: { paddingHorizontal: 20, paddingTop: 25, paddingBottom: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }, eyebrow: { color: palette.pink, fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }, headingTitle: { color: palette.text, fontSize: 30, fontWeight: '800', letterSpacing: -1.2, marginTop: 4 }, releaseCount: { color: '#77717e', fontSize: 9, letterSpacing: 1.4, paddingBottom: 5 },
   search: { marginHorizontal: 20, marginBottom: 15, paddingHorizontal: 15, height: 45, borderRadius: 12, borderWidth: 1, borderColor: palette.line, backgroundColor: 'rgba(255,255,255,0.035)', color: palette.text, fontSize: 12 }, grid: { paddingHorizontal: 16, paddingBottom: 120 }, gridRow: { gap: 12, marginBottom: 14 },
-  trackCard: { flex: 1, minWidth: 0 }, coverWrap: { aspectRatio: 0.88, borderRadius: 16, overflow: 'hidden', backgroundColor: palette.panel2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)' }, cover: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }, coverMark: { color: 'rgba(255,255,255,0.22)', fontSize: 90, fontWeight: '900' }, coverShade: { ...StyleSheet.absoluteFillObject }, score: { position: 'absolute', top: 12, right: 12, alignItems: 'flex-end' }, scoreValue: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: -1 }, scoreLabel: { color: 'rgba(255,255,255,0.65)', fontSize: 7, letterSpacing: 1.4 }, coverBottom: { position: 'absolute', left: 12, right: 12, bottom: 13 }, trackTitle: { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: -0.3 }, artist: { color: 'rgba(255,255,255,0.76)', fontSize: 10, marginTop: 4 }, heart: { position: 'absolute', top: 10, left: 10, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.36)', alignItems: 'center', justifyContent: 'center' }, heartText: { color: '#f5eff7', fontSize: 21, lineHeight: 25 }, heartActive: { color: '#ff6ba8' }, trackMeta: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 3, paddingTop: 8 }, genre: { color: '#968d9d', fontSize: 9, flex: 1 }, ratings: { color: '#716b78', fontSize: 9 },
+  trackCard: { flex: 1, minWidth: 0 }, coverWrap: { aspectRatio: 0.88, borderRadius: 16, overflow: 'hidden', backgroundColor: palette.panel2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)' }, cover: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }, coverMark: { color: 'rgba(255,255,255,0.22)', fontSize: 90, fontWeight: '900' }, coverShade: { ...StyleSheet.absoluteFill }, score: { position: 'absolute', top: 12, right: 12, alignItems: 'flex-end' }, scoreValue: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: -1 }, scoreLabel: { color: 'rgba(255,255,255,0.65)', fontSize: 7, letterSpacing: 1.4 }, coverBottom: { position: 'absolute', left: 12, right: 12, bottom: 13 }, trackTitle: { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: -0.3 }, artist: { color: 'rgba(255,255,255,0.76)', fontSize: 10, marginTop: 4 }, heart: { position: 'absolute', top: 10, left: 10, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.36)', alignItems: 'center', justifyContent: 'center' }, heartText: { color: '#f5eff7', fontSize: 21, lineHeight: 25 }, heartActive: { color: '#ff6ba8' }, trackMeta: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 3, paddingTop: 8 }, genre: { color: '#968d9d', fontSize: 9, flex: 1 }, ratings: { color: '#716b78', fontSize: 9 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }, mutedText: { color: palette.muted, fontSize: 12, lineHeight: 19, textAlign: 'center' }, empty: { alignItems: 'center', paddingHorizontal: 35, paddingTop: 75 }, emptyTitle: { color: palette.text, fontSize: 18, fontWeight: '700', marginBottom: 8 }, retry: { marginTop: 18, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(223,76,145,0.16)' }, retryText: { color: '#ffc6df', fontWeight: '700', fontSize: 11 },
   miniPlayer: { position: 'absolute', bottom: 10, left: 12, right: 12, height: 66, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(25,22,30,0.97)', flexDirection: 'row', alignItems: 'center', padding: 8, gap: 10 }, miniCover: { width: 48, height: 48, borderRadius: 10 }, miniCoverFallback: { width: 48, height: 48, borderRadius: 10, backgroundColor: '#48223b', alignItems: 'center', justifyContent: 'center' }, coverMarkSmall: { color: '#e9b5d0', fontSize: 25, fontWeight: '900' }, miniInfo: { flex: 1 }, miniTitle: { color: '#fff', fontSize: 12, fontWeight: '700' }, miniArtist: { color: '#9e96a4', fontSize: 10, marginTop: 4 }, miniPlay: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }, miniPlayText: { color: '#fff', fontSize: 19 }, miniHeart: { width: 32, alignItems: 'center' },
   playerScreen: { flex: 1, backgroundColor: palette.bg, paddingHorizontal: 28, paddingBottom: 38, alignItems: 'center', justifyContent: 'space-between' }, playerTop: { width: '100%', height: 50, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, closePlayer: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }, closePlayerText: { color: '#fff', fontSize: 30, lineHeight: 34 }, playerOverline: { color: '#c4b8c6', fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }, playerArtwork: { width: '100%', aspectRatio: 1, maxWidth: 360, borderRadius: 22, backgroundColor: '#241522' }, playerArtworkFallback: { alignItems: 'center', justifyContent: 'center' }, playerDetails: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 28 }, playerTitle: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -0.7 }, playerArtist: { color: '#b0a5b4', fontSize: 13, marginTop: 7 }, playerHeart: { color: '#fff', fontSize: 34 }, progressBlock: { width: '100%', marginTop: 24 }, progressTrack: { height: 4, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 3, overflow: 'hidden' }, progressFill: { height: 4, backgroundColor: palette.pink, borderRadius: 3 }, timeRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }, timeText: { color: '#8c8291', fontSize: 10, fontVariant: ['tabular-nums'] }, controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 38, marginTop: 18 }, skipButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, skipText: { color: '#e9e2ec', fontSize: 23 }, bigPlay: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#f7edf3', alignItems: 'center', justifyContent: 'center' }, bigPlayText: { color: '#181018', fontSize: 25, fontWeight: '800' }, playerFoot: { color: '#736a79', fontSize: 9, letterSpacing: 1.2, marginTop: 18 },
