@@ -25,7 +25,10 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "export:ios": "expo export --platform ios",
+    "prebuild:ios": "expo prebuild --platform ios"
   },
   "private": true
 }

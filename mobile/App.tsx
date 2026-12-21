@@ -67,6 +67,11 @@ export default function App() {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
+  const [listenSeconds, setListenSeconds] = useState(0);
+  const [ratingValues, setRatingValues] = useState([10, 10, 10, 10, 10]);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingMessage, setRatingMessage] = useState('');
+  const lastPlaybackTime = useRef(0);
   const [playerExpanded, setPlayerExpanded] = useState(false);
   const queueRef = useRef<Track[]>([]);
   const currentRef = useRef<Track | null>(null);
@@ -129,12 +134,35 @@ export default function App() {
       albumTitle: 'UNHEARD',
       artworkUrl: current.cover_url || undefined,
     }, { showNextTrack: queueRef.current.length > 1, showPreviousTrack: queueRef.current.length > 1, showSeekForward: true, showSeekBackward: true });
-    if (Platform.OS === 'ios') {
-      const state = { title: current.title, subtitle: current.artist_name, progressBar: { progress: playback.duration > 0 ? Math.min(1, playback.currentTime / playback.duration) : 0 } };
-      if (liveActivityId.current) LiveActivity.updateActivity(liveActivityId.current, state);
-      else liveActivityId.current = LiveActivity.startActivity(state, { backgroundColor: '#17121d', titleColor: '#ffffff', subtitleColor: '#c4b8c6', progressViewTint: '#df4c91', deepLinkUrl: 'unheard://player' });
+  }, [current, playback.isLoaded, player]);
+
+  const liveProgressBucket = Math.floor(playback.currentTime / 5);
+  useEffect(() => {
+    if (!current || Platform.OS !== 'ios') return;
+    const state = { title: current.title, subtitle: current.artist_name, progressBar: { progress: playback.duration > 0 ? Math.min(1, playback.currentTime / playback.duration) : 0 } };
+    if (liveActivityId.current) LiveActivity.updateActivity(liveActivityId.current, state);
+    else liveActivityId.current = LiveActivity.startActivity(state, { backgroundColor: '#17121d', titleColor: '#ffffff', subtitleColor: '#c4b8c6', progressViewTint: '#df4c91', deepLinkUrl: 'unheard://player' });
+  }, [current, liveProgressBucket, playback.duration]);
+
+  useEffect(() => {
+    if (!current) return;
+    const now = Number(playback.currentTime || 0);
+    const previous = lastPlaybackTime.current;
+    if (playback.playing && now > previous && now - previous < 2) {
+      setListenSeconds((value) => value + now - previous);
     }
-  }, [current, playback.isLoaded, playback.currentTime, playback.duration, player]);
+    lastPlaybackTime.current = now;
+  }, [playback.currentTime, playback.playing, current?.id]);
+
+  useEffect(() => {
+    setListenSeconds(0); lastPlaybackTime.current = 0; setRatingMessage(''); setRatingValues([10, 10, 10, 10, 10]);
+    if (!supabase || !user || !current) return;
+    let active = true;
+    void supabase.from('track_ratings').select('rhymes,structure,style,charisma,atmosphere').eq('track_id', current.id).eq('user_id', user.id).maybeSingle().then(({ data }) => {
+      if (active && data) setRatingValues([data.rhymes, data.structure, data.style, data.charisma, data.atmosphere]);
+    });
+    return () => { active = false; };
+  }, [current?.id, user?.id, supabase]);
 
   useEffect(() => { queueRef.current = queue; }, [queue]);
   useEffect(() => { currentRef.current = current; }, [current]);
@@ -183,14 +211,35 @@ export default function App() {
     if (!supabase) return;
     if (!email.trim() || !password) { setMessage('Enter your email and password.'); return; }
     setBusy(true); setMessage('');
-    const result = authMode === 'signin'
-      ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      : await supabase.auth.signUp({ email: email.trim(), password });
-    setBusy(false);
-    if (result.error) { setMessage(result.error.message); return; }
-    if (authMode === 'signup' && !result.data.session) { setMessage('Account created. Confirm your email, then sign in.'); return; }
-    await loadUserData(supabase, result.data.user);
+    if (authMode === 'signin') {
+      const { data, error } = await supabase.functions.invoke('sign-in-by-identifier', { body: { identifier: email.trim(), password } });
+      if (error || !data?.access_token || !data?.refresh_token) {
+        setBusy(false); setMessage(data?.error || error?.message || 'Invalid login or password.'); return;
+      }
+      const { data: sessionData, error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+      setBusy(false);
+      if (sessionError) { setMessage(sessionError.message); return; }
+      await loadUserData(supabase, sessionData.user);
+    } else {
+      const result = await supabase.auth.signUp({ email: email.trim(), password });
+      setBusy(false);
+      if (result.error) { setMessage(result.error.message); return; }
+      if (!result.data.session) { setMessage('Account created. Confirm your email, then sign in.'); return; }
+      await loadUserData(supabase, result.data.user);
+    }
     setAuthOpen(false); setPassword(''); setMessage('');
+  };
+
+  const saveRating = async () => {
+    if (!supabase || !user || !current) { setAuthOpen(true); return; }
+    if (listenSeconds < 30) { setRatingMessage('Listen to at least 30 seconds before rating.'); return; }
+    setRatingBusy(true); setRatingMessage('');
+    const [rhymes, structure, style, charisma, atmosphere] = ratingValues;
+    const { error } = await supabase.from('track_ratings').upsert({ track_id: current.id, user_id: user.id, rhymes, structure, style, charisma, atmosphere }, { onConflict: 'track_id,user_id' });
+    setRatingBusy(false);
+    if (error) { setRatingMessage(error.message); return; }
+    setRatingMessage('Rating saved.');
+    await loadCatalog(supabase);
   };
 
   const signOut = async () => { if (!supabase) return; await supabase.auth.signOut(); setTab('discover'); };
@@ -205,7 +254,7 @@ export default function App() {
   }, [tracks, tab, favorites, search]);
 
   useEffect(() => {
-    if (!current) return;
+    if (Platform.OS !== 'ios' || !current) return;
     UnheardNowPlaying.setLiked(favorites.includes(current.id));
   }, [current, favorites]);
 
@@ -284,12 +333,18 @@ export default function App() {
         <View style={styles.playerDetails}><View style={{ flex: 1 }}><Text numberOfLines={2} style={styles.playerTitle}>{current.title}</Text><Text style={styles.playerArtist}>{current.artist_name}{current.feat ? ` feat. ${current.feat}` : ''}</Text></View><Pressable onPress={() => void toggleFavorite(current)}><Text style={[styles.playerHeart, favorites.includes(current.id) && styles.heartActive]}>{favorites.includes(current.id) ? '♥' : '♡'}</Text></Pressable></View>
         <View style={styles.progressBlock}><View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${playback.duration > 0 ? Math.min(100, playback.currentTime / playback.duration * 100) : 0}%` }]} /></View><View style={styles.timeRow}><Text style={styles.timeText}>{formatTime(playback.currentTime)}</Text><Text style={styles.timeText}>{formatTime(playback.duration)}</Text></View></View>
         <View style={styles.controls}><Pressable onPress={() => moveQueue(-1)} style={styles.skipButton}><Text style={styles.skipText}>|◀</Text></Pressable><Pressable onPress={togglePlayback} style={styles.bigPlay}><Text style={styles.bigPlayText}>{playback.playing ? 'Ⅱ' : '▶'}</Text></Pressable><Pressable onPress={() => moveQueue(1)} style={styles.skipButton}><Text style={styles.skipText}>▶|</Text></Pressable></View>
+        <View style={styles.ratingPanel}>
+          <View style={styles.ratingHeader}><Text style={styles.ratingTitle}>RATE THIS TRACK</Text><Text style={styles.ratingUnlock}>{Math.min(30, Math.floor(listenSeconds))}/30 SEC</Text></View>
+          {(['Rhymes', 'Structure', 'Style', 'Charisma', 'Atmosphere'] as const).map((label, index) => <View key={label} style={styles.ratingRow}><Text style={styles.ratingLabel}>{label}</Text><Pressable onPress={() => setRatingValues((values) => values.map((value, i) => i === index ? Math.max(0, value - 1) : value))} style={styles.ratingStep}><Text style={styles.ratingStepText}>−</Text></Pressable><Text style={styles.ratingValue}>{ratingValues[index]}</Text><Pressable onPress={() => setRatingValues((values) => values.map((value, i) => i === index ? Math.min(20, value + 1) : value))} style={styles.ratingStep}><Text style={styles.ratingStepText}>+</Text></Pressable></View>)}
+          <Pressable disabled={ratingBusy || listenSeconds < 30} onPress={() => void saveRating()} style={[styles.rateButton, (ratingBusy || listenSeconds < 30) && { opacity: 0.42 }]}>{ratingBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Save rating · {ratingValues.reduce((a, b) => a + b, 0)}/100</Text>}</Pressable>
+          {!!ratingMessage && <Text style={styles.ratingMessage}>{ratingMessage}</Text>}
+        </View>
         <Text style={styles.playerFoot}>Playing from UNHEARD</Text>
       </View>}
     </Modal>
 
     <Modal visible={authOpen} transparent animationType="fade" onRequestClose={() => setAuthOpen(false)}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}><View style={styles.authCard}><Pressable onPress={() => setAuthOpen(false)} style={styles.authClose}><Text style={styles.authCloseText}>×</Text></Pressable><Text style={styles.authBrand}>UNHEARD</Text><Text style={styles.authTitle}>{authMode === 'signin' ? 'Welcome back' : 'Create your account'}</Text><Text style={styles.authSubtitle}>Your place in independent music.</Text><TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor="#77717e" keyboardType="email-address" autoCapitalize="none" style={styles.authInput} /><TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#77717e" secureTextEntry style={styles.authInput} />{!!message && <Text style={styles.authMessage}>{message}</Text>}<Pressable disabled={busy} onPress={() => void authenticate()} style={[styles.primaryButton, busy && { opacity: 0.6 }]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{authMode === 'signin' ? 'Sign in' : 'Create account'}</Text>}</Pressable><Pressable onPress={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setMessage(''); }}><Text style={styles.authSwitch}>{authMode === 'signin' ? 'New to UNHEARD? Create account' : 'Already registered? Sign in'}</Text></Pressable></View></KeyboardAvoidingView>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}><View style={styles.authCard}><Pressable onPress={() => setAuthOpen(false)} style={styles.authClose}><Text style={styles.authCloseText}>×</Text></Pressable><Text style={styles.authBrand}>UNHEARD</Text><Text style={styles.authTitle}>{authMode === 'signin' ? 'Welcome back' : 'Create your account'}</Text><Text style={styles.authSubtitle}>Your place in independent music.</Text><TextInput value={email} onChangeText={setEmail} placeholder={authMode === 'signin' ? 'Email or @ID' : 'Email'} placeholderTextColor="#77717e" keyboardType="email-address" autoCapitalize="none" style={styles.authInput} /><TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#77717e" secureTextEntry style={styles.authInput} />{!!message && <Text style={styles.authMessage}>{message}</Text>}<Pressable disabled={busy} onPress={() => void authenticate()} style={[styles.primaryButton, busy && { opacity: 0.6 }]}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{authMode === 'signin' ? 'Sign in' : 'Create account'}</Text>}</Pressable><Pressable onPress={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setMessage(''); }}><Text style={styles.authSwitch}>{authMode === 'signin' ? 'New to UNHEARD? Create account' : 'Already registered? Sign in'}</Text></Pressable></View></KeyboardAvoidingView>
     </Modal>
   </SafeAreaView>;
 }
@@ -306,6 +361,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }, mutedText: { color: palette.muted, fontSize: 12, lineHeight: 19, textAlign: 'center' }, empty: { alignItems: 'center', paddingHorizontal: 35, paddingTop: 75 }, emptyTitle: { color: palette.text, fontSize: 18, fontWeight: '700', marginBottom: 8 }, retry: { marginTop: 18, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(223,76,145,0.16)' }, retryText: { color: '#ffc6df', fontWeight: '700', fontSize: 11 },
   miniPlayer: { position: 'absolute', bottom: 10, left: 12, right: 12, height: 66, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(25,22,30,0.97)', flexDirection: 'row', alignItems: 'center', padding: 8, gap: 10 }, miniCover: { width: 48, height: 48, borderRadius: 10 }, miniCoverFallback: { width: 48, height: 48, borderRadius: 10, backgroundColor: '#48223b', alignItems: 'center', justifyContent: 'center' }, coverMarkSmall: { color: '#e9b5d0', fontSize: 25, fontWeight: '900' }, miniInfo: { flex: 1 }, miniTitle: { color: '#fff', fontSize: 12, fontWeight: '700' }, miniArtist: { color: '#9e96a4', fontSize: 10, marginTop: 4 }, miniPlay: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }, miniPlayText: { color: '#fff', fontSize: 19 }, miniHeart: { width: 32, alignItems: 'center' },
   playerScreen: { flex: 1, backgroundColor: palette.bg, paddingHorizontal: 28, paddingBottom: 38, alignItems: 'center', justifyContent: 'space-between' }, playerTop: { width: '100%', height: 50, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, closePlayer: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }, closePlayerText: { color: '#fff', fontSize: 30, lineHeight: 34 }, playerOverline: { color: '#c4b8c6', fontSize: 9, fontWeight: '800', letterSpacing: 2.2 }, playerArtwork: { width: '100%', aspectRatio: 1, maxWidth: 360, borderRadius: 22, backgroundColor: '#241522' }, playerArtworkFallback: { alignItems: 'center', justifyContent: 'center' }, playerDetails: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 28 }, playerTitle: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -0.7 }, playerArtist: { color: '#b0a5b4', fontSize: 13, marginTop: 7 }, playerHeart: { color: '#fff', fontSize: 34 }, progressBlock: { width: '100%', marginTop: 24 }, progressTrack: { height: 4, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 3, overflow: 'hidden' }, progressFill: { height: 4, backgroundColor: palette.pink, borderRadius: 3 }, timeRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }, timeText: { color: '#8c8291', fontSize: 10, fontVariant: ['tabular-nums'] }, controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 38, marginTop: 18 }, skipButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, skipText: { color: '#e9e2ec', fontSize: 23 }, bigPlay: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#f7edf3', alignItems: 'center', justifyContent: 'center' }, bigPlayText: { color: '#181018', fontSize: 25, fontWeight: '800' }, playerFoot: { color: '#736a79', fontSize: 9, letterSpacing: 1.2, marginTop: 18 },
+  ratingPanel: { width: '100%', marginTop: 18, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.045)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }, ratingHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }, ratingTitle: { color: '#e9dbe7', fontSize: 9, fontWeight: '900', letterSpacing: 1.5 }, ratingUnlock: { color: '#b98ca7', fontSize: 9, fontVariant: ['tabular-nums'] }, ratingRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 3 }, ratingLabel: { flex: 1, color: '#a69ba9', fontSize: 10 }, ratingStep: { width: 25, height: 24, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }, ratingStepText: { color: '#fff', fontSize: 16 }, ratingValue: { width: 34, textAlign: 'center', color: '#fff', fontSize: 11, fontWeight: '800' }, rateButton: { height: 38, borderRadius: 10, backgroundColor: palette.pink2, alignItems: 'center', justifyContent: 'center', marginTop: 8 }, ratingMessage: { color: '#d8a4c0', fontSize: 9, textAlign: 'center', marginTop: 7 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 22 }, authCard: { padding: 24, borderRadius: 24, backgroundColor: '#15121a', borderWidth: 1, borderColor: 'rgba(255,255,255,0.13)' }, authClose: { alignSelf: 'flex-end', width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }, authCloseText: { color: '#b9b0be', fontSize: 28 }, authBrand: { color: palette.pink, fontSize: 11, fontWeight: '900', letterSpacing: 3, marginTop: 5 }, authTitle: { color: '#fff', fontSize: 27, fontWeight: '800', marginTop: 12 }, authSubtitle: { color: '#9d93a3', fontSize: 12, marginTop: 6, marginBottom: 24 }, authInput: { height: 50, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', color: '#fff', marginBottom: 12, backgroundColor: 'rgba(255,255,255,0.035)' }, authMessage: { color: '#ff9ebf', fontSize: 11, marginBottom: 12 }, primaryButton: { height: 49, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.pink2, marginTop: 8 }, primaryButtonText: { color: '#fff', fontSize: 13, fontWeight: '800' }, secondaryButton: { height: 43, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: palette.line, marginTop: 20 }, secondaryButtonText: { color: '#d8cedb', fontSize: 12 }, authSwitch: { color: '#d4a0bd', fontSize: 11, textAlign: 'center', marginTop: 19 },
   profileContent: { padding: 20, paddingBottom: 120 }, profileCard: { alignItems: 'center', paddingVertical: 30, paddingHorizontal: 20, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.045)', borderWidth: 1, borderColor: palette.line }, profileAvatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#402038', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, profileAvatarImage: { width: 84, height: 84 }, profileAvatarLetter: { color: '#ffd9eb', fontSize: 32, fontWeight: '900' }, profileName: { color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 16 }, profileHandle: { color: '#918899', fontSize: 12, marginTop: 4 }, iqPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: 'rgba(223,76,145,0.13)', marginTop: 13 }, iqText: { color: '#ffc1dc', fontSize: 11, fontWeight: '800' }, sectionTitle: { color: '#fff', fontSize: 18, fontWeight: '800', marginTop: 28, marginBottom: 8 },
 });

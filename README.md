@@ -75,3 +75,7 @@ The Telegram bot writes submissions into the same tracks table and private track
 5. Send 1–30 audio files one by one, then send `/done`. The bot classifies 1 track as a Single, 2 as a Double Single, 3–4 as an EP, and 5–30 as an Album. It then asks for the release title, optional description, genre, cover and artist credit, and creates one pending moderation submission.
 
 Supported audio: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS, up to 20 MB per track. A release can contain up to 30 tracks. Cover: Telegram photo up to 5 MB. The conversation wizard is kept in server memory; if Render restarts during a wizard, start the upload again.
+
+## Native mobile app
+
+The native iOS/Android app lives in `mobile/`. It is built with React Native and Expo, shares the existing Supabase backend, and includes background audio, iOS Now Playing controls, a native Like command, and an ActivityKit Live Activity target for Dynamic Island. See `mobile/README.md` for build instructions and the current feature scope. The native app is being developed alongside the web app; it does not replace the existing website.
