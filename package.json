@@ -12,6 +12,12 @@
     "node": ">=24 <25"
   },
   "dependencies": {
-    "sharp": "^0.34.5"
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.3",
+    "lucide-react": "^1.94.0",
+    "react-icons": "^5.7.0",
+    "sharp": "^0.34.5",
+    "tailwind-merge": "^3.7.3"
   }
 }
