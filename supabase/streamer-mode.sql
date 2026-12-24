@@ -6,7 +6,8 @@ create table if not exists public.streamer_sessions (
  public_code text not null unique default encode(extensions.gen_random_bytes(9),'hex'),
  accepting boolean not null default true, status text not null default 'live' check(status in ('live','finished')),
  max_per_sender integer not null default 3 check(max_per_sender between 1 and 30),
- telegram_channel_id bigint, telegram_post_id bigint, telegram_post_url text, created_at timestamptz not null default now(), finished_at timestamptz
+ telegram_channel_id bigint, telegram_post_id bigint, telegram_post_url text,
+ telegram_discussion_chat_id bigint, telegram_discussion_message_id bigint, created_at timestamptz not null default now(), finished_at timestamptz
 );
 alter table public.streamer_sessions add column if not exists telegram_post_url text;
 create index if not exists streamer_sessions_owner_idx on public.streamer_sessions(owner_id,created_at desc);

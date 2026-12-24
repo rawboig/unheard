@@ -164,11 +164,48 @@ async function streamerAuth(req){
 }
 async function ownedSession(id,owner){const rows=await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(id)+"&owner_id=eq."+encodeURIComponent(owner)+"&select=*");if(!rows?.[0])throw Object.assign(new Error("Stream session not found"),{status:404});return rows[0];}
 async function handleStreamerGroupMessage(m){
- const root=m.reply_to_message;if(!root?.forward_origin||!m.from||m.from.is_bot)return;
- const origin=root.forward_origin;if(origin.type!=="channel"||!origin.chat?.id||!origin.message_id)return;
- const sessionsFound=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(origin.chat.id))+"&telegram_post_id=eq."+encodeURIComponent(String(origin.message_id))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code");
- const session=sessionsFound?.[0];if(!session)return;
+ if(!m?.chat||m.from?.is_bot)return;
+ const root=m.reply_to_message||null;
+ const directOrigin=root?.forward_origin||m.forward_origin||null;
+ const legacyOrigin=root?.forward_from_chat||m.forward_from_chat||null;
+ const originType=directOrigin?.type||(legacyOrigin?"legacy_channel":null);
+ const channelId=directOrigin?.type==="channel"?directOrigin.chat?.id:(legacyOrigin?.type==="channel"?legacyOrigin.id:null);
+ const postId=directOrigin?.type==="channel"?directOrigin.message_id:(legacyOrigin?.type==="channel"?(root?.forward_from_message_id||m.forward_from_message_id):null);
  const audio=m.audio||(m.document&&((m.document.mime_type||"").startsWith("audio/")||!!ext(m.document.file_name,["mp3","wav","flac"]))?m.document:null);
+ console.info("[streamer] group update",JSON.stringify({chatId:m.chat.id,chatType:m.chat.type,messageId:m.message_id,threadId:m.message_thread_id||null,replyToId:root?.message_id||null,isAutomaticForward:!!m.is_automatic_forward,originType,channelId:channelId||null,postId:postId||null,hasAudio:!!m.audio,hasDocument:!!m.document,hasSender:!!m.from}));
+ // Telegram emits the channel post as an automatic forward into its linked discussion group.
+ // Persist the group-side root message ID so replies can still be matched when Telegram
+ // omits forward_origin from reply_to_message or sends nested replies in the thread.
+ if(m.is_automatic_forward&&channelId&&postId){
+  const roots=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_post_id=eq."+encodeURIComponent(String(postId))+"&status=eq.live&accepting=eq.true&select=id");
+  if(roots?.[0]){
+   await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(roots[0].id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_discussion_chat_id:m.chat.id,telegram_discussion_message_id:m.message_id})});
+   console.info("[streamer] linked discussion root",JSON.stringify({sessionId:roots[0].id,chatId:m.chat.id,threadId:m.message_id}));
+  }
+  return;
+ }
+ if(!m.from)return;
+ let session=null;
+ if(channelId&&postId){
+  const matched=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_post_id=eq."+encodeURIComponent(String(postId))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code,telegram_discussion_chat_id,telegram_discussion_message_id");
+  session=matched?.[0]||null;
+  if(session&&root?.message_id&&!session.telegram_discussion_message_id){
+   await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(session.id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_discussion_chat_id:m.chat.id,telegram_discussion_message_id:root.message_id})});
+  }
+ }
+ // Fallback for replies/nested thread messages where Telegram doesn't include channel forward metadata.
+ if(!session){
+  const threadRoot=m.message_thread_id||root?.message_id||null;
+  if(threadRoot){
+   const matched=await db("/rest/v1/streamer_sessions?telegram_discussion_chat_id=eq."+encodeURIComponent(String(m.chat.id))+"&telegram_discussion_message_id=eq."+encodeURIComponent(String(threadRoot))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code,telegram_discussion_chat_id,telegram_discussion_message_id");
+   session=matched?.[0]||null;
+  }
+ }
+ if(!session){
+  if(audio)console.info("[streamer] audio ignored: message is not attached to a registered stream post",JSON.stringify({chatId:m.chat.id,messageId:m.message_id,threadId:m.message_thread_id||null,replyToId:root?.message_id||null,originType}));
+  return;
+ }
+ console.info("[streamer] submission matched",JSON.stringify({sessionId:session.id,messageId:m.message_id,threadId:m.message_thread_id||null}));
  const linkedAccount=await linked(m.from.id).catch(()=>null);const senderName=clean(m.from.first_name||m.from.username||"Telegram sender",80);let suggestedProfile=null;if(!linkedAccount&&m.from.username){const matches=await db("/rest/v1/profiles?handle=ilike."+encodeURIComponent(m.from.username)+"&select=id,username&limit=1").catch(()=>[]);suggestedProfile=matches?.[0]||null;}const id=crypto.randomUUID();
  const sourceLink="https://t.me/c/"+String(m.chat.id).replace(/^-100/,"")+"/"+m.message_id;
  const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+m.from.id+"&status=neq.removed&select=id");
