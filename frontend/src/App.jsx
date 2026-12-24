@@ -2883,7 +2883,7 @@ export default function App() {
   if (routePath === "/streamer" || routePath.startsWith("/streamer/")) {
     const code = routePath.split("/")[2] || "";
     const back = () => { window.history.pushState(null, "", "/"); setRoutePath("/"); };
-    return <><MeshDriftBackground enabled={backgroundEnabled} colors={backgroundColors} />{code ? <PublicStreamSession code={code} onBack={back}/> : currentUser ? <StreamerDashboard supabase={supabase} currentUser={currentUser} profile={profile} onBack={back}/> : <SignIn supabase={supabase} language={language} initialMode="signin" notice="Sign in to open Streamer Mode." onBack={back} onAuthenticated={back}/>}</>;
+    return <><MeshDriftBackground enabled={backgroundEnabled} colors={backgroundColors} />{code ? <PublicStreamSession code={code} onBack={back} language={language}/> : currentUser ? <StreamerDashboard supabase={supabase} currentUser={currentUser} profile={profile} onBack={back} language={language}/> : <SignIn supabase={supabase} language={language} initialMode="signin" notice="Sign in to open Streamer Mode." onBack={back} onAuthenticated={back}/>}</>;
   }
 
   return (

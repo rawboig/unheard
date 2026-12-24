@@ -66,42 +66,25 @@ Still incomplete: persistent IQ reward/ledger logic. The visible IQ level displa
 The Telegram bot writes submissions into the same tracks table and private track-files bucket as website uploads. Every bot upload starts with pending status and uses the existing moderation queue.
 
 1. Run the Telegram migrations listed above (`ceo-album-deletion.sql`, `telegram-album-moderation.sql`, `release-types.sql`, then `telegram-upload.sql`) before `security-hardening.sql`.
-2. Add these Render environment variables:
-   - SUPABASE_SERVICE_ROLE_KEY — server-only Supabase service role key. Never expose it in browser code or commit it to GitHub.
-   - TELEGRAM_BOT_TOKEN — token created through BotFather.
-   - TELEGRAM_WEBHOOK_SECRET — random secret, at least 32 characters.
-3. Configure Telegram webhook to https://YOUR-RENDER-DOMAIN/telegram/webhook with the same value as `secret_token`. To set or refresh it through the app server, send a POST request to `/telegram/setup` with the `x-telegram-setup-secret` header set to the same webhook secret; the endpoint rejects unauthenticated requests.
-4. Sign in to UNHEARD, open your profile, create a Telegram linking code and send /start CODE to the bot. The code expires after 10 minutes and is single-use.
-5. Send 1–30 audio files one by one, then send `/done`. The bot classifies 1 track as a Single, 2 as a Double Single, 3–4 as an EP, and 5–30 as an Album. It then asks for the release title, optional description, genre, cover and artist credit, and creates one pending moderation submission.
+2. Add these Render environment variables (keep all secrets server-side):
 
-Supported audio: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS, up to 20 MB per track. A release can contain up to 30 tracks. Cover: Telegram photo up to 5 MB. The conversation wizard is kept in server memory; if Render restarts during a wizard, start the upload again.
-
-## Native mobile app
-
-The native iOS/Android app lives in `mobile/`. It is built with React Native and Expo, shares the existing Supabase backend, and includes background audio, iOS Now Playing controls, a native Like command, and an ActivityKit Live Activity target for Dynamic Island. See `mobile/README.md` for build instructions and the current feature scope. The native app is being developed alongside the web app; it does not replace the existing website.
-
-
-## STREAMER MODE (Telegram discussion submissions)
-
-Apply `supabase/streamer-mode.sql` after `telegram-upload.sql`. This adds isolated streamer sessions, private submission records, per-session queue state, review history, webhook idempotency, and owner-only RLS reads. It reuses the existing Node server, Supabase project, and private `track-files` Storage bucket; it does not publish submitted tracks into artist profiles or the public catalogue.
-
-Add these Render environment variables (keep all secrets server-side):
-
-- `TELEGRAM_BOT_TOKEN` — the existing UNHEARD BotFather token.
+- `TELEGRAM_BOT_TOKEN` — the UNHEARD BotFather token.
 - `TELEGRAM_WEBHOOK_SECRET` — random secret, at least 32 characters.
-- `TELEGRAM_STREAM_CHANNEL_ID` — numeric Telegram channel ID (usually `-100…`) where the bot publishes stream posts.
 - `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
 - `SUPABASE_SERVICE_ROLE_KEY` — server-only; never expose it to frontend code.
 
 Telegram setup:
 
-1. Link the Telegram channel to its discussion supergroup in Telegram channel settings.
-2. Add the UNHEARD bot as an administrator in the channel with permission to post messages, and add it to the linked discussion group with permission to read and reply to messages. If the bot is not an administrator in the group, disable Group Privacy for the bot via BotFather (`/setprivacy` → Disable), then re-add it to the group.
-3. Set `TELEGRAM_STREAM_CHANNEL_ID` to the channel's numeric ID, not its title.
-4. After the Render variables are saved and the service restarts, configure the webhook by POSTing to `/telegram/setup` with `x-telegram-setup-secret: <same TELEGRAM_WEBHOOK_SECRET>`.
-5. A user must have the `artist` or `streamer` role (or `moderator` / `ceo`) in `profiles.roles` to create sessions. The CEO account already has elevated permissions. Grant the `streamer` role to approved streamer accounts through the existing trusted role-management process.
-6. Open `/streamer`, create a session, and use the generated `/streamer/<public_code>` link. The bot publishes a post to the configured channel; viewers reply to its auto-forwarded copy in the linked discussion group with MP3, WAV, or FLAC (up to 20 MB, matching Telegram Bot API cloud download limits).
+1. Link each streamer's Telegram account to their UNHEARD profile through Artist Studio / the UNHEARD bot (`/start` linking flow).
+2. The streamer must be an administrator of their own Telegram channel and must paste a link to an existing channel post when creating a session (`https://t.me/channel/123` or `https://t.me/c/12345/678`).
+3. Link that channel to its discussion supergroup in Telegram channel settings.
+4. Add the UNHEARD bot as an administrator in the streamer's channel and linked discussion group. In the channel, allow posting; in the discussion group, ensure the bot can read messages. Group Privacy can remain enabled for an administrator bot.
+5. After Render variables are saved and the service restarts, configure the webhook by POSTing to `/telegram/setup` with `x-telegram-setup-secret: <same TELEGRAM_WEBHOOK_SECRET>`.
+6. A user must have the `artist` or `streamer` role (or `moderator` / `ceo`) in `profiles.roles` to create sessions.
+7. Open `/streamer`, paste the URL of the streamer's own Telegram post and create the session. UNHEARD does not publish a replacement post. Viewers reply to the automatic forwarded copy of that exact post in its discussion thread with MP3, WAV, or FLAC (up to 20 MB).
 
 The bot must see discussion replies: Telegram privacy mode or group permissions can prevent delivery. This implementation deliberately uses explicit Telegram-account linking for UNHEARD profile association; it never merges accounts based only on a matching username. The current `/start` linking flow from Artist Studio remains available.
 
-For private sessions, optionally set `TELEGRAM_PRIVATE_STREAM_CHANNEL_ID` to a separate private channel linked to a private discussion group. Private sessions are never posted to the public stream channel; without this optional private channel they remain dashboard-only until a private Telegram destination is configured.
+### Streamer-owned Telegram post
+
+Streamer Mode now binds to the streamer's own existing Telegram channel post. The streamer first links their Telegram account to their UNHEARD profile in Artist Studio, then pastes a `t.me/<channel>/<message_id>` or `t.me/c/<channel_id>/<message_id>` post URL when creating a session. The server verifies that the linked Telegram user is a channel administrator, the bot is an administrator in that channel and its linked discussion group, and that the post is accessible. It stores that exact channel ID/message ID; it does not publish a new bot-owned post. Only replies to the automatic forwarded copy of that exact channel post in the linked discussion group are accepted into the matching stream queue. Viewers attach audio files as replies in that comment thread.

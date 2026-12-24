@@ -1,7 +1,7 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),sharp=require("sharp");
 const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
-const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim(),STREAM_CHANNEL=(process.env.TELEGRAM_STREAM_CHANNEL_ID||"").trim(),PRIVATE_STREAM_CHANNEL=(process.env.TELEGRAM_PRIVATE_STREAM_CHANNEL_ID||"").trim();
+const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim();
 const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
 const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,MAX_AUDIO_FILES=30,sessions=new Map(),telegramQueues=new Map();
 async function netFetch(stage,url,options){
@@ -89,7 +89,7 @@ async function updateBot(u){
  if(text==="/cancel"){sessions.delete(chat);await say(chat,"Загрузка отменена.");return;}
  const account=await linked(tid);if(!account){await say(chat,"Сначала привяжи аккаунт на сайте UNHEARD.");return;}
  let s=sessions.get(chat);
- const audio=m.audio||(m.document&&(m.document.mime_type||"").startsWith("audio/")?m.document:null);
+ const audio=m.audio||(m.document&&((m.document.mime_type||"").startsWith("audio/")||!!ext(m.document.file_name,["mp3","wav","flac"]))?m.document:null);
  if(audio){
   const e=ext(audio.file_name||"",Object.keys(TYPES))||Object.entries(TYPES).find(([,v])=>v===audio.mime_type)?.[0];
   if(!e){await say(chat,"Поддерживаются MP3, FLAC, WAV, M4A, AAC, OGG, OPUS.");return;}
@@ -168,7 +168,7 @@ async function handleStreamerGroupMessage(m){
  const origin=root.forward_origin;if(origin.type!=="channel"||!origin.chat?.id||!origin.message_id)return;
  const sessionsFound=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(origin.chat.id))+"&telegram_post_id=eq."+encodeURIComponent(String(origin.message_id))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code");
  const session=sessionsFound?.[0];if(!session)return;
- const audio=m.audio||(m.document&&(m.document.mime_type||"").startsWith("audio/")?m.document:null);
+ const audio=m.audio||(m.document&&((m.document.mime_type||"").startsWith("audio/")||!!ext(m.document.file_name,["mp3","wav","flac"]))?m.document:null);
  const linkedAccount=await linked(m.from.id).catch(()=>null);const senderName=clean(m.from.first_name||m.from.username||"Telegram sender",80);let suggestedProfile=null;if(!linkedAccount&&m.from.username){const matches=await db("/rest/v1/profiles?handle=ilike."+encodeURIComponent(m.from.username)+"&select=id,username&limit=1").catch(()=>[]);suggestedProfile=matches?.[0]||null;}const id=crypto.randomUUID();
  const sourceLink="https://t.me/c/"+String(m.chat.id).replace(/^-100/,"")+"/"+m.message_id;
  const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+m.from.id+"&status=neq.removed&select=id");
@@ -195,11 +195,40 @@ async function handleStreamerGroupMessage(m){
   if(!rows?.[0])throw new Error("Could not save submission");await say(m.chat.id,"Трек «"+title+"» добавлен в очередь UNHEARD.");
  }catch(e){await storageRemove([audioPath,coverPath].filter(Boolean));if(String(e.message||"").includes("duplicate key"))return;throw e;}
 }
+function parseTelegramPostLink(input){
+ let url;try{url=new URL(String(input||""));}catch{throw Object.assign(new Error("Enter a valid Telegram post link (https://t.me/channel/123 or https://t.me/c/12345/678)."),{status:400});}
+ if(!["t.me","www.t.me","telegram.me","www.telegram.me"].includes(url.hostname.toLowerCase()))throw Object.assign(new Error("The link must point to a Telegram post."),{status:400});
+ const parts=url.pathname.split("/").filter(Boolean);let chatRef,messageId;
+ if(parts[0]==="c"&&parts.length>=3){chatRef="-100"+parts[1];messageId=parts[2];}
+ else {const offset=parts[0]==="s"?1:0;if(parts.length<offset+2)throw Object.assign(new Error("The Telegram link must include a channel and post number."),{status:400});chatRef="@"+parts[offset];messageId=parts[offset+1];}
+ if(!/^\d+$/.test(messageId)||Number(messageId)<1)throw Object.assign(new Error("The Telegram post link has an invalid message number."),{status:400});
+ return {chatRef,messageId:Number(messageId),url:url.toString()};
+}
+async function verifyStreamerPost(link,owner){
+ if(!BOT)throw Object.assign(new Error("Telegram bot is not configured on the server."),{status:503});
+ const telegramAccount=await db("/rest/v1/telegram_accounts?user_id=eq."+encodeURIComponent(owner)+"&select=telegram_user_id");
+ if(!telegramAccount?.[0])throw Object.assign(new Error("This Telegram account is not linked to your UNHEARD profile. Open Artist Studio and link Telegram first."),{status:403});
+ const parsed=parseTelegramPostLink(link);const chat=await tg("getChat",{chat_id:parsed.chatRef});
+ if(chat.type!=="channel")throw Object.assign(new Error("The link must point to a post in a Telegram channel."),{status:400});
+ const member=await tg("getChatMember",{chat_id:chat.id,user_id:Number(telegramAccount[0].telegram_user_id)});
+ if(!["creator","administrator"].includes(member.status))throw Object.assign(new Error("You must be an administrator of the Telegram channel linked to this post."),{status:403});
+ const bot=await tg("getMe",{});const botMember=await tg("getChatMember",{chat_id:chat.id,user_id:bot.id});
+ if(!["creator","administrator"].includes(botMember.status)||botMember.can_post_messages===false)throw Object.assign(new Error("Add the UNHEARD bot as an administrator of your channel with permission to post messages."),{status:400});
+ if(!chat.linked_chat_id)throw Object.assign(new Error("Link a discussion group to your Telegram channel before creating a stream."),{status:400});
+ const groupBot=await tg("getChatMember",{chat_id:chat.linked_chat_id,user_id:bot.id});
+ if(!["creator","administrator"].includes(groupBot.status))throw Object.assign(new Error("Add the UNHEARD bot as an administrator of the channel’s linked discussion group."),{status:400});
+ const post=await tg("forwardMessage",{chat_id:chat.linked_chat_id,from_chat_id:chat.id,message_id:parsed.messageId,disable_notification:true}).catch(()=>null);
+ if(!post)throw Object.assign(new Error("The bot cannot access this post. Check the post link and bot permissions."),{status:400});
+ // The forwarded copy is only a validation probe; remove it so the streamer’s own post remains the only submission entry point.
+ await tg("deleteMessage",{chat_id:chat.linked_chat_id,message_id:post.message_id}).catch(()=>{});
+ return {channelId:chat.id,postId:parsed.messageId,postUrl:parsed.url,channelTitle:chat.title||chat.username||"Telegram channel"};
+}
+
 async function handleStreamerApi(req,res,u,p){
  if(!p.startsWith("/api/streamer/"))return false;
  const publicMatch=p.match(/^\/api\/streamer\/public\/([a-f0-9]+)$/i);
  if(publicMatch&&req.method==="GET"){
-  try{const rows=await db("/rest/v1/streamer_sessions?public_code=eq."+encodeURIComponent(publicMatch[1])+"&status=eq.live&is_private=eq.false&select=id,title,description,accepting,status,public_code,telegram_channel_id,telegram_post_id");if(!rows?.[0]){reply(res,404,{error:"This stream is unavailable"});return true;}reply(res,200,{session:rows[0]});}catch(e){reply(res,500,{error:e.message});}return true;
+  try{const rows=await db("/rest/v1/streamer_sessions?public_code=eq."+encodeURIComponent(publicMatch[1])+"&status=eq.live&is_private=eq.false&select=id,title,description,accepting,status,public_code,telegram_channel_id,telegram_post_id,telegram_post_url");if(!rows?.[0]){reply(res,404,{error:"This stream is unavailable"});return true;}reply(res,200,{session:rows[0]});}catch(e){reply(res,500,{error:e.message});}return true;
  }
  let auth;try{auth=await streamerAuth(req);}catch(e){reply(res,e.status||401,{error:e.message});return true;}
  const owner=auth.user.id;
@@ -209,10 +238,9 @@ async function handleStreamerApi(req,res,u,p){
   }
   if(p==="/api/streamer/sessions"&&req.method==="POST"){
    const b=await parseBody(req);const title=clean(b.title,100);if(!title)throw Object.assign(new Error("Stream title is required"),{status:400});
-   const created=await db("/rest/v1/streamer_sessions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:owner,title,description:clean(b.description,500),is_private:!!b.is_private,max_per_sender:Math.max(1,Math.min(30,Number(b.max_per_sender)||3))})});
-   const session=created?.[0];if(!session)throw new Error("Could not create session");let telegram_posted=false;
-   const targetChannel=session.is_private?PRIVATE_STREAM_CHANNEL:STREAM_CHANNEL;if(BOT&&targetChannel){const post=await tg("sendMessage",{chat_id:targetChannel,text:"🎧 "+title+"\n\n"+clean(b.description,500)+"\n\nОтправь MP3, WAV или FLAC ответом на этот пост. Лимит: "+session.max_per_sender+" трека(ов) на пользователя.\n\nUNHEARD STREAMER MODE",...(session.is_private?{}:{reply_markup:{inline_keyboard:[[{text:"Open stream session",url:"https://unheard-wcgs.onrender.com/streamer/"+session.public_code}]]}})});await db("/rest/v1/streamer_sessions?id=eq."+session.id,{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_channel_id:targetChannel,telegram_post_id:post.message_id})});session.telegram_channel_id=targetChannel;session.telegram_post_id=post.message_id;telegram_posted=true;}
-   reply(res,201,{session,telegram_posted});return true;
+   const telegramPost=await verifyStreamerPost(b.telegram_post_url,owner);
+   const created=await db("/rest/v1/streamer_sessions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:owner,title,description:clean(b.description,500),is_private:!!b.is_private,max_per_sender:Math.max(1,Math.min(30,Number(b.max_per_sender)||3)),telegram_channel_id:telegramPost.channelId,telegram_post_id:telegramPost.postId,telegram_post_url:telegramPost.postUrl})});
+   const session=created?.[0];if(!session)throw new Error("Could not create session");reply(res,201,{session,telegram_posted:true});return true;
   }
   let m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/submissions$/);if(m&&req.method==="GET"){
    const s=await ownedSession(m[1],owner);const rows=await db("/rest/v1/streamer_submissions?session_id=eq."+s.id+"&select=*&order=queue_position.asc,created_at.asc&limit=300");for(const row of rows||[]){if(row.cover_path){try{row.cover_url=await storageSignedUrl(row.cover_path);}catch{row.cover_url=null;}}}reply(res,200,{submissions:rows||[]});return true;
