@@ -233,8 +233,12 @@ async function handleStreamerGroupMessage(m){
  let suggestedProfile=null;if(!linkedAccount&&!m.sender_chat&&m.from?.username){const matches=await db("/rest/v1/profiles?handle=ilike."+encodeURIComponent(m.from.username)+"&select=id,username&limit=1").catch(()=>[]);suggestedProfile=matches?.[0]||null;}
  const id=crypto.randomUUID();
  const sourceLink="https://t.me/c/"+String(m.chat.id).replace(/^-100/,"")+"/"+m.message_id;
- const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+senderId+"&status=neq.removed&select=id");
- if((count||[]).length>=session.max_per_sender){await say(m.chat.id,"Лимит заявок для этого стрима достигнут.");return;}
+ // Anonymous Telegram senders expose the shared chat ID, not a person ID.
+ // Enforcing a per-person limit against that shared ID would block the whole group.
+ if(!m.sender_chat){
+  const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+senderId+"&status=neq.removed&select=id");
+  if((count||[]).length>=session.max_per_sender){await say(m.chat.id,"Лимит заявок для этого стрима достигнут.");return;}
+ }
  let extension=null,bytes=null,digest=null,audioPath=null,sourceUrl=null,fileName="",mimeType="",size=0,title="",artist=senderName;
  if(audio){
   extension=ext(audio.file_name||"",["mp3","wav","flac"])||({"audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/flac":"flac","audio/x-flac":"flac"})[audio.mime_type];if(!extension){await say(m.chat.id,"Поддерживаются только MP3, WAV и FLAC.");return;}
