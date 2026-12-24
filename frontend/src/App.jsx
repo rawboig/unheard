@@ -790,7 +790,7 @@ export default function App() {
     const translateTextNode = (node) => {
       if (!node || node.nodeType !== Node.TEXT_NODE) return;
       const parent = node.parentElement;
-      if (!parent || parent.closest('script,style,textarea,input,[contenteditable="true"],.rd-crumbs-artist,.rd-crumbs > b,.rd-hero h1,.rd-artist-link b,.rd-track-row b,.rd-description,.rd-review-body,.rd-review-author,.rd-review p,.rd-review h3,.social-user strong,.studio-submission > strong,.studio-track-line,.card-text-stack h2,.card-artist,.artist-main h1,.artist-main p,.artist-bio,.rd-meta-chip,.rd-art-tag')) return;
+      if (!parent || parent.closest('.streamer-page,script,style,textarea,input,[contenteditable="true"],.rd-crumbs-artist,.rd-crumbs > b,.rd-hero h1,.rd-artist-link b,.rd-track-row b,.rd-description,.rd-review-body,.rd-review-author,.rd-review p,.rd-review h3,.social-user strong,.studio-submission > strong,.studio-track-line,.card-text-stack h2,.card-artist,.artist-main h1,.artist-main p,.artist-bio,.rd-meta-chip,.rd-art-tag')) return;
 
       const current = node.nodeValue || "";
       let source = DOM_TRANSLATION_STATE.textOriginal.get(node);
@@ -808,7 +808,7 @@ export default function App() {
     };
 
     const translateElement = (element) => {
-      if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
+      if (!element || element.nodeType !== Node.ELEMENT_NODE || element.closest(".streamer-page")) return;
       let originals = DOM_TRANSLATION_STATE.attributeOriginal.get(element);
       let applied = DOM_TRANSLATION_STATE.attributeApplied.get(element);
       if (!originals) {
