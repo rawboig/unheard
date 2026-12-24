@@ -20,11 +20,12 @@ create table if not exists public.streamer_submissions (
  profile_id uuid references public.profiles(id) on delete set null,
  suggested_profile_id uuid references public.profiles(id) on delete set null, suggested_profile_username text,
  status text not null default 'queued' check(status in ('queued','playing','accepted','skipped','rejected','removed')),
- queue_position integer not null default 0, rating numeric(3,1) check(rating between 0 and 10), review text,
+ queue_position bigint not null default 0, rating numeric(3,1) check(rating between 0 and 10), review text,
  is_favorite boolean not null default false, reviewed_by uuid references public.profiles(id) on delete set null,
  reviewed_at timestamptz, created_at timestamptz not null default now(),
  unique(session_id,sha256), unique(source_chat_id,source_message_id)
 );
+alter table public.streamer_submissions alter column queue_position type bigint using queue_position::bigint;
 create index if not exists streamer_submissions_queue_idx on public.streamer_submissions(session_id,status,queue_position,created_at);
 create index if not exists streamer_submissions_sender_idx on public.streamer_submissions(session_id,telegram_user_id,created_at desc);
 create table if not exists public.telegram_webhook_updates (
