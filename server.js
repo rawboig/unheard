@@ -70,9 +70,12 @@ function releaseTypeLabel(type){
  return ({single:"Сингл",multi_single:"Двойной сингл",ep:"EP",album:"Альбом"})[type]||"Релиз";
 }
 async function updateBot(u){
- const m=u.message;if(!m?.chat||!m.from)return;
- const chat=m.chat.id,tid=m.from.id,text=clean(m.text||m.caption||"",1200);
+ const m=u.message;if(!m?.chat)return;
+ // Group channel auto-forwards may have sender_chat and no `from` field.
+ // Route group updates before applying the private-chat sender requirement.
  if(m.chat.type!=="private"){await handleStreamerGroupMessage(m);return;}
+ if(!m.from)return;
+ const chat=m.chat.id,tid=m.from.id,text=clean(m.text||m.caption||"",1200);
  if(text.startsWith("/start")){
   const code=text.split(/\s+/)[1];
   if(code){
