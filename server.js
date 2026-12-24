@@ -213,6 +213,15 @@ async function handleStreamerGroupMessage(m){
    session=matched?.[0]||null;
   }
  }
+ // In a discussion group with exactly one accepting stream, route audio sent directly
+ // into that linked group too. Multiple active sessions remain isolated and require
+ // the exact post/thread metadata above.
+ const hasSubmissionPayload=!!audio||/https?:\/\/[^\s<>]+/i.test(String(m.text||m.caption||""));
+ if(!session&&hasSubmissionPayload){
+  const groupSessions=await db("/rest/v1/streamer_sessions?telegram_discussion_chat_id=eq."+encodeURIComponent(String(m.chat.id))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code,telegram_discussion_chat_id,telegram_discussion_message_id&limit=2");
+  if(groupSessions?.length===1){session=groupSessions[0];console.info("[streamer] matched unique active session by discussion group",JSON.stringify({sessionId:session.id,chatId:m.chat.id}));}
+  else if((groupSessions||[]).length>1)console.warn("[streamer] multiple active sessions in discussion group; exact post reply required",JSON.stringify({chatId:m.chat.id,count:groupSessions.length}));
+ }
  if(!session){
   if(audio)console.info("[streamer] audio ignored: message is not attached to a registered stream post",JSON.stringify({chatId:m.chat.id,messageId:m.message_id,threadId:m.message_thread_id||null,replyToId:root?.message_id||null,originType}));
   return;
