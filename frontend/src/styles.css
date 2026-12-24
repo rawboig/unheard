@@ -4349,3 +4349,4 @@ html:has(.catalog-shell.release-page-open) .mesh-drift-background {
 @media (prefers-reduced-motion: reduce) {
   .catalog-shell .unheard-player-dock.is-open { animation: none !important; }
 }
+.streamer-mode-link{border:1px solid rgba(184,151,219,.28)!important;border-radius:999px!important;padding:8px 11px!important;color:#c6a9e7!important;font-size:9px!important;letter-spacing:.1em!important;background:#b58add0c!important}

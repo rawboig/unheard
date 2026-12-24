@@ -8,6 +8,8 @@ import { CometCard } from "@/components/ui/comet-card";
 import PixelSwarmDropdown from "@/components/ui/pixel-swarm-dropdown";
 import NotificationList from "@/components/ui/components-community-notification-list";
 import SignIn from "@/components/ui/sign-in-3";
+import StreamerDashboard from "@/components/streamer-dashboard";
+import PublicStreamSession from "@/components/public-stream-session";
 
 
 const DOM_TRANSLATION_STATE = {
@@ -2488,6 +2490,7 @@ export default function App() {
           <button className="header-tool-button language-toggle" type="button" onClick={() => setLanguage((current) => current === "ru" ? "en" : "ru")} aria-label={language === "en" ? "Switch language" : "Сменить язык"}>
             {language === "ru" ? "EN" : "RU"}
           </button>
+          {currentUser && <button className="header-tool-button streamer-mode-link" type="button" onClick={() => { window.history.pushState(null, "", "/streamer"); setRoutePath("/streamer"); }} title="Streamer Mode">STREAMER MODE</button>}
           <NotificationList
             supabase={supabase}
             userId={currentUser?.id}
@@ -2875,6 +2878,12 @@ export default function App() {
         onAuthenticated={closeAuthPage}
       />
     );
+  }
+
+  if (routePath === "/streamer" || routePath.startsWith("/streamer/")) {
+    const code = routePath.split("/")[2] || "";
+    const back = () => { window.history.pushState(null, "", "/"); setRoutePath("/"); };
+    return <><MeshDriftBackground enabled={backgroundEnabled} colors={backgroundColors} />{code ? <PublicStreamSession code={code} onBack={back}/> : currentUser ? <StreamerDashboard supabase={supabase} currentUser={currentUser} profile={profile} onBack={back}/> : <SignIn supabase={supabase} language={language} initialMode="signin" notice="Sign in to open Streamer Mode." onBack={back} onAuthenticated={back}/>}</>;
   }
 
   return (

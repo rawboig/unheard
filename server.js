@@ -1,7 +1,7 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),sharp=require("sharp");
 const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
-const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim();
+const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim(),STREAM_CHANNEL=(process.env.TELEGRAM_STREAM_CHANNEL_ID||"").trim();
 const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
 const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,MAX_AUDIO_FILES=30,sessions=new Map(),telegramQueues=new Map();
 async function netFetch(stage,url,options){
@@ -23,6 +23,7 @@ const TYPES={mp3:"audio/mpeg",flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",
 function ext(name,allowed){const e=path.extname(String(name||"")).toLowerCase().slice(1);return allowed.includes(e)?e:null;}
 async function storagePut(objectPath,buffer,type){const r=await netFetch("Загрузка в Supabase Storage",SB+"/storage/v1/object/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":type,"x-upsert":"false","Cache-Control":"3600"},body:buffer});if(!r.ok)throw new Error("Storage: "+(await r.text()).slice(0,400));}
 async function storageRemove(paths){if(paths.length)await fetch(SB+"/storage/v1/object/track-files",{method:"DELETE",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({prefixes:paths})}).catch(()=>{});}
+async function storageSignedUrl(objectPath){const r=await netFetch("Supabase signed URL",SB+"/storage/v1/object/sign/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({expiresIn:3600})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Could not create signed storage URL");return SB+"/storage/v1"+d.signedURL;}
 async function publishAlbumSubmission(s){
  const audios=Array.isArray(s.audios)?s.audios:[];
  if(audios.length<1||audios.length>MAX_AUDIO_FILES)throw new Error("Количество треков должно быть от 1 до "+MAX_AUDIO_FILES+".");
@@ -71,7 +72,7 @@ function releaseTypeLabel(type){
 async function updateBot(u){
  const m=u.message;if(!m?.chat||!m.from)return;
  const chat=m.chat.id,tid=m.from.id,text=clean(m.text||m.caption||"",1200);
- if(m.chat.type!=="private"){await say(chat,"Используй бота в личных сообщениях.");return;}
+ if(m.chat.type!=="private"){await handleStreamerGroupMessage(m);return;}
  if(text.startsWith("/start")){
   const code=text.split(/\s+/)[1];
   if(code){
@@ -148,6 +149,100 @@ async function updateBot(u){
  }
  else if(s.step==="sending"){await say(chat,"Релиз уже загружается. Дождись ответа или напиши /cancel.");}
 }
+
+async function parseBody(req,max=64*1024){let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>max)throw Object.assign(new Error("Payload too large"),{status:413});}try{return JSON.parse(raw||"{}");}catch{throw Object.assign(new Error("Invalid JSON"),{status:400});}}
+async function streamerAuth(req){
+ const auth=String(req.headers.authorization||"");const access=auth.startsWith("Bearer ")?auth.slice(7):"";
+ if(!access||!SB)throw Object.assign(new Error("Authentication required"),{status:401});
+ const key=process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||"";
+ const r=await netFetch("Supabase auth",SB+"/auth/v1/user",{headers:{apikey:key,Authorization:"Bearer "+access}});
+ const user=await r.json().catch(()=>null);if(!r.ok||!user?.id)throw Object.assign(new Error("Session expired. Sign in again."),{status:401});
+ const rows=await db("/rest/v1/profiles?id=eq."+encodeURIComponent(user.id)+"&select=id,username,handle,roles");const p=rows?.[0];
+ if(!p)throw Object.assign(new Error("UNHEARD profile not found"),{status:403});
+ if(!Array.isArray(p.roles)||!p.roles.some(x=>["artist","streamer","moderator","ceo"].includes(x)))throw Object.assign(new Error("Streamer Mode is available to verified artists, streamers and moderators."),{status:403});
+ return {user,profile:p};
+}
+async function ownedSession(id,owner){const rows=await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(id)+"&owner_id=eq."+encodeURIComponent(owner)+"&select=*");if(!rows?.[0])throw Object.assign(new Error("Stream session not found"),{status:404});return rows[0];}
+async function handleStreamerGroupMessage(m){
+ const root=m.reply_to_message;if(!root?.forward_origin||!m.from||m.from.is_bot)return;
+ const origin=root.forward_origin;if(origin.type!=="channel"||!origin.chat?.id||!origin.message_id)return;
+ const sessionsFound=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(origin.chat.id))+"&telegram_post_id=eq."+encodeURIComponent(String(origin.message_id))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code");
+ const session=sessionsFound?.[0];if(!session)return;
+ const audio=m.audio||(m.document&&(m.document.mime_type||"").startsWith("audio/")?m.document:null);
+ const linkedAccount=await linked(m.from.id).catch(()=>null);const senderName=clean(m.from.first_name||m.from.username||"Telegram sender",80);let suggestedProfile=null;if(!linkedAccount&&m.from.username){const matches=await db("/rest/v1/profiles?handle=ilike."+encodeURIComponent(m.from.username)+"&select=id,username&limit=1").catch(()=>[]);suggestedProfile=matches?.[0]||null;}const id=crypto.randomUUID();
+ const sourceLink="https://t.me/c/"+String(m.chat.id).replace(/^-100/,"")+"/"+m.message_id;
+ const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+m.from.id+"&status=neq.removed&select=id");
+ if((count||[]).length>=session.max_per_sender){await say(m.chat.id,"Лимит заявок для этого стрима достигнут.");return;}
+ let extension=null,bytes=null,digest=null,audioPath=null,sourceUrl=null,fileName="",mimeType="",size=0,title="",artist=senderName;
+ if(audio){
+  extension=ext(audio.file_name||"",["mp3","wav","flac"])||({"audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/flac":"flac","audio/x-flac":"flac"})[audio.mime_type];if(!extension){await say(m.chat.id,"Поддерживаются только MP3, WAV и FLAC.");return;}
+  size=Number(audio.file_size||0);if(!size||size>MAX_AUDIO){await say(m.chat.id,"Файл должен быть не больше 20 МБ.");return;}
+  bytes=await getFile(audio.file_id,MAX_AUDIO);
+  const validAudio=extension==="mp3"?(bytes.subarray(0,3).toString()==="ID3"||(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0)):extension==="wav"?(bytes.subarray(0,4).toString()==="RIFF"&&bytes.subarray(8,12).toString()==="WAVE"):bytes.subarray(0,4).toString()==="fLaC";
+  if(!validAudio){await say(m.chat.id,"Содержимое файла не соответствует заявленному аудиоформату.");return;}
+  digest=crypto.createHash("sha256").update(bytes).digest("hex");fileName=clean(audio.file_name||("track."+extension),255);mimeType=TYPES[extension];title=clean(audio.title||path.basename(fileName,path.extname(fileName)),100)||"Untitled track";artist=clean(audio.performer||senderName,80);audioPath="streamer/"+session.id+"/"+id+"."+extension;
+ }else{
+  const match=String(m.text||m.caption||"").match(/https?:\/\/[^\s<>]+/i);if(!match){await say(m.chat.id,"Пришли MP3, WAV, FLAC или ссылку на SoundCloud, Spotify, YouTube, Bandcamp или Apple Music.");return;}
+  try{const parsed=new URL(match[0]);const allowed=["soundcloud.com","spotify.com","youtube.com","youtu.be","bandcamp.com","music.apple.com"];if(!allowed.some(host=>parsed.hostname===host||parsed.hostname.endsWith("."+host)))throw new Error();sourceUrl=parsed.toString();}catch{await say(m.chat.id,"Ссылка должна вести на SoundCloud, Spotify, YouTube, Bandcamp или Apple Music.");return;}
+  digest=crypto.createHash("sha256").update(sourceUrl.toLowerCase()).digest("hex");fileName=new URL(sourceUrl).hostname;mimeType="text/uri-list";title=clean(m.text||m.caption||"External track",100).slice(0,100);
+ }
+ const dup=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&sha256=eq."+digest+"&select=id");if(dup?.length){await say(m.chat.id,"Этот файл или ссылка уже отправлялись в очередь.");return;}
+ if(audio)await storagePut(audioPath,bytes,mimeType);
+ let coverPath=null;const thumb=audio?.thumbnail||m.document?.thumbnail;
+ if(thumb?.file_id){try{const raw=await getFile(thumb.file_id,MAX_COVER);const cover=await sharp(raw).rotate().resize(800,800,{fit:"cover"}).webp({quality:82}).toBuffer();coverPath="streamer-covers/"+session.id+"/"+id+".webp";await storagePut(coverPath,cover,"image/webp");}catch(e){console.warn("Streamer thumbnail:",e.message);coverPath=null;}}
+ try{
+  const rows=await db("/rest/v1/streamer_submissions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({id,session_id:session.id,telegram_user_id:m.from.id,telegram_username:clean(m.from.username,64)||null,telegram_first_name:senderName,source_chat_id:m.chat.id,source_message_id:m.message_id,source_link:sourceLink,file_name:fileName,mime_type:mimeType,file_size:size,sha256:digest,audio_path:audioPath,source_url:sourceUrl,cover_path:coverPath,title,artist_name:artist,profile_id:linkedAccount?.user_id||null,suggested_profile_id:suggestedProfile?.id||null,suggested_profile_username:suggestedProfile?.username||null,queue_position:Date.now()})});
+  if(!rows?.[0])throw new Error("Could not save submission");await say(m.chat.id,"Трек «"+title+"» добавлен в очередь UNHEARD.");
+ }catch(e){await storageRemove([audioPath,coverPath].filter(Boolean));if(String(e.message||"").includes("duplicate key"))return;throw e;}
+}
+async function handleStreamerApi(req,res,u,p){
+ if(!p.startsWith("/api/streamer/"))return false;
+ const publicMatch=p.match(/^\/api\/streamer\/public\/([a-f0-9]+)$/i);
+ if(publicMatch&&req.method==="GET"){
+  try{const rows=await db("/rest/v1/streamer_sessions?public_code=eq."+encodeURIComponent(publicMatch[1])+"&status=eq.live&is_private=eq.false&select=id,title,description,accepting,status,public_code,telegram_channel_id,telegram_post_id");if(!rows?.[0]){reply(res,404,{error:"This stream is unavailable"});return true;}reply(res,200,{session:rows[0]});}catch(e){reply(res,500,{error:e.message});}return true;
+ }
+ let auth;try{auth=await streamerAuth(req);}catch(e){reply(res,e.status||401,{error:e.message});return true;}
+ const owner=auth.user.id;
+ try{
+  if(p==="/api/streamer/sessions"&&req.method==="GET"){
+   const rows=await db("/rest/v1/streamer_sessions?owner_id=eq."+owner+"&select=*&order=created_at.desc&limit=50");reply(res,200,{sessions:rows||[]});return true;
+  }
+  if(p==="/api/streamer/sessions"&&req.method==="POST"){
+   const b=await parseBody(req);const title=clean(b.title,100);if(!title)throw Object.assign(new Error("Stream title is required"),{status:400});
+   const created=await db("/rest/v1/streamer_sessions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:owner,title,description:clean(b.description,500),is_private:!!b.is_private,max_per_sender:Math.max(1,Math.min(30,Number(b.max_per_sender)||3))})});
+   const session=created?.[0];if(!session)throw new Error("Could not create session");let telegram_posted=false;
+   if(BOT&&STREAM_CHANNEL){const post=await tg("sendMessage",{chat_id:STREAM_CHANNEL,text:"🎧 "+title+"\n\n"+clean(b.description,500)+"\n\nОтправь MP3, WAV или FLAC ответом на этот пост. Лимит: "+session.max_per_sender+" трека(ов) на пользователя.\n\nUNHEARD STREAMER MODE",reply_markup:{inline_keyboard:[[{text:"Open stream session",url:"https://unheard-wcgs.onrender.com/streamer/"+session.public_code}]]}});await db("/rest/v1/streamer_sessions?id=eq."+session.id,{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_channel_id:STREAM_CHANNEL,telegram_post_id:post.message_id})});session.telegram_channel_id=STREAM_CHANNEL;session.telegram_post_id=post.message_id;telegram_posted=true;}
+   reply(res,201,{session,telegram_posted});return true;
+  }
+  let m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/submissions$/);if(m&&req.method==="GET"){
+   const s=await ownedSession(m[1],owner);const rows=await db("/rest/v1/streamer_submissions?session_id=eq."+s.id+"&select=*&order=queue_position.asc,created_at.asc&limit=300");for(const row of rows||[]){if(row.cover_path){try{row.cover_url=await storageSignedUrl(row.cover_path);}catch{row.cover_url=null;}}}reply(res,200,{submissions:rows||[]});return true;
+  }
+  m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)$/);if(m&&req.method==="PATCH"){
+   const s=await ownedSession(m[1],owner),b=await parseBody(req),patch={};if(typeof b.accepting==="boolean")patch.accepting=b.accepting;if(b.status==="finished"){patch.status="finished";patch.accepting=false;patch.finished_at=new Date().toISOString();}if(!Object.keys(patch).length)throw Object.assign(new Error("No valid changes"),{status:400});
+   const rows=await db("/rest/v1/streamer_sessions?id=eq."+s.id,{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(patch)});reply(res,200,{session:rows?.[0]||{...s,...patch}});return true;
+  }
+  m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/reorder$/);if(m&&req.method==="POST"){
+   const s=await ownedSession(m[1],owner),b=await parseBody(req);if(!Array.isArray(b.ids)||b.ids.length>500)throw Object.assign(new Error("Invalid queue order"),{status:400});
+   for(let i=0;i<b.ids.length;i++)await db("/rest/v1/streamer_submissions?id=eq."+encodeURIComponent(b.ids[i])+"&session_id=eq."+s.id+"&status=eq.queued",{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({queue_position:i+1})});reply(res,200,{ok:true});return true;
+  }
+  m=p.match(/^\/api\/streamer\/submissions\/([0-9a-f-]+)\/audio$/);if(m&&req.method==="GET"){
+   const rows=await db("/rest/v1/streamer_submissions?id=eq."+m[1]+"&select=id,session_id,audio_path,source_url");if(!rows?.[0])throw Object.assign(new Error("Track not found"),{status:404});await ownedSession(rows[0].session_id,owner);if(rows[0].source_url){reply(res,200,{url:rows[0].source_url,external:true});return true;}if(!rows[0].audio_path)throw Object.assign(new Error("Audio file is unavailable"),{status:404});reply(res,200,{url:await storageSignedUrl(rows[0].audio_path),external:false});return true;
+  }
+  m=p.match(/^\/api\/streamer\/submissions\/([0-9a-f-]+)\/(status|review)$/);if(m){
+   const rows=await db("/rest/v1/streamer_submissions?id=eq."+m[1]+"&select=id,session_id,status,reviewed_at");if(!rows?.[0])throw Object.assign(new Error("Submission not found"),{status:404});await ownedSession(rows[0].session_id,owner);const b=await parseBody(req);
+   if(m[2]==="status"&&req.method==="PATCH"){
+    if(!["queued","playing","removed"].includes(b.status))throw Object.assign(new Error("Invalid status"),{status:400});const patch={status:b.status};if(b.status==="queued"&&b.clear_review===true){patch.rating=null;patch.review=null;patch.reviewed_at=null;patch.reviewed_by=null;patch.is_favorite=false;}const changed=await db("/rest/v1/streamer_submissions?id=eq."+m[1],{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(patch)});reply(res,200,{submission:changed?.[0]});return true;
+   }
+   if(m[2]==="review"&&req.method==="POST"){
+    if(rows[0].reviewed_at)throw Object.assign(new Error("This track has already been reviewed. Re-open it and explicitly request a rating change in a future revision."),{status:409});if(!["accepted","skipped","rejected","favorite"].includes(b.decision))throw Object.assign(new Error("Invalid review decision"),{status:400});
+    const patch={status:b.decision==="favorite"?"accepted":b.decision,reviewed_by:owner,reviewed_at:new Date().toISOString(),review:clean(b.review,1500)||null,is_favorite:b.decision==="favorite"};if(["accepted","favorite"].includes(b.decision)){const rating=Number(b.rating);if(!Number.isFinite(rating)||rating<0||rating>10)throw Object.assign(new Error("Rating must be between 0 and 10"),{status:400});patch.rating=rating;}
+    const changed=await db("/rest/v1/streamer_submissions?id=eq."+m[1]+"&reviewed_at=is.null",{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(patch)});if(!changed?.length)throw Object.assign(new Error("This track was already reviewed"),{status:409});reply(res,200,{submission:changed[0]});return true;
+   }
+  }
+  reply(res,404,{error:"Streamer endpoint not found"});return true;
+ }catch(e){console.error("Streamer API:",e);reply(res,e.status||500,{error:e.message||"Streamer request failed"});return true;}
+}
+
 function queueTelegramUpdate(update){
  const chat=update?.message?.chat?.id;
  const previous=chat===undefined||chat===null?Promise.resolve():(telegramQueues.get(chat)||Promise.resolve());
@@ -165,17 +260,19 @@ function queueTelegramUpdate(update){
  return task;
 }
 const server=http.createServer(async(req,res)=>{const u=new URL(req.url||"/","http://"+(req.headers.host||"localhost")),p=u.pathname;res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");res.setHeader("X-Frame-Options","ALLOWALL");res.setHeader("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+if(await handleStreamerApi(req,res,u,p))return;
 if(p==="/health"||p==="/healthz")return reply(res,200,{status:"ok",service:"unheard",telegramConfigured:!!(BOT&&HOOK_SECRET&&SERVICE)});
 if(p==="/telegram/status"&&req.method==="GET"){if(!BOT)return reply(res,200,{configured:false});try{const tr=await netFetch("Проверка Telegram getMe","https://api.telegram.org/bot"+BOT+"/getMe");const td=await tr.json().catch(()=>({}));return reply(res,200,{configured:true,httpStatus:tr.status,telegramOk:td.ok===true,description:td.description||null,bot:td.result?.username||null});}catch(e){return reply(res,502,{configured:true,error:"Telegram API request failed"});}}
 if(p==="/telegram/setup"&&req.method==="POST"){if(!BOT||!HOOK_SECRET)return reply(res,503,{ok:false,error:"Telegram bot is not configured"});if(req.headers["x-telegram-setup-secret"]!==HOOK_SECRET)return reply(res,401,{ok:false,error:"Unauthorized"});try{const result=await tg("setWebhook",{url:"https://unheard-wcgs.onrender.com/telegram/webhook",secret_token:HOOK_SECRET,allowed_updates:["message"]});return reply(res,200,{ok:true,result,webhook:"https://unheard-wcgs.onrender.com/telegram/webhook"});}catch(e){return reply(res,502,{ok:false,error:"Не удалось подключить Telegram webhook"});}}
 if(p==="/api/config")return reply(res,200,{supabaseUrl:process.env.SUPABASE_URL||"",supabasePublishableKey:process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||""});
-if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}let update;try{update=JSON.parse(raw||"{}");}catch(e){return reply(res,400,{ok:false,error:"Invalid JSON"});}reply(res,200,{ok:true});setImmediate(()=>{void queueTelegramUpdate(update);});return;}
+if(p==="/telegram/webhook"&&req.method==="POST"){if(!BOT||!HOOK_SECRET||!SERVICE)return reply(res,503,{error:"Telegram integration is not configured"});if(req.headers["x-telegram-bot-api-secret-token"]!==HOOK_SECRET)return reply(res,401,{error:"Unauthorized"});let raw="";req.setEncoding("utf8");for await(const chunk of req){raw+=chunk;if(raw.length>1024*1024)return reply(res,413,{error:"Payload too large"});}let update;try{update=JSON.parse(raw||"{}");}catch(e){return reply(res,400,{ok:false,error:"Invalid JSON"});}reply(res,200,{ok:true});setImmediate(()=>{void (async()=>{try{if(Number.isFinite(Number(update.update_id))){const inserted=await db("/rest/v1/telegram_webhook_updates",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({update_id:Number(update.update_id)})});if(!inserted?.length)return;}await queueTelegramUpdate(update);}catch(e){console.error("Telegram webhook processing:",e);}})();});return;}
 if(p==="/app"){res.writeHead(302,{Location:"/","Cache-Control":"no-store"});return res.end();}
 const isReleaseRoute=p==="/album"||p.startsWith("/album/")||p==="/track"||p.startsWith("/track/");
+const isStreamerRoute=p==="/streamer"||p.startsWith("/streamer/");
 const isAuthRoute=p==="/login"||p==="/sign-up"||p==="/reset-password";
-if(p==="/"||p==="/index.html"||p.startsWith("/assets/")||p==="/app/"||p.startsWith("/app/assets/")||isReleaseRoute||isAuthRoute){
+if(p==="/"||p==="/index.html"||p.startsWith("/assets/")||p==="/app/"||p.startsWith("/app/assets/")||isReleaseRoute||isAuthRoute||isStreamerRoute){
  const dist=path.join(__dirname,"frontend","dist");
- const relative=(p==="/"||p==="/index.html"||p==="/app/"||isReleaseRoute||isAuthRoute)?"index.html":p.startsWith("/app/")?p.slice("/app/".length):p.slice(1);
+ const relative=(p==="/"||p==="/index.html"||p==="/app/"||isReleaseRoute||isAuthRoute||isStreamerRoute)?"index.html":p.startsWith("/app/")?p.slice("/app/".length):p.slice(1);
  const target=path.resolve(dist,relative);
  if(!target.startsWith(path.resolve(dist)+path.sep)){res.writeHead(400);return res.end("Bad path");}
  const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".ico":"image/x-icon",".woff":"font/woff",".woff2":"font/woff2"};

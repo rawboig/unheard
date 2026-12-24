@@ -79,3 +79,27 @@ Supported audio: MP3, FLAC, WAV, M4A, AAC, OGG, OPUS, up to 20 MB per track. A r
 ## Native mobile app
 
 The native iOS/Android app lives in `mobile/`. It is built with React Native and Expo, shares the existing Supabase backend, and includes background audio, iOS Now Playing controls, a native Like command, and an ActivityKit Live Activity target for Dynamic Island. See `mobile/README.md` for build instructions and the current feature scope. The native app is being developed alongside the web app; it does not replace the existing website.
+
+
+## STREAMER MODE (Telegram discussion submissions)
+
+Apply `supabase/streamer-mode.sql` after `telegram-upload.sql`. This adds isolated streamer sessions, private submission records, per-session queue state, review history, webhook idempotency, and owner-only RLS reads. It reuses the existing Node server, Supabase project, and private `track-files` Storage bucket; it does not publish submitted tracks into artist profiles or the public catalogue.
+
+Add these Render environment variables (keep all secrets server-side):
+
+- `TELEGRAM_BOT_TOKEN` — the existing UNHEARD BotFather token.
+- `TELEGRAM_WEBHOOK_SECRET` — random secret, at least 32 characters.
+- `TELEGRAM_STREAM_CHANNEL_ID` — numeric Telegram channel ID (usually `-100…`) where the bot publishes stream posts.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or `SUPABASE_PUBLISHABLE_KEY`).
+- `SUPABASE_SERVICE_ROLE_KEY` — server-only; never expose it to frontend code.
+
+Telegram setup:
+
+1. Link the Telegram channel to its discussion supergroup in Telegram channel settings.
+2. Add the UNHEARD bot as an administrator in the channel with permission to post messages, and add it to the linked discussion group with permission to read and reply to messages. If the bot is not an administrator in the group, disable Group Privacy for the bot via BotFather (`/setprivacy` → Disable), then re-add it to the group.
+3. Set `TELEGRAM_STREAM_CHANNEL_ID` to the channel's numeric ID, not its title.
+4. After the Render variables are saved and the service restarts, configure the webhook by POSTing to `/telegram/setup` with `x-telegram-setup-secret: <same TELEGRAM_WEBHOOK_SECRET>`.
+5. A user must have the `artist` or `streamer` role (or `moderator` / `ceo`) in `profiles.roles` to create sessions. The CEO account already has elevated permissions. Grant the `streamer` role to approved streamer accounts through the existing trusted role-management process.
+6. Open `/streamer`, create a session, and use the generated `/streamer/<public_code>` link. The bot publishes a post to the configured channel; viewers reply to its auto-forwarded copy in the linked discussion group with MP3, WAV, or FLAC (up to 20 MB, matching Telegram Bot API cloud download limits).
+
+The bot must see discussion replies: Telegram privacy mode or group permissions can prevent delivery. This implementation deliberately uses explicit Telegram-account linking for UNHEARD profile association; it never merges accounts based only on a matching username. The current `/start` linking flow from Artist Studio remains available.
