@@ -4,7 +4,8 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Clock3, ExternalL
 import "./streamer-dashboard.css";
 import { useStreamerTranslations } from "./streamer-i18n";
 
-const MusicPlayerCard = lazy(() => import("./ui/music-player-card").then((module) => ({ default: module.MusicPlayerCard })));
+const preloadMusicPlayerCard = () => import("./ui/music-player-card");
+const MusicPlayerCard = lazy(() => preloadMusicPlayerCard().then((module) => ({ default: module.MusicPlayerCard })));
 
 const fmt = (value) => new Date(value).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
 const api = async (path, token, options={}) => {
@@ -20,6 +21,7 @@ export default function StreamerDashboard({supabase,currentUser,profile,onBack,l
   const [title,setTitle]=useState("UNHEARD LIVE"),[description,setDescription]=useState("Send your track in the comments below."),[telegramPostUrl,setTelegramPostUrl]=useState(""),[privateMode,setPrivateMode]=useState(false),[limit,setLimit]=useState(3);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[score,setScore]=useState(8),[review,setReview]=useState(""),[audioUrl,setAudioUrl]=useState(""),[externalUrl,setExternalUrl]=useState(""),[playing,setPlaying]=useState(false),[playerTracks,setPlayerTracks]=useState([]),[playerInitialIndex,setPlayerInitialIndex]=useState(0),[playerGeneration,setPlayerGeneration]=useState(0);
   const dragId=useRef(null); const selectionRequest=useRef(0); const returnStatusById=useRef(new Map());
+  useEffect(()=>{void preloadMusicPlayerCard().catch(()=>{});},[]);
   useEffect(()=>{setDescription(value=>value==="Send your track in the comments below."||value==="Отправьте трек в комментариях под постом."?(language==="ru"?"Отправьте трек в комментариях под постом.":"Send your track in the comments below."):value);},[language]);
   const token=useCallback(async()=>{const {data}=await supabase.auth.getSession();if(!data.session?.access_token)throw new Error("Sign in again to continue.");return data.session.access_token;},[supabase]);
   const refresh=useCallback(async(id)=>{const t=await token();const [s,q]=await Promise.all([api(`/api/streamer/sessions`,t),api(`/api/streamer/sessions/${id}/submissions`,t)]);setSessions(s.sessions||[]);setSession((s.sessions||[]).find(x=>x.id===id)||null);setItems(q.submissions||[]);},[token]);

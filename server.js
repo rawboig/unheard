@@ -23,7 +23,28 @@ const TYPES={mp3:"audio/mpeg",flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",
 function ext(name,allowed){const e=path.extname(String(name||"")).toLowerCase().slice(1);return allowed.includes(e)?e:null;}
 async function storagePut(objectPath,buffer,type){const r=await netFetch("Загрузка в Supabase Storage",SB+"/storage/v1/object/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":type,"x-upsert":"false","Cache-Control":"3600"},body:buffer});if(!r.ok)throw new Error("Storage: "+(await r.text()).slice(0,400));}
 async function storageRemove(paths){if(paths.length)await fetch(SB+"/storage/v1/object/track-files",{method:"DELETE",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({prefixes:paths})}).catch(()=>{});}
-async function storageSignedUrl(objectPath){const r=await netFetch("Supabase signed URL",SB+"/storage/v1/object/sign/track-files/"+objectPath.split("/").map(encodeURIComponent).join("/"),{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({expiresIn:3600})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error("Could not create signed storage URL");return SB+"/storage/v1"+d.signedURL;}
+const signedStorageUrlCache=new Map();
+async function storageSignedUrls(objectPaths,expiresIn=3600){
+ const paths=[...new Set((objectPaths||[]).filter(Boolean).map(String))],result=new Map(),missing=[];
+ const now=Date.now();
+ for(const objectPath of paths){const cached=signedStorageUrlCache.get(objectPath);if(cached&&cached.expiresAt>now+60000)result.set(objectPath,cached.url);else missing.push(objectPath);}
+ for(let offset=0;offset<missing.length;offset+=100){
+  const batch=missing.slice(offset,offset+100);
+  const response=await netFetch("Supabase batch signed URLs",SB+"/storage/v1/object/sign/track-files",{method:"POST",headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,"Content-Type":"application/json"},body:JSON.stringify({expiresIn,paths:batch})});
+  const rows=await response.json().catch(()=>null);
+  if(!response.ok||!Array.isArray(rows))throw new Error("Could not create signed storage URLs");
+  for(const row of rows){
+   const objectPath=String(row.path||"");const signedPath=row.signedURL||row.signedUrl;
+   if(!objectPath||!signedPath||row.error)continue;
+   const url=String(signedPath).startsWith("http")?signedPath:SB+"/storage/v1"+signedPath;
+   const expiresAt=Date.now()+Math.max(60,expiresIn-120)*1000;
+   signedStorageUrlCache.set(objectPath,{url,expiresAt});result.set(objectPath,url);
+  }
+ }
+ if(signedStorageUrlCache.size>5000){for(const [key,value] of signedStorageUrlCache){if(value.expiresAt<=Date.now())signedStorageUrlCache.delete(key);if(signedStorageUrlCache.size<=3500)break;}}
+ return result;
+}
+async function storageSignedUrl(objectPath){const urls=await storageSignedUrls([objectPath]);const url=urls.get(String(objectPath));if(!url)throw new Error("Could not create signed storage URL");return url;}
 async function publishAlbumSubmission(s){
  const audios=Array.isArray(s.audios)?s.audios:[];
  if(audios.length<1||audios.length>MAX_AUDIO_FILES)throw new Error("Количество треков должно быть от 1 до "+MAX_AUDIO_FILES+".");
@@ -302,7 +323,7 @@ async function handleStreamerApi(req,res,u,p){
    const session=created?.[0];if(!session)throw new Error("Could not create session");reply(res,201,{session,telegram_posted:true});return true;
   }
   let m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/submissions$/);if(m&&req.method==="GET"){
-   const s=await ownedSession(m[1],owner);const rows=await db("/rest/v1/streamer_submissions?session_id=eq."+s.id+"&select=*&order=queue_position.asc,created_at.asc&limit=300");for(const row of rows||[]){if(row.cover_path){try{row.cover_url=await storageSignedUrl(row.cover_path);}catch{row.cover_url=null;}}}reply(res,200,{submissions:rows||[]});return true;
+   const s=await ownedSession(m[1],owner);const rows=await db("/rest/v1/streamer_submissions?session_id=eq."+s.id+"&select=*&order=queue_position.asc,created_at.asc&limit=300");const coverUrls=await storageSignedUrls((rows||[]).map(row=>row.cover_path).filter(Boolean)).catch(error=>{console.warn("[streamer] cover URL batch failed:",error.message);return new Map();});for(const row of rows||[])row.cover_url=row.cover_path?(coverUrls.get(row.cover_path)||null):null;reply(res,200,{submissions:rows||[]});return true;
   }
   m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)$/);if(m&&req.method==="PATCH"){
    const s=await ownedSession(m[1],owner),b=await parseBody(req),patch={};if(typeof b.accepting==="boolean")patch.accepting=b.accepting;if(b.status==="finished"){patch.status="finished";patch.accepting=false;patch.finished_at=new Date().toISOString();}if(!Object.keys(patch).length)throw Object.assign(new Error("No valid changes"),{status:400});
@@ -325,12 +346,16 @@ async function handleStreamerApi(req,res,u,p){
    let lineup=active;let selectedIndex=lineup.findIndex(row=>String(row.id)===String(selected.id));
    if(selectedIndex<0){lineup=[selected,...active.filter(row=>String(row.id)!==String(selected.id))];selectedIndex=0;}
    const start=Math.max(0,selectedIndex-5),visible=lineup.slice(start,start+30);
-   const tracks=await Promise.all(visible.map(async row=>({
+   const paths=visible.flatMap(row=>[row.audio_path,row.cover_path].filter(Boolean));
+   const signedUrls=await storageSignedUrls(paths);
+   const tracks=visible.map(row=>({
     id:String(row.id),title:row.title||"Untitled track",artist:row.artist_name||"Telegram sender",
-    cover:row.cover_path?await storageSignedUrl(row.cover_path).catch(()=>""):"",
-    src:await storageSignedUrl(row.audio_path),
-   })));
+    cover:row.cover_path?(signedUrls.get(row.cover_path)||""):"",
+    src:signedUrls.get(row.audio_path)||"",
+   }));
+   const missingAudio=tracks.find(row=>!row.src);if(missingAudio)throw Object.assign(new Error("An audio file is not available in storage."),{status:404});
    const initialIndex=visible.findIndex(row=>String(row.id)===String(selected.id));
+   console.info("[streamer] playlist ready",JSON.stringify({sessionId:s.id,trackCount:tracks.length,selectedIndex:initialIndex}));
    reply(res,200,{external:false,tracks,initialIndex:Math.max(0,initialIndex)});return true;
   }
   m=p.match(/^\/api\/streamer\/submissions\/([0-9a-f-]+)\/audio$/);if(m&&req.method==="GET"){
