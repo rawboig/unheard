@@ -312,6 +312,27 @@ async function handleStreamerApi(req,res,u,p){
    const s=await ownedSession(m[1],owner),b=await parseBody(req);if(!Array.isArray(b.ids)||b.ids.length>500)throw Object.assign(new Error("Invalid queue order"),{status:400});
    for(let i=0;i<b.ids.length;i++)await db("/rest/v1/streamer_submissions?id=eq."+encodeURIComponent(b.ids[i])+"&session_id=eq."+s.id+"&status=eq.queued",{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({queue_position:i+1})});reply(res,200,{ok:true});return true;
   }
+  m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/playlist$/);if(m&&req.method==="GET"){
+   const s=await ownedSession(m[1],owner);
+   const selectedId=new URL(req.url,"http://localhost").searchParams.get("selected");
+   if(!selectedId)throw Object.assign(new Error("Select a track before loading the player queue."),{status:400});
+   const rows=await db("/rest/v1/streamer_submissions?session_id=eq."+s.id+"&select=id,title,artist_name,audio_path,source_url,cover_path,status,queue_position,created_at&order=queue_position.asc,created_at.asc&limit=300");
+   const selected=(rows||[]).find(row=>String(row.id)===String(selectedId));
+   if(!selected)throw Object.assign(new Error("Track not found in this stream."),{status:404});
+   if(selected.source_url){reply(res,200,{external:true,url:selected.source_url,tracks:[],initialIndex:0});return true;}
+   if(!selected.audio_path)throw Object.assign(new Error("This submission has no playable audio file."),{status:404});
+   const active=(rows||[]).filter(row=>["queued","playing"].includes(row.status)&&row.audio_path);
+   let lineup=active;let selectedIndex=lineup.findIndex(row=>String(row.id)===String(selected.id));
+   if(selectedIndex<0){lineup=[selected,...active.filter(row=>String(row.id)!==String(selected.id))];selectedIndex=0;}
+   const start=Math.max(0,selectedIndex-5),visible=lineup.slice(start,start+30);
+   const tracks=await Promise.all(visible.map(async row=>({
+    id:String(row.id),title:row.title||"Untitled track",artist:row.artist_name||"Telegram sender",
+    cover:row.cover_path?await storageSignedUrl(row.cover_path).catch(()=>""):"",
+    src:await storageSignedUrl(row.audio_path),
+   })));
+   const initialIndex=visible.findIndex(row=>String(row.id)===String(selected.id));
+   reply(res,200,{external:false,tracks,initialIndex:Math.max(0,initialIndex)});return true;
+  }
   m=p.match(/^\/api\/streamer\/submissions\/([0-9a-f-]+)\/audio$/);if(m&&req.method==="GET"){
    const rows=await db("/rest/v1/streamer_submissions?id=eq."+m[1]+"&select=id,session_id,audio_path,source_url");if(!rows?.[0])throw Object.assign(new Error("Track not found"),{status:404});await ownedSession(rows[0].session_id,owner);if(rows[0].source_url){reply(res,200,{url:rows[0].source_url,external:true});return true;}if(!rows[0].audio_path)throw Object.assign(new Error("Audio file is unavailable"),{status:404});reply(res,200,{url:await storageSignedUrl(rows[0].audio_path),external:false});return true;
   }
