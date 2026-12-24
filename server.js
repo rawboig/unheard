@@ -167,7 +167,7 @@ async function streamerAuth(req){
 }
 async function ownedSession(id,owner){const rows=await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(id)+"&owner_id=eq."+encodeURIComponent(owner)+"&select=*");if(!rows?.[0])throw Object.assign(new Error("Stream session not found"),{status:404});return rows[0];}
 async function handleStreamerGroupMessage(m){
- if(!m?.chat||m.from?.is_bot)return;
+ if(!m?.chat||(m.from?.is_bot&&!m.sender_chat))return;
  const root=m.reply_to_message||null;
  const directOrigin=root?.forward_origin||m.forward_origin||null;
  const legacyOrigin=root?.forward_from_chat||m.forward_from_chat||null;
@@ -254,18 +254,12 @@ async function verifyStreamerPost(link,owner){
  const telegramAccount=await db("/rest/v1/telegram_accounts?user_id=eq."+encodeURIComponent(owner)+"&select=telegram_user_id");
  if(!telegramAccount?.[0])throw Object.assign(new Error("Link your Telegram account in Artist Studio before creating a stream."),{status:403});
  const parsed=parseTelegramPostLink(link);
- // No channel admin access is requested. Public links can be resolved by username;
- // private t.me/c links already contain the channel's internal ID.
- let channelId;
- if(parsed.chatRef.startsWith("-100"))channelId=Number(parsed.chatRef);
- else {
-  const chat=await tg("getChat",{chat_id:parsed.chatRef});
-  if(chat.type!=="channel")throw Object.assign(new Error("The link must point to a Telegram channel post."),{status:400});
-  channelId=chat.id;
- }
- // The bot listens only in linked discussion groups. It matches Telegram's automatic
- // channel forward by forward_origin when someone replies to the exact post.
- return {channelId,postId:parsed.messageId,postUrl:parsed.url,channelTitle:parsed.chatRef};
+ // getChat resolves the channel and exposes its linked discussion group without
+ // granting the bot administrator rights in the channel.
+ let chat;try{chat=await tg("getChat",{chat_id:parsed.chatRef});}catch(e){throw Object.assign(new Error("Telegram could not read this channel from the supplied post link. Use a valid channel post link and make sure its discussion group is linked."),{status:400,cause:e});}
+ if(chat.type!=="channel")throw Object.assign(new Error("The link must point to a Telegram channel post."),{status:400});
+ if(!chat.linked_chat_id)throw Object.assign(new Error("Link a discussion group to this Telegram channel before creating a stream."),{status:400});
+ return {channelId:chat.id,discussionChatId:chat.linked_chat_id,postId:parsed.messageId,postUrl:parsed.url,channelTitle:chat.title||chat.username||parsed.chatRef};
 }
 
 async function handleStreamerApi(req,res,u,p){
@@ -283,7 +277,7 @@ async function handleStreamerApi(req,res,u,p){
   if(p==="/api/streamer/sessions"&&req.method==="POST"){
    const b=await parseBody(req);const title=clean(b.title,100);if(!title)throw Object.assign(new Error("Stream title is required"),{status:400});
    const telegramPost=await verifyStreamerPost(b.telegram_post_url,owner);
-   const created=await db("/rest/v1/streamer_sessions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:owner,title,description:clean(b.description,500),is_private:!!b.is_private,max_per_sender:Math.max(1,Math.min(30,Number(b.max_per_sender)||3)),telegram_channel_id:telegramPost.channelId,telegram_post_id:telegramPost.postId,telegram_post_url:telegramPost.postUrl})});
+   const created=await db("/rest/v1/streamer_sessions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:owner,title,description:clean(b.description,500),is_private:!!b.is_private,max_per_sender:Math.max(1,Math.min(30,Number(b.max_per_sender)||3)),telegram_channel_id:telegramPost.channelId,telegram_post_id:telegramPost.postId,telegram_post_url:telegramPost.postUrl,telegram_discussion_chat_id:telegramPost.discussionChatId})});
    const session=created?.[0];if(!session)throw new Error("Could not create session");reply(res,201,{session,telegram_posted:true});return true;
   }
   let m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/submissions$/);if(m&&req.method==="GET"){
