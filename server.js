@@ -1,7 +1,7 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),sharp=require("sharp");
 const PORT=Number(process.env.PORT)||3000,HOST="0.0.0.0",INDEX_FILE=path.join(__dirname,"index.html");
-const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim(),STREAM_CHANNEL=(process.env.TELEGRAM_STREAM_CHANNEL_ID||"").trim();
+const BOT=(process.env.TELEGRAM_BOT_TOKEN||"").trim(),HOOK_SECRET=(process.env.TELEGRAM_WEBHOOK_SECRET||"").trim(),STREAM_CHANNEL=(process.env.TELEGRAM_STREAM_CHANNEL_ID||"").trim(),PRIVATE_STREAM_CHANNEL=(process.env.TELEGRAM_PRIVATE_STREAM_CHANNEL_ID||"").trim();
 const SB=(process.env.SUPABASE_URL||"").replace(/\/+$/,""),SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||"";
 const MAX_AUDIO=20*1024*1024,MAX_COVER=5*1024*1024,MAX_AUDIO_FILES=30,sessions=new Map(),telegramQueues=new Map();
 async function netFetch(stage,url,options){
@@ -211,7 +211,7 @@ async function handleStreamerApi(req,res,u,p){
    const b=await parseBody(req);const title=clean(b.title,100);if(!title)throw Object.assign(new Error("Stream title is required"),{status:400});
    const created=await db("/rest/v1/streamer_sessions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({owner_id:owner,title,description:clean(b.description,500),is_private:!!b.is_private,max_per_sender:Math.max(1,Math.min(30,Number(b.max_per_sender)||3))})});
    const session=created?.[0];if(!session)throw new Error("Could not create session");let telegram_posted=false;
-   if(BOT&&STREAM_CHANNEL){const post=await tg("sendMessage",{chat_id:STREAM_CHANNEL,text:"🎧 "+title+"\n\n"+clean(b.description,500)+"\n\nОтправь MP3, WAV или FLAC ответом на этот пост. Лимит: "+session.max_per_sender+" трека(ов) на пользователя.\n\nUNHEARD STREAMER MODE",reply_markup:{inline_keyboard:[[{text:"Open stream session",url:"https://unheard-wcgs.onrender.com/streamer/"+session.public_code}]]}});await db("/rest/v1/streamer_sessions?id=eq."+session.id,{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_channel_id:STREAM_CHANNEL,telegram_post_id:post.message_id})});session.telegram_channel_id=STREAM_CHANNEL;session.telegram_post_id=post.message_id;telegram_posted=true;}
+   const targetChannel=session.is_private?PRIVATE_STREAM_CHANNEL:STREAM_CHANNEL;if(BOT&&targetChannel){const post=await tg("sendMessage",{chat_id:targetChannel,text:"🎧 "+title+"\n\n"+clean(b.description,500)+"\n\nОтправь MP3, WAV или FLAC ответом на этот пост. Лимит: "+session.max_per_sender+" трека(ов) на пользователя.\n\nUNHEARD STREAMER MODE",...(session.is_private?{}:{reply_markup:{inline_keyboard:[[{text:"Open stream session",url:"https://unheard-wcgs.onrender.com/streamer/"+session.public_code}]]}})});await db("/rest/v1/streamer_sessions?id=eq."+session.id,{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_channel_id:targetChannel,telegram_post_id:post.message_id})});session.telegram_channel_id=targetChannel;session.telegram_post_id=post.message_id;telegram_posted=true;}
    reply(res,201,{session,telegram_posted});return true;
   }
   let m=p.match(/^\/api\/streamer\/sessions\/([0-9a-f-]+)\/submissions$/);if(m&&req.method==="GET"){

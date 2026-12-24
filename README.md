@@ -103,3 +103,5 @@ Telegram setup:
 6. Open `/streamer`, create a session, and use the generated `/streamer/<public_code>` link. The bot publishes a post to the configured channel; viewers reply to its auto-forwarded copy in the linked discussion group with MP3, WAV, or FLAC (up to 20 MB, matching Telegram Bot API cloud download limits).
 
 The bot must see discussion replies: Telegram privacy mode or group permissions can prevent delivery. This implementation deliberately uses explicit Telegram-account linking for UNHEARD profile association; it never merges accounts based only on a matching username. The current `/start` linking flow from Artist Studio remains available.
+
+For private sessions, optionally set `TELEGRAM_PRIVATE_STREAM_CHANNEL_ID` to a separate private channel linked to a private discussion group. Private sessions are never posted to the public stream channel; without this optional private channel they remain dashboard-only until a private Telegram destination is configured.
