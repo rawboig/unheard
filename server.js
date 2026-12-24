@@ -207,23 +207,20 @@ function parseTelegramPostLink(input){
 async function verifyStreamerPost(link,owner){
  if(!BOT)throw Object.assign(new Error("Telegram bot is not configured on the server."),{status:503});
  const telegramAccount=await db("/rest/v1/telegram_accounts?user_id=eq."+encodeURIComponent(owner)+"&select=telegram_user_id");
- if(!telegramAccount?.[0])throw Object.assign(new Error("This Telegram account is not linked to your UNHEARD profile. Open Artist Studio and link Telegram first."),{status:403});
- const parsed=parseTelegramPostLink(link);const chat=await tg("getChat",{chat_id:parsed.chatRef});
- if(chat.type!=="channel")throw Object.assign(new Error("The link must point to a post in a Telegram channel."),{status:400});
- const bot=await tg("getMe",{});
- // Telegram only guarantees getChatMember results for other users when the bot is an administrator.
- let botMember;try{botMember=await tg("getChatMember",{chat_id:chat.id,user_id:bot.id});}catch(e){throw Object.assign(new Error("Telegram could not verify the UNHEARD bot in this channel. Add the bot as a channel administrator, then try again."),{status:400,cause:e});}
- if(!["creator","administrator"].includes(botMember.status)||botMember.can_post_messages===false)throw Object.assign(new Error("Add the UNHEARD bot as an administrator of your channel with permission to post messages."),{status:400});
- let member;try{member=await tg("getChatMember",{chat_id:chat.id,user_id:Number(telegramAccount[0].telegram_user_id)});}catch(e){throw Object.assign(new Error("The bot is now checked, but Telegram will not show your channel role. Confirm that your linked Telegram account is an administrator of this channel."),{status:403,cause:e});}
- if(!["creator","administrator"].includes(member.status))throw Object.assign(new Error("The Telegram account linked to UNHEARD must be an administrator of this channel."),{status:403});
- if(!chat.linked_chat_id)throw Object.assign(new Error("Link a discussion group to your Telegram channel before creating a stream."),{status:400});
- const groupBot=await tg("getChatMember",{chat_id:chat.linked_chat_id,user_id:bot.id});
- if(!["creator","administrator"].includes(groupBot.status))throw Object.assign(new Error("Add the UNHEARD bot as an administrator of the channel’s linked discussion group."),{status:400});
- const post=await tg("forwardMessage",{chat_id:chat.linked_chat_id,from_chat_id:chat.id,message_id:parsed.messageId,disable_notification:true}).catch(()=>null);
- if(!post)throw Object.assign(new Error("The bot cannot access this post. Check the post link and bot permissions."),{status:400});
- // The forwarded copy is only a validation probe; remove it so the streamer’s own post remains the only submission entry point.
- await tg("deleteMessage",{chat_id:chat.linked_chat_id,message_id:post.message_id}).catch(()=>{});
- return {channelId:chat.id,postId:parsed.messageId,postUrl:parsed.url,channelTitle:chat.title||chat.username||"Telegram channel"};
+ if(!telegramAccount?.[0])throw Object.assign(new Error("Link your Telegram account in Artist Studio before creating a stream."),{status:403});
+ const parsed=parseTelegramPostLink(link);
+ // No channel admin access is requested. Public links can be resolved by username;
+ // private t.me/c links already contain the channel's internal ID.
+ let channelId;
+ if(parsed.chatRef.startsWith("-100"))channelId=Number(parsed.chatRef);
+ else {
+  const chat=await tg("getChat",{chat_id:parsed.chatRef});
+  if(chat.type!=="channel")throw Object.assign(new Error("The link must point to a Telegram channel post."),{status:400});
+  channelId=chat.id;
+ }
+ // The bot listens only in linked discussion groups. It matches Telegram's automatic
+ // channel forward by forward_origin when someone replies to the exact post.
+ return {channelId,postId:parsed.messageId,postUrl:parsed.url,channelTitle:parsed.chatRef};
 }
 
 async function handleStreamerApi(req,res,u,p){
