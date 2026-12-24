@@ -187,7 +187,8 @@ async function handleStreamerGroupMessage(m){
   }
   return;
  }
- if(!m.from)return;
+ const senderId=m.sender_chat?.id??m.from?.id;
+ if(senderId===undefined||senderId===null)return;
  let session=null;
  if(channelId&&postId){
   const matched=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_post_id=eq."+encodeURIComponent(String(postId))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code,telegram_discussion_chat_id,telegram_discussion_message_id");
@@ -209,9 +210,13 @@ async function handleStreamerGroupMessage(m){
   return;
  }
  console.info("[streamer] submission matched",JSON.stringify({sessionId:session.id,messageId:m.message_id,threadId:m.message_thread_id||null}));
- const linkedAccount=await linked(m.from.id).catch(()=>null);const senderName=clean(m.from.first_name||m.from.username||"Telegram sender",80);let suggestedProfile=null;if(!linkedAccount&&m.from.username){const matches=await db("/rest/v1/profiles?handle=ilike."+encodeURIComponent(m.from.username)+"&select=id,username&limit=1").catch(()=>[]);suggestedProfile=matches?.[0]||null;}const id=crypto.randomUUID();
+ const senderUsername=m.sender_chat?.username||m.from?.username||null;
+ const senderName=clean(m.sender_chat?.title||m.from?.first_name||m.from?.username||"Telegram sender",80);
+ const linkedAccount=m.sender_chat?null:await linked(senderId).catch(()=>null);
+ let suggestedProfile=null;if(!linkedAccount&&!m.sender_chat&&m.from?.username){const matches=await db("/rest/v1/profiles?handle=ilike."+encodeURIComponent(m.from.username)+"&select=id,username&limit=1").catch(()=>[]);suggestedProfile=matches?.[0]||null;}
+ const id=crypto.randomUUID();
  const sourceLink="https://t.me/c/"+String(m.chat.id).replace(/^-100/,"")+"/"+m.message_id;
- const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+m.from.id+"&status=neq.removed&select=id");
+ const count=await db("/rest/v1/streamer_submissions?session_id=eq."+session.id+"&telegram_user_id=eq."+senderId+"&status=neq.removed&select=id");
  if((count||[]).length>=session.max_per_sender){await say(m.chat.id,"Лимит заявок для этого стрима достигнут.");return;}
  let extension=null,bytes=null,digest=null,audioPath=null,sourceUrl=null,fileName="",mimeType="",size=0,title="",artist=senderName;
  if(audio){
@@ -231,7 +236,7 @@ async function handleStreamerGroupMessage(m){
  let coverPath=null;const thumb=audio?.thumbnail||m.document?.thumbnail;
  if(thumb?.file_id){try{const raw=await getFile(thumb.file_id,MAX_COVER);const cover=await sharp(raw).rotate().resize(800,800,{fit:"cover"}).webp({quality:82}).toBuffer();coverPath="streamer-covers/"+session.id+"/"+id+".webp";await storagePut(coverPath,cover,"image/webp");}catch(e){console.warn("Streamer thumbnail:",e.message);coverPath=null;}}
  try{
-  const rows=await db("/rest/v1/streamer_submissions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({id,session_id:session.id,telegram_user_id:m.from.id,telegram_username:clean(m.from.username,64)||null,telegram_first_name:senderName,source_chat_id:m.chat.id,source_message_id:m.message_id,source_link:sourceLink,file_name:fileName,mime_type:mimeType,file_size:size,sha256:digest,audio_path:audioPath,source_url:sourceUrl,cover_path:coverPath,title,artist_name:artist,profile_id:linkedAccount?.user_id||null,suggested_profile_id:suggestedProfile?.id||null,suggested_profile_username:suggestedProfile?.username||null,queue_position:Date.now()})});
+  const rows=await db("/rest/v1/streamer_submissions",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({id,session_id:session.id,telegram_user_id:senderId,telegram_username:clean(senderUsername,64)||null,telegram_first_name:senderName,source_chat_id:m.chat.id,source_message_id:m.message_id,source_link:sourceLink,file_name:fileName,mime_type:mimeType,file_size:size,sha256:digest,audio_path:audioPath,source_url:sourceUrl,cover_path:coverPath,title,artist_name:artist,profile_id:linkedAccount?.user_id||null,suggested_profile_id:suggestedProfile?.id||null,suggested_profile_username:suggestedProfile?.username||null,queue_position:Date.now()})});
   if(!rows?.[0])throw new Error("Could not save submission");await say(m.chat.id,"Трек «"+title+"» добавлен в очередь UNHEARD.");
  }catch(e){await storageRemove([audioPath,coverPath].filter(Boolean));if(String(e.message||"").includes("duplicate key"))return;throw e;}
 }
