@@ -169,23 +169,26 @@ async function ownedSession(id,owner){const rows=await db("/rest/v1/streamer_ses
 async function handleStreamerGroupMessage(m){
  if(!m?.chat||(m.from?.is_bot&&!m.sender_chat))return;
  const root=m.reply_to_message||null;
+ const automaticRoot=m.is_automatic_forward?m:(root?.is_automatic_forward?root:null);
  const directOrigin=root?.forward_origin||m.forward_origin||null;
  const legacyOrigin=root?.forward_from_chat||m.forward_from_chat||null;
  const externalReply=root?.external_reply||m.external_reply||null;
- const originType=directOrigin?.type||(legacyOrigin?"legacy_channel":null)||(externalReply?.origin?.type||null);
- const channelId=directOrigin?.type==="channel"?directOrigin.chat?.id:(legacyOrigin?.type==="channel"?legacyOrigin.id:(externalReply?.chat?.type==="channel"?externalReply.chat.id:null));
- const postId=directOrigin?.type==="channel"?directOrigin.message_id:(legacyOrigin?.type==="channel"?(root?.forward_from_message_id||m.forward_from_message_id):(externalReply?.chat?.type==="channel"?externalReply.message_id:null));
+ const originType=directOrigin?.type||(legacyOrigin?"legacy_channel":null)||(externalReply?.origin?.type||null)||(automaticRoot?.sender_chat?.type==="channel"?"automatic_forward":null);
+ const channelId=directOrigin?.type==="channel"?directOrigin.chat?.id:(legacyOrigin?.type==="channel"?legacyOrigin.id:(externalReply?.chat?.type==="channel"?externalReply.chat.id:(automaticRoot?.sender_chat?.type==="channel"?automaticRoot.sender_chat.id:null)));
+ const postId=directOrigin?.type==="channel"?directOrigin.message_id:(legacyOrigin?.type==="channel"?(root?.forward_from_message_id||m.forward_from_message_id):(externalReply?.chat?.type==="channel"?externalReply.message_id:(automaticRoot?.forward_origin?.type==="channel"?automaticRoot.forward_origin.message_id:null)));
  const audio=m.audio||(m.document&&((m.document.mime_type||"").startsWith("audio/")||!!ext(m.document.file_name,["mp3","wav","flac"]))?m.document:null);
  console.info("[streamer] group update",JSON.stringify({chatId:m.chat.id,chatType:m.chat.type,messageId:m.message_id,threadId:m.message_thread_id||null,replyToId:root?.message_id||null,isAutomaticForward:!!m.is_automatic_forward,originType,channelId:channelId||null,postId:postId||null,hasAudio:!!m.audio,hasDocument:!!m.document,hasSender:!!m.from}));
  // Telegram emits the channel post as an automatic forward into its linked discussion group.
  // Persist the group-side root message ID so replies can still be matched when Telegram
  // omits forward_origin from reply_to_message or sends nested replies in the thread.
- if(m.is_automatic_forward&&channelId&&postId){
-  const roots=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_post_id=eq."+encodeURIComponent(String(postId))+"&status=eq.live&accepting=eq.true&select=id");
-  if(roots?.[0]){
+ if(m.is_automatic_forward&&channelId){
+  let roots=[];
+  if(postId){roots=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_post_id=eq."+encodeURIComponent(String(postId))+"&status=eq.live&accepting=eq.true&select=id");}
+  else {roots=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_discussion_chat_id=eq."+encodeURIComponent(String(m.chat.id))+"&status=eq.live&accepting=eq.true&select=id&limit=2");}
+  if(roots?.length===1){
    await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(roots[0].id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_discussion_chat_id:m.chat.id,telegram_discussion_message_id:m.message_id})});
-   console.info("[streamer] linked discussion root",JSON.stringify({sessionId:roots[0].id,chatId:m.chat.id,threadId:m.message_id}));
-  }
+   console.info("[streamer] linked discussion root",JSON.stringify({sessionId:roots[0].id,chatId:m.chat.id,threadId:m.message_id,matchedBy:postId?"channel_post":"unique_active_channel_session"}));
+  }else console.warn("[streamer] automatic forward could not be matched unambiguously",JSON.stringify({channelId,postId:postId||null,chatId:m.chat.id,candidates:roots.length}));
   return;
  }
  const senderId=m.sender_chat?.id??m.from?.id;
@@ -194,9 +197,13 @@ async function handleStreamerGroupMessage(m){
  if(channelId&&postId){
   const matched=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_post_id=eq."+encodeURIComponent(String(postId))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code,telegram_discussion_chat_id,telegram_discussion_message_id");
   session=matched?.[0]||null;
-  if(session&&root?.message_id&&!session.telegram_discussion_message_id){
-   await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(session.id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_discussion_chat_id:m.chat.id,telegram_discussion_message_id:root.message_id})});
-  }
+ }
+ if(!session&&root?.is_automatic_forward&&channelId){
+  const matched=await db("/rest/v1/streamer_sessions?telegram_channel_id=eq."+encodeURIComponent(String(channelId))+"&telegram_discussion_chat_id=eq."+encodeURIComponent(String(m.chat.id))+"&status=eq.live&accepting=eq.true&select=id,owner_id,max_per_sender,public_code,telegram_discussion_chat_id,telegram_discussion_message_id&limit=2");
+  if(matched?.length===1)session=matched[0];
+ }
+ if(session&&root?.message_id&&!session.telegram_discussion_message_id){
+  await db("/rest/v1/streamer_sessions?id=eq."+encodeURIComponent(session.id),{method:"PATCH",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({telegram_discussion_chat_id:m.chat.id,telegram_discussion_message_id:root.message_id})});
  }
  // Fallback for replies/nested thread messages where Telegram doesn't include channel forward metadata.
  if(!session){
